@@ -1437,6 +1437,150 @@ func (s *Store) ReorderPinboardItems(ctx context.Context, pinboardID domain.Pinb
 	return tx.Commit()
 }
 
+func (s *Store) BulkInsertClipItems(ctx context.Context, inputs []UpsertClipInput) (int, error) {
+	if len(inputs) == 0 {
+		return 0, nil
+	}
+
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	appNames := make(map[domain.AppID]string)
+	appRows, err := tx.QueryContext(ctx, `SELECT app_id, display_name FROM source_apps`)
+	if err != nil {
+		return 0, err
+	}
+	for appRows.Next() {
+		var id, name string
+		if err := appRows.Scan(&id, &name); err != nil {
+			_ = appRows.Close()
+			return 0, err
+		}
+		appNames[domain.AppID(id)] = name
+	}
+	if err := appRows.Err(); err != nil {
+		_ = appRows.Close()
+		return 0, err
+	}
+	_ = appRows.Close()
+
+	itemStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO clip_items (
+			id, content_hash, kind, custom_title, plain_text, preview_text,
+			metadata_json, source_app_id, in_history, created_at, updated_at, deleted_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL)
+	`)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = itemStmt.Close() }()
+
+	repStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO clip_representations (item_id, format, inline_data, blob_hash, byte_size, sort_order)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = repStmt.Close() }()
+
+	ftsStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO clip_items_fts (item_id, custom_title, plain_text, link_meta, file_names, source_app_name)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = ftsStmt.Close() }()
+
+	for _, in := range inputs {
+		contentHash, err := domain.ParseBlobHash(string(in.ContentHash))
+		if err != nil || !in.Kind.Valid() || in.CreatedAtMs <= 0 {
+			return 0, ErrInvalidInput
+		}
+		id, err := domain.NewClipItemID()
+		if err != nil {
+			return 0, err
+		}
+		metaJSON, err := json.Marshal(in.Metadata)
+		if err != nil {
+			return 0, err
+		}
+
+		var nullTitle any
+		if trimmedTitle := strings.TrimSpace(in.CustomTitle); trimmedTitle != "" {
+			nullTitle = trimmedTitle
+		}
+		var nullAppID any
+		var sourceAppName string
+		if strings.TrimSpace(string(in.SourceAppID)) != "" {
+			parsedAppID, err := domain.ParseAppID(string(in.SourceAppID))
+			if err != nil {
+				return 0, ErrInvalidInput
+			}
+			nullAppID = parsedAppID.String()
+			sourceAppName = appNames[parsedAppID]
+		}
+
+		preview := domain.TruncatePreview(in.PlainText, domain.PreviewMaxRunes)
+		if _, err := itemStmt.ExecContext(
+			ctx,
+			id.String(),
+			contentHash.String(),
+			string(in.Kind),
+			nullTitle,
+			in.PlainText,
+			preview,
+			string(metaJSON),
+			nullAppID,
+			in.CreatedAtMs,
+			in.CreatedAtMs,
+		); err != nil {
+			return 0, err
+		}
+
+		for sortOrder, rep := range in.Representations {
+			format := strings.TrimSpace(rep.Format)
+			if format == "" {
+				return 0, ErrInvalidInput
+			}
+			if len(rep.Data) <= domain.InlineThresholdBytes {
+				if _, err := repStmt.ExecContext(ctx, id.String(), format, rep.Data, nil, len(rep.Data), sortOrder); err != nil {
+					return 0, err
+				}
+			} else {
+				blobHash, err := s.blobs.PutBlob(rep.Data)
+				if err != nil {
+					return 0, err
+				}
+				if _, err := repStmt.ExecContext(ctx, id.String(), format, nil, blobHash.String(), len(rep.Data), sortOrder); err != nil {
+					return 0, err
+				}
+			}
+		}
+
+		if _, err := ftsStmt.ExecContext(
+			ctx,
+			id.String(),
+			domain.IndexText(in.CustomTitle),
+			domain.IndexText(in.PlainText),
+			domain.IndexText(in.Metadata.LinkSearchText()),
+			domain.IndexText(in.Metadata.FileNamesSearchText()),
+			domain.IndexText(sourceAppName),
+		); err != nil {
+			return 0, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return len(inputs), nil
+}
+
 func collectBlobRefs(extra []BlobRefEntry, meta domain.ClipMetadata) ([]BlobRefEntry, error) {
 	out := make([]BlobRefEntry, 0, len(extra)+3)
 	for _, ref := range extra {
