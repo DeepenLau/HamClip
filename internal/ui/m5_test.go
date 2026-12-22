@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -764,4 +767,148 @@ func TestPinboardManagementContextMenuCreationDeletionAndReorder(t *testing.T) {
 	if !foundCreateEffect {
 		t.Fatalf("expected EffectCreatePinboard{Name: Prompts}, got %#v", effects)
 	}
+}
+
+func TestPanelLoadMoreButtonAndUnboundedCardStream(t *testing.T) {
+	nowMs := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC).UnixMilli()
+	state := domain.NewPanelState()
+	state.Visible = true
+	state.Items = []domain.ClipCardSummary{
+		{ID: "clip-1", Kind: domain.KindText, PreviewText: "first clip", UpdatedAtMs: nowMs},
+		{ID: "clip-2", Kind: domain.KindText, PreviewText: "second clip", UpdatedAtMs: nowMs - 1000},
+	}
+
+	settings := app.DefaultSettings()
+	settings.Locale = app.LocaleEn
+	hasMore := false
+	loadingMore := false
+	loadMoreCalls := 0
+	moreOpen := false
+
+	tester := mygoui.NewTester(func(c *mygoui.Context) {
+		renderPanelView(c, state, panelViewHooks{
+			Settings:         settings,
+			NowMs:            nowMs,
+			MoreMenuOpen:     &moreOpen,
+			HasMoreClips:     hasMore,
+			LoadingMoreClips: loadingMore,
+			OnLoadMore: func() {
+				loadMoreCalls++
+			},
+		})
+	}, 1400, 360)
+
+	if tester.HasText("Load more") {
+		t.Fatalf("Load more button should be hidden when HasMoreClips=false (texts=%v)", tester.Texts())
+	}
+
+	hasMore = true
+	tester.Frame()
+	if !tester.HasText("Load more") {
+		t.Fatalf("expected Load more button when HasMoreClips=true (texts=%v)", tester.Texts())
+	}
+	if err := tester.Click("Load more"); err != nil {
+		t.Fatalf("click Load more button: %v", err)
+	}
+	if loadMoreCalls != 1 {
+		t.Fatalf("loadMoreCalls = %d, want 1", loadMoreCalls)
+	}
+
+	loadingMore = true
+	tester.Frame()
+	if !tester.HasText("Loading…") {
+		t.Fatalf("expected Loading… label while LoadingMoreClips=true (texts=%v)", tester.Texts())
+	}
+	if err := tester.Click("Loading…"); err != nil {
+		t.Fatalf("click disabled Loading… button: %v", err)
+	}
+	if loadMoreCalls != 1 {
+		t.Fatalf("clicking while LoadingMoreClips=true should not re-trigger OnLoadMore, got %d", loadMoreCalls)
+	}
+
+	settings.Locale = app.LocaleZhHans
+	loadingMore = false
+	tester.Frame()
+	if !tester.HasText("加载更多") {
+		t.Fatalf("expected zh-Hans 加载更多 label (texts=%v)", tester.Texts())
+	}
+	loadingMore = true
+	tester.Frame()
+	if !tester.HasText("加载中…") {
+		t.Fatalf("expected zh-Hans 加载中… label (texts=%v)", tester.Texts())
+	}
+
+	many := make([]domain.ClipCardSummary, 205)
+	for i := range many {
+		many[i] = domain.ClipCardSummary{
+			ID:          domain.ClipItemID(fmt.Sprintf("clip-%03d", i+1)),
+			Kind:        domain.KindText,
+			PreviewText: fmt.Sprintf("item-body-%03d", i+1),
+			UpdatedAtMs: nowMs - int64(i)*1000,
+		}
+	}
+	state.Items = many
+	hasMore = false
+	loadingMore = false
+	tester.Frame()
+	if !tester.HasText("item-body-205") {
+		t.Fatalf("expected card 205 beyond old 200 cap to render")
+	}
+}
+
+func TestTrimClipsPageAndAutoUpdateLoop(t *testing.T) {
+	t.Run("trimClipsPage detects extra sentinel item", func(t *testing.T) {
+		exact := make([]domain.ClipCardSummary, maxPanelCards)
+		page, hasMore := trimClipsPage(exact)
+		if len(page) != maxPanelCards || hasMore {
+			t.Fatalf("trimClipsPage(%d) = (%d, %v), want (%d, false)", maxPanelCards, len(page), hasMore, maxPanelCards)
+		}
+
+		withSentinel := make([]domain.ClipCardSummary, maxPanelCards+1)
+		page, hasMore = trimClipsPage(withSentinel)
+		if len(page) != maxPanelCards || !hasMore {
+			t.Fatalf("trimClipsPage(%d) = (%d, %v), want (%d, true)", maxPanelCards+1, len(page), hasMore, maxPanelCards)
+		}
+	})
+
+	t.Run("startAutoUpdateLoop ticks and exits cleanly on cancel", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		var ticks atomic.Int32
+		done := make(chan struct{})
+		startAutoUpdateLoop(ctx, 5*time.Millisecond, 10*time.Millisecond, func() {
+			if ticks.Add(1) == 2 {
+				cancel()
+				close(done)
+			}
+		})
+		select {
+		case <-done:
+		case <-time.After(500 * time.Millisecond):
+			cancel()
+			t.Fatalf("timed out waiting for auto-update loop ticks (got %d)", ticks.Load())
+		}
+		afterCancel := ticks.Load()
+		time.Sleep(30 * time.Millisecond)
+		if ticks.Load() > afterCancel+1 {
+			t.Fatalf("loop continued ticking after cancel: before=%d after=%d", afterCancel, ticks.Load())
+		}
+	})
+
+	t.Run("maybeRunAutoUpdateCheck skips cleanly when disabled", func(t *testing.T) {
+		dir := t.TempDir()
+		settings, err := app.NewSettingsStore(dir)
+		if err != nil {
+			t.Fatalf("NewSettingsStore: %v", err)
+		}
+		a := &openPasteApp{settings: settings}
+		a.maybeRunAutoUpdateCheck()
+		if a.settingsState.UpdateChecking || a.settingsState.UpdateStatus != "" || a.settingsState.UpdateError != "" {
+			t.Fatalf("expected no-op when updater disabled, got %+v", a.settingsState)
+		}
+		_, _ = settings.Update(func(s *app.Settings) { s.AutoCheckUpdates = false })
+		a.maybeRunAutoUpdateCheck()
+		if a.settingsState.UpdateChecking || a.settingsState.UpdateStatus != "" || a.settingsState.UpdateError != "" {
+			t.Fatalf("expected no-op when AutoCheckUpdates=false, got %+v", a.settingsState)
+		}
+	})
 }

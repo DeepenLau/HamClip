@@ -36,8 +36,11 @@ type panelViewHooks struct {
 	UIState              *panelUIState
 	NowMs                int64
 	Resizing             bool
+	HasMoreClips         bool
+	LoadingMoreClips     bool
 	MoreMenuOpen         *bool
 	OnAction             func(domain.PanelAction)
+	OnLoadMore           func()
 	OnTogglePause        func()
 	OnOpenSettings       func()
 	OnGuideAccessibility func()
@@ -1222,16 +1225,14 @@ func renderPanelBody(
 		return
 	}
 
-	limit := min(len(state.Items), maxPanelCards)
-
-	allItemIDs := make([]domain.ClipItemID, limit)
-	for i := 0; i < limit; i++ {
-		allItemIDs[i] = state.Items[i].ID
+	allItemIDs := make([]domain.ClipItemID, len(state.Items))
+	for i, item := range state.Items {
+		allItemIDs[i] = item.ID
 	}
 
 	scrollFocusedCard := false
 	if hooks.UIState != nil {
-		if state.FocusedIndex >= 0 && state.FocusedIndex < limit {
+		if state.FocusedIndex >= 0 && state.FocusedIndex < len(state.Items) {
 			focusedID := state.Items[state.FocusedIndex].ID
 			if !hooks.UIState.HasLastFocused ||
 				hooks.UIState.LastFocusedIndex != state.FocusedIndex ||
@@ -1259,8 +1260,7 @@ func renderPanelBody(
 				Padding(4, 16, 14, 16).
 				AlignItems(mygoui.Stretch).
 				Children(func() {
-					for i := 0; i < limit; i++ {
-						item := state.Items[i]
+					for i, item := range state.Items {
 						renderClipCard(c, item, cardRenderOptions{
 							Index:            i,
 							Selected:         state.IsSelected(item.ID),
@@ -1293,8 +1293,54 @@ func renderPanelBody(
 							},
 						})
 					}
+
+					if hooks.HasMoreClips {
+						renderLoadMoreCard(c, lang, hooks.LoadingMoreClips, hooks.OnLoadMore)
+					}
 				})
 		})
+}
+
+func renderLoadMoreCard(c *mygoui.Context, lang i18n.Lang, loading bool, onLoadMore func()) {
+	theme := c.Theme()
+	label := i18n.T(lang, i18n.KeyLoadMore)
+	if loading {
+		label = i18n.T(lang, i18n.KeyLoadingMore)
+	}
+
+	cardBG := theme.Surface
+	if c.Vibrancy() {
+		if theme.Dark {
+			cardBG = mygoui.RGB(30, 32, 38)
+		} else {
+			cardBG = mygoui.RGB(255, 255, 255)
+		}
+	}
+
+	btn := mygoui.ButtonBase(c).
+		Key("load-more-btn").
+		Width(140).
+		Shrink(0).
+		FillHeight().
+		Radius(cardCornerRadius).
+		Background(cardBG).
+		Border(1, theme.Border).
+		Cursor(mygoui.CursorPointer).
+		Label(label)
+	if btn.Hovered() && !loading {
+		btn.Background(theme.SurfaceHover).Border(1, theme.Accent.Alpha(0.6))
+	}
+	btn.Children(func() {
+		mygoui.Column(c).Fill().Center().Gap(6).Padding(12).Children(func() {
+			if !loading {
+				mygoui.Text(c, "+").FontSize(22).Bold().TextColor(theme.Accent)
+			}
+			mygoui.Text(c, label).FontSize(12.5).Bold().TextColor(theme.TextMuted)
+		})
+	})
+	if btn.Clicked() && !loading && onLoadMore != nil {
+		onLoadMore()
+	}
 }
 
 func emptyStateCopy(lang i18n.Lang, state domain.PanelState) (title string, subtitle string) {

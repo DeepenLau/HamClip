@@ -7,6 +7,44 @@ cd "$ROOT_DIR"
 export GOTOOLCHAIN="${OPENPASTE_GOTOOLCHAIN:-go1.27.4}"
 export CGO_ENABLED=0
 
+usage() {
+  cat <<'EOF'
+Usage: scripts/benchmark.sh [options]
+
+Runs OpenPaste M6 performance and offline gates against a fresh 10,000-item DB
+and persists the full stdout report to <out-dir>/report.txt.
+
+Options:
+  --out-dir <dir>   Directory for persisted report.txt
+                    (default: /tmp/openpaste-verify-artifacts/m6-benchmark)
+  -h, --help        Show this help
+EOF
+}
+
+REPORT_DIR="/tmp/openpaste-verify-artifacts/m6-benchmark"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --out-dir)
+      REPORT_DIR="${2:?--out-dir requires a value}"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "error: unknown argument: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+mkdir -p "$REPORT_DIR"
+REPORT_DIR_ABS="$(cd "$REPORT_DIR" && pwd)"
+REPORT_FILE="${REPORT_DIR_ABS}/report.txt"
+
 CONTROL="$ROOT_DIR/.cursor/skills/verify-openpaste/scripts/control-openpaste"
 TS="$(date +%Y%m%d-%H%M%S)-$$"
 BENCH_TMP="/tmp/openpaste-bench-${TS}"
@@ -14,17 +52,44 @@ DATA_DIR="${BENCH_TMP}/data"
 ARTIFACTS_DIR="${BENCH_TMP}/artifacts"
 RUN_ID="bench-10k"
 LAUNCHED=0
+RELEASE_PID=""
+
+stop_release_pid() {
+  if [[ -z "${RELEASE_PID:-}" ]]; then
+    return 0
+  fi
+  if kill -0 "$RELEASE_PID" 2>/dev/null; then
+    kill -TERM "$RELEASE_PID" 2>/dev/null || true
+    local tries=0
+    while (( tries < 50 )); do
+      if ! kill -0 "$RELEASE_PID" 2>/dev/null; then
+        break
+      fi
+      sleep 0.1
+      tries=$((tries + 1))
+    done
+    if kill -0 "$RELEASE_PID" 2>/dev/null; then
+      kill -KILL "$RELEASE_PID" 2>/dev/null || true
+    fi
+  fi
+  wait "$RELEASE_PID" 2>/dev/null || true
+  RELEASE_PID=""
+}
 
 cleanup() {
   local rc=$?
   set +e
+  stop_release_pid
   if [[ "$LAUNCHED" -eq 1 ]]; then
     "$CONTROL" cleanup --run-id "$RUN_ID" >/dev/null 2>&1 || true
+    LAUNCHED=0
   fi
   rm -rf "$BENCH_TMP" "/tmp/openpaste-verify-artifacts/${RUN_ID}" >/dev/null 2>&1 || true
   exit "$rc"
 }
-trap cleanup EXIT
+
+run_benchmark() {
+trap cleanup EXIT INT TERM
 
 mkdir -p "$DATA_DIR" "$ARTIFACTS_DIR"
 
@@ -51,7 +116,8 @@ echo "Arch / Cores  : ${ARCH_NAME} / ${CPU_CORES} cores"
 echo "Load average  : ${UPTIME_LINE}"
 echo "Go toolchain  : ${GO_VER} (CGO_ENABLED=${CGO_ENABLED})"
 echo "Git revision  : ${GIT_SHA} (uncommitted paths: ${GIT_DIRTY})"
-echo "Gates         : FTS5 10k p50 <= 100 ms | Summon 10k p50 <= 150 ms (7 runs) | Idle RSS <= 150 MB | Offline HTTP = 0"
+echo "Report file   : ${REPORT_FILE}"
+echo "Gates         : FTS5 10k p50 <= 100 ms | Summon 10k p50 <= 150 ms (7 runs) | Idle RSS <= 150 MB (e2e + release) | Offline HTTP & sockets = 0"
 echo "================================================================"
 
 echo ""
@@ -216,14 +282,14 @@ print(
     f"summon_10k: p50={p50:.2f} ms range=[{lo:.2f}..{hi:.2f} ms] runs=7 errors={failed} "
     f"rendered_cards={rendered_cards} (note: includes second-instance process launch + IPC + 50ms poll granularity)"
 )
-print(f"idle_rss_10k: {idle_rss_mb:.2f} MB (budget <= 150.00 MB)")
+print(f"idle_rss_10k_e2e: {idle_rss_mb:.2f} MB (budget <= 150.00 MB, -tags e2e)")
 
 gate_failed = False
 if p50 > 150.0:
     print(f"FAIL: summon p50 {p50:.2f} ms > 150.00 ms budget", file=sys.stderr)
     gate_failed = True
 if idle_rss_mb > 150.0:
-    print(f"FAIL: idle RSS {idle_rss_mb:.2f} MB > 150.00 MB budget", file=sys.stderr)
+    print(f"FAIL: e2e idle RSS {idle_rss_mb:.2f} MB > 150.00 MB budget", file=sys.stderr)
     gate_failed = True
 if rendered_cards <= 0:
     print(f"FAIL: rendered_cards {rendered_cards} <= 0", file=sys.stderr)
@@ -232,8 +298,12 @@ if gate_failed:
     sys.exit(1)
 PY
 
+# Stop the -tags e2e instance before launching the release binary so the single-instance lock is free.
+"$CONTROL" cleanup --run-id "$RUN_ID" >/dev/null 2>&1 || true
+LAUNCHED=0
+
 echo ""
-echo "[Step 4/4] Release binary size (-tags mygo_noinspector) & Offline zero-network audit"
+echo "[Step 4/4] Release binary size, release-build idle RSS (10k DB) & live offline zero-network audit"
 RELEASE_BIN="${BENCH_TMP}/openpaste-release"
 python3 - "$RELEASE_BIN" <<'PY'
 import os, subprocess, sys, time
@@ -249,9 +319,96 @@ build_ms = (t1 - t0) / 1e6
 print(f"release_binary: size={size_mb:.2f} MiB ({size_bytes} bytes) build_ms={build_ms:.2f}")
 PY
 
+# Confirm isolated 10k settings.json is in offline mode before launching release binary.
+python3 - "${DATA_DIR}/settings.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    cfg = json.load(f)
+if cfg.get("fetch_link_previews") is not False:
+    sys.exit(f"error: expected fetch_link_previews=false in {sys.argv[1]}, got {cfg.get('fetch_link_previews')!r}")
+if cfg.get("auto_check_updates") is not False:
+    sys.exit(f"error: expected auto_check_updates=false in {sys.argv[1]}, got {cfg.get('auto_check_updates')!r}")
+PY
+
+RELEASE_LOG="${BENCH_TMP}/release.log"
+OPENPASTE_DATA_DIR="$DATA_DIR" "$RELEASE_BIN" >"$RELEASE_LOG" 2>&1 &
+RELEASE_PID=$!
+
+# Wait for release build to open the 10k DB and settle into idle state.
+for _ in $(seq 1 20); do
+  if ! kill -0 "$RELEASE_PID" 2>/dev/null; then
+    echo "error: release binary exited prematurely (pid=${RELEASE_PID})" >&2
+    cat "$RELEASE_LOG" >&2 || true
+    exit 1
+  fi
+  sleep 0.1
+done
+
+RELEASE_RSS_KB="$(ps -o rss= -p "$RELEASE_PID" | tr -d '[:space:]')"
+if [[ -z "$RELEASE_RSS_KB" ]]; then
+  echo "error: failed to read RSS for release binary pid=${RELEASE_PID}" >&2
+  exit 1
+fi
+
+LSOF_BIN="$(command -v lsof || true)"
+if [[ -z "$LSOF_BIN" && -x /usr/sbin/lsof ]]; then
+  LSOF_BIN="/usr/sbin/lsof"
+fi
+if [[ -z "$LSOF_BIN" ]]; then
+  echo "error: lsof not found; cannot verify live offline TCP/UDP sockets" >&2
+  exit 1
+fi
+
+if ! kill -0 "$RELEASE_PID" 2>/dev/null; then
+  echo "error: release binary exited before lsof check (pid=${RELEASE_PID})" >&2
+  cat "$RELEASE_LOG" >&2 || true
+  exit 1
+fi
+LSOF_OUT="$("$LSOF_BIN" -nP -i -a -p "$RELEASE_PID" 2>/dev/null || true)"
+if ! kill -0 "$RELEASE_PID" 2>/dev/null; then
+  echo "error: release binary exited during lsof check (pid=${RELEASE_PID})" >&2
+  cat "$RELEASE_LOG" >&2 || true
+  exit 1
+fi
+
+python3 - "$RELEASE_PID" "$RELEASE_RSS_KB" "$LSOF_OUT" <<'PY'
+import sys
+
+pid = int(sys.argv[1])
+rss_kb = int(sys.argv[2])
+lsof_out = sys.argv[3]
+rss_mb = rss_kb / 1024.0
+
+sock_lines = [
+    line for line in lsof_out.splitlines()
+    if line.strip() and not line.startswith("COMMAND ")
+]
+
+print(f"idle_rss_10k_release: {rss_mb:.2f} MB (budget <= 150.00 MB, -tags mygo_noinspector, pid={pid})")
+print(f"release_offline_sockets: {len(sock_lines)} (lsof -nP -i -a -p {pid}, fetch_link_previews=false)")
+
+failed = False
+if rss_mb > 150.0:
+    print(f"FAIL: release idle RSS {rss_mb:.2f} MB > 150.00 MB budget", file=sys.stderr)
+    failed = True
+if sock_lines:
+    print("FAIL: live TCP/UDP sockets detected in offline mode:", file=sys.stderr)
+    for line in sock_lines:
+        print(f"  {line}", file=sys.stderr)
+    failed = True
+if failed:
+    sys.exit(1)
+PY
+
+stop_release_pid
+
 go test -count=1 -v -run '^TestLinkMetaFetcherOfflineMakesZeroRequests$' ./internal/app
 
 echo ""
 echo "================================================================"
 echo "ALL M6 BENCHMARK & OFFLINE GATES PASSED"
+echo "Persisted report: ${REPORT_FILE}"
 echo "================================================================"
+}
+
+run_benchmark 2>&1 | tee "$REPORT_FILE"

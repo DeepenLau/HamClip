@@ -169,6 +169,10 @@ type ActionItemsLoaded struct {
 	Items []ClipCardSummary
 }
 
+type ActionItemsAppended struct {
+	Items []ClipCardSummary
+}
+
 type ActionPinboardsLoaded struct {
 	Pinboards []Pinboard
 }
@@ -295,6 +299,7 @@ func (ActionWindowCloseRequested) isPanelAction()  {}
 func (ActionBeforeQuit) isPanelAction()            {}
 func (ActionQuitCanceled) isPanelAction()          {}
 func (ActionItemsLoaded) isPanelAction()           {}
+func (ActionItemsAppended) isPanelAction()         {}
 func (ActionPinboardsLoaded) isPanelAction()       {}
 func (ActionSetPaused) isPanelAction()             {}
 func (ActionSetNotice) isPanelAction()             {}
@@ -459,6 +464,9 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 
 	case ActionItemsLoaded:
 		return reduceItemsLoaded(state, a.Items)
+
+	case ActionItemsAppended:
+		return reduceItemsAppended(state, a.Items)
 
 	case ActionPinboardsLoaded:
 		return reducePinboardsLoaded(state, a.Pinboards)
@@ -782,6 +790,41 @@ func reduceItemsLoaded(state PanelState, incoming []ClipCardSummary) (PanelState
 	}
 	state.AnchorIndex = newAnchor
 
+	return state, nil
+}
+
+func reduceItemsAppended(state PanelState, incoming []ClipCardSummary) (PanelState, []PanelEffect) {
+	if len(incoming) == 0 {
+		return state, nil
+	}
+
+	wasEmpty := len(state.Items) == 0
+	seen := make(map[ClipItemID]struct{}, len(state.Items)+len(incoming))
+	merged := make([]ClipCardSummary, 0, len(state.Items)+len(incoming))
+	for _, item := range state.Items {
+		seen[item.ID] = struct{}{}
+		merged = append(merged, item)
+	}
+
+	added := 0
+	for _, item := range incoming {
+		if _, dup := seen[item.ID]; dup {
+			continue
+		}
+		seen[item.ID] = struct{}{}
+		merged = append(merged, item)
+		added++
+	}
+	if added == 0 {
+		return state, nil
+	}
+
+	state.Items = merged
+	if wasEmpty {
+		state.FocusedIndex = 0
+		state.AnchorIndex = 0
+		state.SelectedIDs = []ClipItemID{merged[0].ID}
+	}
 	return state, nil
 }
 

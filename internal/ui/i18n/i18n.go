@@ -33,6 +33,8 @@ const (
 	KeyMenuQuit             Key = "panel.menu.quit"
 	KeyPinboardEdit         Key = "panel.pinboard.edit"
 	KeyPinboardDelete       Key = "panel.pinboard.delete"
+	KeyLoadMore             Key = "panel.load_more"
+	KeyLoadingMore          Key = "panel.loading_more"
 
 	KeyFilterTypeLabel      Key = "filter.type_label"
 	KeyFilterDateLabel      Key = "filter.date_label"
@@ -249,6 +251,8 @@ var catalog = map[Lang]map[Key]string{
 		KeyMenuQuit:             "Quit OpenPaste",
 		KeyPinboardEdit:         "Edit Pinboard",
 		KeyPinboardDelete:       "Delete Pinboard",
+		KeyLoadMore:             "Load more",
+		KeyLoadingMore:          "Loading…",
 
 		KeyFilterTypeLabel:      "Type:",
 		KeyFilterDateLabel:      "Date:",
@@ -464,6 +468,8 @@ var catalog = map[Lang]map[Key]string{
 		KeyMenuQuit:             "退出 OpenPaste",
 		KeyPinboardEdit:         "编辑 Pinboard",
 		KeyPinboardDelete:       "删除 Pinboard",
+		KeyLoadMore:             "加载更多",
+		KeyLoadingMore:          "加载中…",
 
 		KeyFilterTypeLabel:      "类型：",
 		KeyFilterDateLabel:      "时间：",

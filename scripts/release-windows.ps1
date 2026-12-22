@@ -4,6 +4,8 @@ param(
     [string]$OutDir = "dist\windows",
     [switch]$Sign,
     [string]$ReleaseBaseUrl = "",
+    [string]$UpdateFeed = "",
+    [string]$UpdatePublicKey = "",
     [string]$Notes = "",
     [string]$NotesFile = "",
     [string]$UpdateKeyFile = "",
@@ -34,6 +36,26 @@ try {
         $ReleaseBaseUrl = "https://github.com/DeepenLau/OpenPaste/releases/download/v$Version"
     }
     $ReleaseBaseUrl = $ReleaseBaseUrl.TrimEnd("/")
+
+    if ([string]::IsNullOrWhiteSpace($UpdateFeed) -and -not [string]::IsNullOrWhiteSpace($env:OPENPASTE_UPDATE_FEED)) {
+        $UpdateFeed = $env:OPENPASTE_UPDATE_FEED
+    }
+    if ([string]::IsNullOrWhiteSpace($UpdatePublicKey) -and -not [string]::IsNullOrWhiteSpace($env:OPENPASTE_UPDATE_PUBLIC_KEY)) {
+        $UpdatePublicKey = $env:OPENPASTE_UPDATE_PUBLIC_KEY
+    }
+    $hasFeed = -not [string]::IsNullOrWhiteSpace($UpdateFeed)
+    $hasKey = -not [string]::IsNullOrWhiteSpace($UpdatePublicKey)
+    if ($hasFeed -ne $hasKey) {
+        throw "-UpdateFeed (OPENPASTE_UPDATE_FEED) and -UpdatePublicKey (OPENPASTE_UPDATE_PUBLIC_KEY) must both be set together."
+    }
+
+    $TarCmd = Get-Command "tar.exe" -ErrorAction SilentlyContinue
+    if (-not $TarCmd) {
+        $TarCmd = Get-Command "tar" -ErrorAction SilentlyContinue
+    }
+    if (-not $TarCmd) {
+        throw "tar.exe not found in PATH. Windows 10/11 built-in tar.exe is required to build MyGo .tar.gz update archives."
+    }
 
     $env:CGO_ENABLED = "0"
     if ([string]::IsNullOrWhiteSpace($env:GOTOOLCHAIN)) {
@@ -91,17 +113,24 @@ try {
     try {
         $Arches = @("amd64", "arm64")
         $Artifacts = New-Object System.Collections.Generic.List[string]
-        $ArchPrimaryArtifact = @{}
+        $ArchUpdateArtifact = @{}
+        $updatesStatus = if ($hasFeed -and $hasKey) { "enabled" } else { "disabled" }
 
-        Write-Host "[1/5] Building zero-CGO Windows binaries (version=$Version)"
+        Write-Host "[1/5] Building zero-CGO Windows binaries (version=$Version, updates=$updatesStatus)"
         foreach ($arch in $Arches) {
             $stageDir = Join-Path $WorkDir "stage-$arch"
             New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
             $exePath = Join-Path $stageDir "OpenPaste.exe"
 
+            $ldflags = "-s -w -H=windowsgui -X 'github.com/egoist/mygo.packageVersion=$Version' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=$Version'"
+            if ($hasFeed -and $hasKey) {
+                $archFeed = $UpdateFeed.Replace("{arch}", $arch)
+                $ldflags += " -X 'github.com/egoist/mygo.packageUpdateFeed=$archFeed' -X 'github.com/egoist/mygo.packageUpdateKey=$UpdatePublicKey'"
+            }
+
             $env:GOOS = "windows"
             $env:GOARCH = $arch
-            & go build -tags mygo_noinspector -ldflags="-s -w -H=windowsgui" -o $exePath ./cmd/openpaste
+            & go build -tags mygo_noinspector "-ldflags=$ldflags" -o $exePath ./cmd/openpaste
             if ($LASTEXITCODE -ne 0) {
                 throw "go build failed for windows/$arch (exit $LASTEXITCODE)"
             }
@@ -112,10 +141,19 @@ try {
             $zipPath = Join-Path $OutDirAbs $zipName
             if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
             Compress-Archive -Path $exePath -DestinationPath $zipPath -CompressionLevel Optimal
-
             $Artifacts.Add($zipName)
-            $ArchPrimaryArtifact[$arch] = $zipName
-            Write-Host "  packed $zipName"
+
+            # Package MyGo updater archive (OpenPaste.exe at archive root, matching update.ExtractArchive + swapFiles).
+            $tarName = "OpenPaste-$Version-windows-$arch.tar.gz"
+            $tarPath = Join-Path $OutDirAbs $tarName
+            if (Test-Path $tarPath) { Remove-Item -Force $tarPath }
+            & $TarCmd.Source -czf $tarPath -C $stageDir OpenPaste.exe
+            if ($LASTEXITCODE -ne 0) {
+                throw "tar failed creating $tarName (exit $LASTEXITCODE)"
+            }
+            $Artifacts.Add($tarName)
+            $ArchUpdateArtifact[$arch] = $tarName
+            Write-Host "  packed $zipName and $tarName"
         }
 
         Remove-Item Env:GOOS -ErrorAction SilentlyContinue
@@ -214,7 +252,7 @@ Filename: "{app}\OpenPaste.exe"; Description: "Launch OpenPaste"; Flags: nowait 
 
         Write-Host "[4/5] Emitting MyGo update manifests"
         foreach ($arch in $Arches) {
-            $artifactName = $ArchPrimaryArtifact[$arch]
+            $artifactName = $ArchUpdateArtifact[$arch]
             $artifactPath = Join-Path $OutDirAbs $artifactName
             $manifestOut = Join-Path $OutDirAbs "update-windows-$arch.json"
             $downloadUrl = "$ReleaseBaseUrl/$artifactName"

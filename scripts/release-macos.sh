@@ -13,19 +13,22 @@ Usage: scripts/release-macos.sh [options]
 
 Builds a zero-CGO macOS Universal Binary (arm64 + x86_64), assembles OpenPaste.app,
 optionally signs & notarizes with Developer ID credentials from APPLE_SECRETS_DIR,
-packages a DMG, computes SHA256SUMS.txt, and emits MyGo update manifests.
+packages both a DMG installer and a MyGo .tar.gz update archive, computes
+SHA256SUMS.txt, and emits MyGo update manifests.
 
 Options:
-  --version <semver>          Release version (default: mygo.json version or 0.1.0)
-  --out-dir <dir>             Output directory (default: dist/macos)
-  --unsigned                  Skip Developer ID codesign and notarization (local dry-run)
-  --sign                      Codesign OpenPaste.app and DMG (default mode)
-  --notarize                  Codesign, submit to notarytool --wait, staple, and spctl --assess
-  --release-base-url <url>    Base download URL for update manifests
-  --notes <markdown>          Release notes string for update manifests
-  --notes-file <path>         Path to Markdown release notes file
-  --update-key-file <path>    Ed25519 private key file (or set OPENPASTE_UPDATE_SIGNING_KEY)
-  -h, --help                  Show this help
+  --version <semver>            Release version (default: mygo.json version or 0.1.0)
+  --out-dir <dir>               Output directory (default: dist/macos)
+  --unsigned                    Skip Developer ID codesign and notarization (local dry-run)
+  --sign                        Codesign OpenPaste.app and DMG (default mode)
+  --notarize                    Codesign, submit to notarytool --wait, staple, and spctl --assess
+  --release-base-url <url>      Base download URL for update manifests
+  --update-feed <url>           MyGo update feed URL embedded via -ldflags (or OPENPASTE_UPDATE_FEED)
+  --update-public-key <base64>  Ed25519 public key embedded via -ldflags (or OPENPASTE_UPDATE_PUBLIC_KEY)
+  --notes <markdown>            Release notes string for update manifests
+  --notes-file <path>           Path to Markdown release notes file
+  --update-key-file <path>      Ed25519 private key file (or set OPENPASTE_UPDATE_SIGNING_KEY)
+  -h, --help                    Show this help
 
 Credentials (never committed; loaded only for --sign / --notarize):
   APPLE_SECRETS_DIR (default: $HOME/workspace/home/secrets/apple)
@@ -49,6 +52,8 @@ VERSION=""
 OUT_DIR="dist/macos"
 MODE="sign"
 RELEASE_BASE_URL=""
+UPDATE_FEED="${OPENPASTE_UPDATE_FEED:-}"
+UPDATE_PUBLIC_KEY="${OPENPASTE_UPDATE_PUBLIC_KEY:-}"
 NOTES=""
 NOTES_FILE=""
 UPDATE_KEY_FILE=""
@@ -79,6 +84,14 @@ while [[ $# -gt 0 ]]; do
       RELEASE_BASE_URL="${2:?--release-base-url requires a value}"
       shift 2
       ;;
+    --update-feed)
+      UPDATE_FEED="${2:?--update-feed requires a value}"
+      shift 2
+      ;;
+    --update-public-key)
+      UPDATE_PUBLIC_KEY="${2:?--update-public-key requires a value}"
+      shift 2
+      ;;
     --notes)
       NOTES="${2:?--notes requires a value}"
       shift 2
@@ -102,6 +115,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ ( -n "$UPDATE_FEED" && -z "$UPDATE_PUBLIC_KEY" ) || ( -z "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ) ]]; then
+  echo "error: --update-feed (OPENPASTE_UPDATE_FEED) and --update-public-key (OPENPASTE_UPDATE_PUBLIC_KEY) must both be set together" >&2
+  exit 1
+fi
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "error: release-macos.sh must run on macOS (detected $(uname -s))" >&2
@@ -191,14 +209,31 @@ OUT_DIR_ABS="$(cd "$OUT_DIR" && pwd)"
 APP_DIR="${OUT_DIR_ABS}/OpenPaste.app"
 DMG_NAME="OpenPaste-${VERSION}-darwin-universal.dmg"
 DMG_PATH="${OUT_DIR_ABS}/${DMG_NAME}"
+TAR_NAME="OpenPaste-${VERSION}-darwin-universal.tar.gz"
+TAR_PATH="${OUT_DIR_ABS}/${TAR_NAME}"
 
-rm -rf "$APP_DIR" "$DMG_PATH"
+rm -rf "$APP_DIR" "$DMG_PATH" "$TAR_PATH"
 mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
 
-echo "[1/6] Building zero-CGO darwin/arm64 and darwin/amd64 binaries (version=${VERSION})"
-GOOS=darwin GOARCH=arm64 go build -tags mygo_noinspector -ldflags="-s -w" \
+build_ldflags() {
+  local arch="$1"
+  local flags="-s -w -X 'github.com/egoist/mygo.packageVersion=${VERSION}' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=${VERSION}'"
+  if [[ -n "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ]]; then
+    local arch_feed="${UPDATE_FEED//\{arch\}/${arch}}"
+    flags+=" -X 'github.com/egoist/mygo.packageUpdateFeed=${arch_feed}' -X 'github.com/egoist/mygo.packageUpdateKey=${UPDATE_PUBLIC_KEY}'"
+  fi
+  printf '%s' "$flags"
+}
+
+UPDATES_STATUS="disabled"
+if [[ -n "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ]]; then
+  UPDATES_STATUS="enabled"
+fi
+
+echo "[1/6] Building zero-CGO darwin/arm64 and darwin/amd64 binaries (version=${VERSION}, updates=${UPDATES_STATUS})"
+GOOS=darwin GOARCH=arm64 go build -tags mygo_noinspector -ldflags="$(build_ldflags arm64)" \
   -o "${WORK_DIR}/openpaste-arm64" ./cmd/openpaste
-GOOS=darwin GOARCH=amd64 go build -tags mygo_noinspector -ldflags="-s -w" \
+GOOS=darwin GOARCH=amd64 go build -tags mygo_noinspector -ldflags="$(build_ldflags amd64)" \
   -o "${WORK_DIR}/openpaste-amd64" ./cmd/openpaste
 
 echo "[2/6] Creating Universal Binary with lipo"
@@ -375,7 +410,7 @@ else
   echo "[4/6] Skipping Developer ID codesign (--unsigned)"
 fi
 
-echo "[5/6] Packaging ${DMG_NAME}"
+echo "[5/6] Packaging ${DMG_NAME} and ${TAR_NAME}"
 DMG_STAGE="${WORK_DIR}/dmg-stage"
 mkdir -p "$DMG_STAGE"
 cp -R "$APP_DIR" "${DMG_STAGE}/OpenPaste.app"
@@ -396,14 +431,19 @@ if [[ "$MODE" == "notarize" ]]; then
     --wait
   xcrun stapler staple "$DMG_PATH"
   xcrun stapler validate "$DMG_PATH"
+  xcrun stapler staple "$APP_DIR"
+  xcrun stapler validate "$APP_DIR"
   spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG_PATH"
   spctl --assess --type execute --verbose=2 "$APP_DIR"
 fi
 
+# Package MyGo updater archive (OpenPaste.app/ at archive root, free of macOS xattrs/AppleDouble entries).
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$TAR_PATH" -C "$OUT_DIR_ABS" OpenPaste.app
+
 echo "[6/6] Computing SHA256SUMS.txt and emitting update manifests"
 (
   cd "$OUT_DIR_ABS"
-  shasum -a 256 "$DMG_NAME" > SHA256SUMS.txt
+  shasum -a 256 "$DMG_NAME" "$TAR_NAME" > SHA256SUMS.txt
 )
 
 MANIFEST_ARGS=()
@@ -419,11 +459,11 @@ elif [[ "$MODE" == "unsigned" && -z "${OPENPASTE_UPDATE_SIGNING_KEY:-}" ]]; then
   MANIFEST_ARGS+=(--unsigned)
 fi
 
-DOWNLOAD_URL="${RELEASE_BASE_URL}/${DMG_NAME}"
+DOWNLOAD_URL="${RELEASE_BASE_URL}/${TAR_NAME}"
 for arch in arm64 amd64; do
   go run ./scripts/update_manifest.go \
     --version "$VERSION" \
-    --file "$DMG_PATH" \
+    --file "$TAR_PATH" \
     --url "$DOWNLOAD_URL" \
     --out "${OUT_DIR_ABS}/update-darwin-${arch}.json" \
     "${MANIFEST_ARGS[@]}"

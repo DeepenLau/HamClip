@@ -977,3 +977,106 @@ func TestSummonResetsFocusToNewestClip(t *testing.T) {
 		t.Fatalf("after summon expected focus on newest clip gamma (index 0), got focus=%d selected=%v", s.FocusedIndex, s.SelectedIDs)
 	}
 }
+
+func TestItemsAppendedPaginationAndDeduplication(t *testing.T) {
+	makePage := func(start, count int) []ClipCardSummary {
+		items := make([]ClipCardSummary, count)
+		for i := 0; i < count; i++ {
+			id := ClipItemID("clip-" + formatTestInt(start+i))
+			items[i] = ClipCardSummary{
+				ID:          id,
+				Kind:        KindText,
+				PreviewText: string(id),
+			}
+		}
+		return items
+	}
+
+	t.Run("appending page 2 reaches 400 items while preserving focus and selection", func(t *testing.T) {
+		s := NewPanelState()
+		s.Visible = true
+		page1 := makePage(1, 200)
+		s, _ = ReducePanel(s, ActionItemsLoaded{Items: page1}, PanelConfig{}, 1000)
+		s, _ = ReducePanel(s, ActionSelectIndex{Index: 195}, PanelConfig{}, 1000)
+		s, _ = ReducePanel(s, ActionSelectIndex{Index: 190, ToggleMod: true}, PanelConfig{}, 1000)
+
+		origItems := append([]ClipCardSummary(nil), s.Items...)
+		wantSel := append([]ClipItemID(nil), s.SelectedIDs...)
+		wantFocus := s.FocusedIndex
+		wantAnchor := s.AnchorIndex
+
+		page2 := makePage(201, 200)
+		next, eff := ReducePanel(s, ActionItemsAppended{Items: page2}, PanelConfig{}, 2000)
+		if len(eff) != 0 {
+			t.Fatalf("append effects = %#v, want none", eff)
+		}
+		if len(next.Items) != 400 {
+			t.Fatalf("len(Items) = %d, want 400", len(next.Items))
+		}
+		if next.Items[0].ID != "clip-1" || next.Items[199].ID != "clip-200" || next.Items[200].ID != "clip-201" || next.Items[399].ID != "clip-400" {
+			t.Fatalf("unexpected page boundaries: [0]=%s [199]=%s [200]=%s [399]=%s",
+				next.Items[0].ID, next.Items[199].ID, next.Items[200].ID, next.Items[399].ID)
+		}
+		if next.FocusedIndex != wantFocus || next.AnchorIndex != wantAnchor || !reflect.DeepEqual(next.SelectedIDs, wantSel) {
+			t.Fatalf("selection/focus changed: got focus=%d anchor=%d sel=%v, want focus=%d anchor=%d sel=%v",
+				next.FocusedIndex, next.AnchorIndex, next.SelectedIDs, wantFocus, wantAnchor, wantSel)
+		}
+		if !reflect.DeepEqual(s.Items, origItems) {
+			t.Fatal("ActionItemsAppended mutated input state.Items")
+		}
+	})
+
+	t.Run("deduplicates overlapping and duplicate incoming IDs", func(t *testing.T) {
+		s := visibleBrowsingState()
+		s, _ = ReducePanel(s, ActionSelectIndex{Index: 2}, PanelConfig{}, 1000)
+
+		incoming := []ClipCardSummary{
+			{ID: "clip-5", Kind: KindFile, PreviewText: "dup existing"},
+			{ID: "clip-7", Kind: KindText, PreviewText: "seven"},
+			{ID: "clip-7", Kind: KindText, PreviewText: "dup incoming"},
+			{ID: "clip-8", Kind: KindText, PreviewText: "eight"},
+		}
+		s, eff := ReducePanel(s, ActionItemsAppended{Items: incoming}, PanelConfig{}, 2000)
+		if len(eff) != 0 {
+			t.Fatalf("effects = %#v, want none", eff)
+		}
+		if len(s.Items) != 8 {
+			t.Fatalf("len(Items) = %d, want 8", len(s.Items))
+		}
+		if s.Items[6].ID != "clip-7" || s.Items[7].ID != "clip-8" {
+			t.Fatalf("appended tail = [%s, %s], want [clip-7, clip-8]", s.Items[6].ID, s.Items[7].ID)
+		}
+		if s.FocusedIndex != 2 || !reflect.DeepEqual(s.SelectedIDs, []ClipItemID{"clip-3"}) {
+			t.Fatalf("focus/selection altered: focus=%d sel=%v", s.FocusedIndex, s.SelectedIDs)
+		}
+	})
+
+	t.Run("appending to empty state initializes focus to index 0", func(t *testing.T) {
+		s := NewPanelState()
+		s.Visible = true
+		s, eff := ReducePanel(s, ActionItemsAppended{Items: []ClipCardSummary{
+			{ID: "clip-1", Kind: KindText},
+			{ID: "clip-2", Kind: KindText},
+		}}, PanelConfig{}, 1000)
+		if len(eff) != 0 {
+			t.Fatalf("effects = %#v, want none", eff)
+		}
+		if s.FocusedIndex != 0 || s.AnchorIndex != 0 || !reflect.DeepEqual(s.SelectedIDs, []ClipItemID{"clip-1"}) {
+			t.Fatalf("empty append: focus=%d anchor=%d sel=%v, want 0, 0, [clip-1]", s.FocusedIndex, s.AnchorIndex, s.SelectedIDs)
+		}
+	})
+}
+
+func formatTestInt(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}

@@ -27,7 +27,14 @@ import (
 
 const (
 	startupShutdownTimeout = 5 * time.Second
+	autoUpdateInitialDelay = 15 * time.Second
+	autoUpdateInterval     = 24 * time.Hour
+	autoLoadTailThreshold  = 10
 )
+
+// AppVersion is injected at release build time via:
+// -ldflags "-X github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=..."
+var AppVersion = "0.1.0"
 
 type openPasteApp struct {
 	dataDir      string
@@ -66,6 +73,8 @@ type openPasteApp struct {
 	resizeStartCursorY int
 	resizeStartHeight  int
 	moreMenuOpen       bool
+	hasMoreClips       bool
+	loadingMoreClips   bool
 
 	querySeq                 atomic.Uint64
 	accessibilityGuideActive atomic.Bool
@@ -73,6 +82,7 @@ type openPasteApp struct {
 
 func Run() error {
 	mygo.App.SetName("OpenPaste")
+	mygo.App.SetVersion(AppVersion)
 	mygo.App.SetLanguages(string(i18n.LangEn), string(i18n.LangZhHans))
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -219,11 +229,14 @@ func (a *openPasteApp) loadInitialState() {
 		a.sourceApps = sourceApps
 	}
 
-	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards, 0)
+	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards+1, 0)
 	if items, err := a.store.SearchClips(ctx, query); err != nil {
 		log.Printf("openpaste: load initial clips: %v", err)
 	} else {
-		a.dispatch(domain.ActionItemsLoaded{Items: items})
+		page, hasMore := trimClipsPage(items)
+		a.hasMoreClips = hasMore
+		a.loadingMoreClips = false
+		a.dispatch(domain.ActionItemsLoaded{Items: page})
 	}
 }
 
@@ -264,6 +277,56 @@ func (a *openPasteApp) startBackgroundMaintenance() {
 			log.Printf("openpaste: startup orphan blob gc failed: %v", err)
 		}
 	}()
+
+	startAutoUpdateLoop(a.bgCtx, autoUpdateInitialDelay, autoUpdateInterval, a.maybeRunAutoUpdateCheck)
+}
+
+func startAutoUpdateLoop(ctx context.Context, initialDelay, interval time.Duration, onTick func()) {
+	if ctx == nil || onTick == nil {
+		return
+	}
+	go func() {
+		timer := time.NewTimer(initialDelay)
+		defer timer.Stop()
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			onTick()
+		}
+
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				onTick()
+			}
+		}
+	}()
+}
+
+func (a *openPasteApp) maybeRunAutoUpdateCheck() {
+	if a.settings == nil || !a.settings.Get().AutoCheckUpdates || !mygo.Updater.Enabled() {
+		return
+	}
+	win := a.settingsWindow()
+	if win == nil {
+		win = a.window()
+	}
+	if win == nil {
+		return
+	}
+	win.Update(func() {
+		if a.settings == nil || !a.settings.Get().AutoCheckUpdates || !mygo.Updater.Enabled() {
+			return
+		}
+		a.checkForUpdates()
+	})
 }
 
 func (a *openPasteApp) pruneExpiredHistoryAsync() {
@@ -854,6 +917,9 @@ func (a *openPasteApp) reduceAndApply(action domain.PanelAction) []domain.PanelE
 	next, effects := domain.ReducePanel(a.state, action, a.panelConfig(), time.Now().UnixMilli())
 	a.state = next
 	a.applyEffects(effects)
+	if a.hasMoreClips && !a.loadingMoreClips && len(a.state.Items) > 0 && a.state.FocusedIndex >= len(a.state.Items)-autoLoadTailThreshold {
+		a.loadMoreClipsAsync()
+	}
 	if panel := a.window(); panel != nil {
 		panel.Invalidate()
 	}
@@ -1128,6 +1194,13 @@ func (a *openPasteApp) reloadSourceAppsAsync() {
 	}()
 }
 
+func trimClipsPage(items []domain.ClipCardSummary) ([]domain.ClipCardSummary, bool) {
+	if len(items) > maxPanelCards {
+		return items[:maxPanelCards], true
+	}
+	return items, false
+}
+
 func (a *openPasteApp) queryClipsAsync() {
 	if a.store == nil {
 		return
@@ -1137,7 +1210,9 @@ func (a *openPasteApp) queryClipsAsync() {
 		return
 	}
 	seq := a.querySeq.Add(1)
-	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards, 0)
+	a.hasMoreClips = false
+	a.loadingMoreClips = false
+	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards+1, 0)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
@@ -1149,6 +1224,7 @@ func (a *openPasteApp) queryClipsAsync() {
 			}
 			return
 		}
+		page, hasMore := trimClipsPage(items)
 		win := a.window()
 		if win == nil {
 			return
@@ -1157,7 +1233,59 @@ func (a *openPasteApp) queryClipsAsync() {
 			if a.querySeq.Load() != seq {
 				return
 			}
-			a.dispatch(domain.ActionItemsLoaded{Items: items})
+			a.hasMoreClips = hasMore
+			a.loadingMoreClips = false
+			a.dispatch(domain.ActionItemsLoaded{Items: page})
+		})
+	}()
+}
+
+func (a *openPasteApp) loadMoreClipsAsync() {
+	if !a.hasMoreClips || a.loadingMoreClips || a.store == nil {
+		return
+	}
+	panel := a.window()
+	if panel == nil {
+		return
+	}
+	a.loadingMoreClips = true
+	panel.Invalidate()
+
+	seq := a.querySeq.Load()
+	offset := len(a.state.Items)
+	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards+1, offset)
+
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
+		items, err := a.store.SearchClips(ctx, query)
+		cancel()
+		if err != nil {
+			if a.bgCtx.Err() == nil {
+				log.Printf("openpaste: load more clips (offset=%d) failed: %v", offset, err)
+			}
+			if win := a.window(); win != nil {
+				win.Update(func() {
+					if a.querySeq.Load() != seq {
+						return
+					}
+					a.loadingMoreClips = false
+					win.Invalidate()
+				})
+			}
+			return
+		}
+		page, hasMore := trimClipsPage(items)
+		win := a.window()
+		if win == nil {
+			return
+		}
+		win.Update(func() {
+			if a.querySeq.Load() != seq {
+				return
+			}
+			a.hasMoreClips = hasMore
+			a.loadingMoreClips = false
+			a.dispatch(domain.ActionItemsAppended{Items: page})
 		})
 	}()
 }
@@ -1247,8 +1375,11 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		SourceApps:           a.sourceApps,
 		UIState:              &a.uiState,
 		Resizing:             a.resizing,
+		HasMoreClips:         a.hasMoreClips,
+		LoadingMoreClips:     a.loadingMoreClips,
 		MoreMenuOpen:         &a.moreMenuOpen,
 		OnAction:             a.dispatch,
+		OnLoadMore:           a.loadMoreClipsAsync,
 		OnTogglePause:        a.togglePaused,
 		OnOpenSettings:       a.openSettings,
 		OnGuideAccessibility: a.guideAccessibility,
