@@ -1,0 +1,518 @@
+#!/usr/bin/env python3
+"""Deterministic verification harness for OpenPaste (MyGo plugins/automation).
+
+Starts an isolated e2e-tagged OpenPaste build, checks health, drives the app
+over MYGO_AUTOMATION Unix domain socket, captures screenshots and accessibility
+trees, verifies macOS UIElement/non-activating behavior, and tears down only
+the PID it started while preserving proof artifacts.
+"""
+
+import argparse
+import base64
+import json
+import os
+import platform
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+STATE_ROOT = Path("/tmp/openpaste-verify-runs")
+ARTIFACTS_ROOT = Path("/tmp/openpaste-verify-artifacts")
+DEFAULT_GOTOOLCHAIN = os.environ.get("OPENPASTE_GOTOOLCHAIN", "go1.27.4")
+
+
+def repo_root() -> Path:
+    here = Path(__file__).resolve()
+    for p in here.parents:
+        if (p / "go.mod").is_file() and (p / "mygo.json").is_file():
+            return p
+    return Path.cwd()
+
+
+def go_env() -> dict:
+    env = os.environ.copy()
+    env["CGO_ENABLED"] = "0"
+    if DEFAULT_GOTOOLCHAIN:
+        env.setdefault("GOTOOLCHAIN", DEFAULT_GOTOOLCHAIN)
+    return env
+
+
+def state_file(run_id: str) -> Path:
+    return STATE_ROOT / f"{run_id}.json"
+
+
+def load_state(run_id: str) -> dict:
+    sf = state_file(run_id)
+    if not sf.is_file():
+        sys.exit(f"error: no verification run found for run-id={run_id} ({sf})")
+    return json.loads(sf.read_text(encoding="utf-8"))
+
+
+def save_state(run_id: str, data: dict) -> None:
+    STATE_ROOT.mkdir(parents=True, exist_ok=True)
+    state_file(run_id).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def rpc(sock_path: str, method: str, params=None, timeout: float = 5.0) -> dict:
+    payload = {"id": 1, "method": method}
+    if params is not None:
+        payload["params"] = params
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(sock_path)
+        s.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+        buf = b""
+        while b"\n" not in buf:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    if not buf:
+        raise RuntimeError(f"empty response from automation socket for {method}")
+    return json.loads(buf.split(b"\n", 1)[0].decode("utf-8"))
+
+
+def macos_frontmost_app() -> str:
+    if platform.system() != "Darwin":
+        return ""
+    return subprocess.check_output(
+        [
+            "osascript",
+            "-e",
+            'tell application "System Events" to get name of first application process whose frontmost is true',
+        ],
+        text=True,
+    ).strip()
+
+
+def macos_app_policy(pid: int) -> dict:
+    if platform.system() != "Darwin":
+        return {"supported": False}
+    swift_code = f"""
+import AppKit
+let app = NSRunningApplication(processIdentifier: {pid})
+let raw = app?.activationPolicy.rawValue ?? -1
+print(raw)
+"""
+    raw_str = subprocess.check_output(["swift", "-e", swift_code], text=True).strip()
+    raw = int(raw_str)
+    names = {0: "regular", 1: "accessory", 2: "prohibited"}
+    ls_out = subprocess.check_output(
+        ["lsappinfo", "info", "-only", "ApplicationType", "-app", str(pid)],
+        text=True,
+    ).strip()
+    return {
+        "supported": True,
+        "activationPolicyRaw": raw,
+        "activationPolicy": names.get(raw, "unknown"),
+        "lsappinfo": ls_out,
+        "noDockIcon": raw == 1 and 'type="UIElement"' in ls_out,
+    }
+
+
+def git_rev(root: Path) -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
+            text=True,
+        ).strip()
+    except Exception:
+        return "unknown"
+
+
+def cmd_launch(args: argparse.Namespace) -> None:
+    root = repo_root()
+    run_id = args.run_id or f"{int(time.time())}-{uuid.uuid4().hex[:6]}"
+    run_dir = STATE_ROOT / run_id
+    artifacts_dir = Path(args.artifacts_dir) if args.artifacts_dir else (ARTIFACTS_ROOT / run_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+
+    bin_path = run_dir / "openpaste-e2e"
+    sock_path = Path(f"/tmp/openpaste-verify-{run_id}.sock")
+    log_path = run_dir / "app.log"
+    if sock_path.exists():
+        sock_path.unlink()
+
+    env = go_env()
+    t0 = time.monotonic()
+    subprocess.check_call(
+        ["go", "build", "-tags", "e2e", "-o", str(bin_path), "./cmd/openpaste"],
+        cwd=str(root),
+        env=env,
+    )
+    build_ms = round((time.monotonic() - t0) * 1000.0, 2)
+
+    app_env = env.copy()
+    app_env["MYGO_AUTOMATION"] = str(sock_path)
+    log_file = open(log_path, "wb")
+    proc = subprocess.Popen(
+        [str(bin_path)],
+        cwd=str(root),
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
+        env=app_env,
+        start_new_session=True,
+    )
+    log_file.close()
+
+    deadline = time.monotonic() + args.timeout
+    ready = False
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            log_text = log_path.read_text(encoding="utf-8", errors="replace").strip()
+            sys.exit(
+                f"error: openpaste exited early with code {proc.returncode} "
+                f"(another OpenPaste instance may hold the single-instance lock). log={log_text!r}"
+            )
+        if sock_path.exists():
+            try:
+                res = rpc(str(sock_path), "windows", timeout=2.0)
+                if "result" in res and res["result"].get("windows"):
+                    ready = True
+                    break
+            except Exception:
+                pass
+        time.sleep(0.1)
+
+    if not ready:
+        try:
+            os.kill(proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
+        sys.exit(f"error: timed out waiting for MYGO_AUTOMATION socket {sock_path}")
+
+    state = {
+        "runId": run_id,
+        "pid": proc.pid,
+        "repoRoot": str(root),
+        "gitRev": git_rev(root),
+        "binPath": str(bin_path),
+        "runDir": str(run_dir),
+        "sockPath": str(sock_path),
+        "logPath": str(log_path),
+        "artifactsDir": str(artifacts_dir),
+        "buildMs": build_ms,
+        "startedAt": int(time.time()),
+    }
+    save_state(run_id, state)
+    print(json.dumps(state, indent=2))
+
+
+def cmd_doctor(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    pid = st["pid"]
+    alive = pid_alive(pid)
+    sock_exists = Path(st["sockPath"]).exists()
+    windows_res = None
+    rpc_error = None
+    if alive and sock_exists:
+        try:
+            windows_res = rpc(st["sockPath"], "windows")
+        except Exception as exc:
+            rpc_error = str(exc)
+
+    rss_mb = None
+    if alive:
+        try:
+            rss_kb = int(
+                subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True).strip()
+            )
+            rss_mb = round(rss_kb / 1024.0, 2)
+        except Exception:
+            pass
+
+    policy = macos_app_policy(pid) if alive else {"supported": platform.system() == "Darwin"}
+    cur_rev = git_rev(Path(st["repoRoot"]))
+    ok = (
+        alive
+        and sock_exists
+        and rpc_error is None
+        and isinstance(windows_res, dict)
+        and "result" in windows_res
+        and bool(windows_res["result"].get("windows"))
+        and (not policy.get("supported") or bool(policy.get("noDockIcon")))
+    )
+    report = {
+        "ok": ok,
+        "runId": st["runId"],
+        "pid": pid,
+        "alive": alive,
+        "rssMB": rss_mb,
+        "sockPath": st["sockPath"],
+        "sockExists": sock_exists,
+        "gitRevBuilt": st["gitRev"],
+        "gitRevCurrent": cur_rev,
+        "revMatches": st["gitRev"] == cur_rev,
+        "artifactsDir": st["artifactsDir"],
+        "macosPolicy": policy,
+        "windows": windows_res.get("result", {}).get("windows") if isinstance(windows_res, dict) else None,
+        "rpcError": rpc_error,
+    }
+    print(json.dumps(report, indent=2))
+    if not ok:
+        sys.exit(1)
+
+
+def cmd_summon(args: argparse.Namespace) -> None:
+    """Trigger OpenPaste's real OnSecondInstance user path by launching the built binary once."""
+    st = load_state(args.run_id)
+    if not pid_alive(st["pid"]):
+        sys.exit(f"error: primary openpaste pid={st['pid']} is not running")
+    front_before = macos_frontmost_app()
+    t0 = time.monotonic()
+    res = subprocess.run([st["binPath"]], capture_output=True, text=True, timeout=5)
+    # Wait briefly for primary instance to show the panel and settle
+    visible = False
+    win_snapshot = None
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        w = rpc(st["sockPath"], "windows")
+        wins = w.get("result", {}).get("windows", [])
+        if wins and wins[0].get("visible"):
+            visible = True
+            win_snapshot = wins[0]
+            break
+        time.sleep(0.05)
+    elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
+    front_after = macos_frontmost_app()
+    out = {
+        "secondInstanceExitCode": res.returncode,
+        "elapsedMs": elapsed_ms,
+        "visible": visible,
+        "frontmostBefore": front_before,
+        "frontmostAfter": front_after,
+        "preservedFrontmostApp": (front_before == front_after) if front_before else None,
+        "window": win_snapshot,
+    }
+    print(json.dumps(out, indent=2))
+    if not visible:
+        sys.exit(1)
+
+
+def cmd_windows(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    print(json.dumps(rpc(st["sockPath"], "windows"), indent=2))
+
+
+def cmd_tree(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    res = rpc(st["sockPath"], "tree", {"window": args.window})
+    text = json.dumps(res, indent=2, ensure_ascii=False)
+    if args.out:
+        out_path = Path(args.out)
+        if not out_path.is_absolute():
+            out_path = Path(st["artifactsDir"]) / out_path
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text + "\n", encoding="utf-8")
+        print(json.dumps({"saved": str(out_path), "nodes": len(res.get("result", {}).get("nodes", []))}, indent=2))
+    else:
+        print(text)
+
+
+def cmd_act(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    params = {"window": args.window, "action": args.action}
+    if args.key:
+        params["key"] = args.key
+    if args.id:
+        params["id"] = args.id
+    if args.text is not None:
+        params["text"] = args.text
+    res = rpc(st["sockPath"], "act", params)
+    print(json.dumps(res, indent=2))
+    if "error" in res:
+        sys.exit(1)
+
+
+def cmd_input(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    events = json.loads(args.events_json)
+    res = rpc(st["sockPath"], "input", {"window": args.window, "events": events})
+    print(json.dumps(res, indent=2))
+    if "error" in res:
+        sys.exit(1)
+
+
+def cmd_key(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    res = rpc(st["sockPath"], "input", {"window": args.window, "events": [{"type": "key", "key": args.key}]})
+    print(json.dumps(res, indent=2))
+    if "error" in res:
+        sys.exit(1)
+
+
+def cmd_idle(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    res = rpc(st["sockPath"], "idle", {"window": args.window, "timeout": args.timeout_ms}, timeout=args.timeout_ms / 1000.0 + 2.0)
+    print(json.dumps(res, indent=2))
+    if "error" in res:
+        sys.exit(1)
+
+
+def cmd_capture(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    res = rpc(st["sockPath"], "capture", {"window": args.window})
+    if "error" in res or not res.get("result", {}).get("png"):
+        print(json.dumps(res, indent=2))
+        sys.exit(1)
+    png_bytes = base64.b64decode(res["result"]["png"])
+    out_path = Path(args.out)
+    if not out_path.is_absolute():
+        out_path = Path(st["artifactsDir"]) / out_path
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(png_bytes)
+    print(
+        json.dumps(
+            {
+                "saved": str(out_path),
+                "bytes": len(png_bytes),
+                "width": res["result"].get("width"),
+                "height": res["result"].get("height"),
+            },
+            indent=2,
+        )
+    )
+
+
+def cmd_cleanup(args: argparse.Namespace) -> None:
+    st = load_state(args.run_id)
+    pid = st["pid"]
+    killed = False
+    if pid_alive(pid):
+        try:
+            os.kill(pid, signal.SIGTERM)
+            killed = True
+        except OSError:
+            pass
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and pid_alive(pid):
+            time.sleep(0.1)
+        if pid_alive(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+    sock = Path(st["sockPath"])
+    if sock.exists():
+        sock.unlink()
+
+    run_dir = Path(st["runDir"])
+    if run_dir.exists():
+        shutil.rmtree(run_dir, ignore_errors=True)
+
+    sf = state_file(args.run_id)
+    if sf.exists():
+        sf.unlink()
+
+    artifacts_dir = Path(st["artifactsDir"])
+    artifact_files = (
+        sorted(str(p) for p in artifacts_dir.rglob("*") if p.is_file())
+        if artifacts_dir.exists()
+        else []
+    )
+    print(
+        json.dumps(
+            {
+                "runId": args.run_id,
+                "terminatedPid": pid,
+                "wasAlive": killed,
+                "stillAlive": pid_alive(pid),
+                "artifactsPreservedDir": str(artifacts_dir),
+                "preservedArtifacts": artifact_files,
+            },
+            indent=2,
+        )
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="control-openpaste")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    pl = sub.add_parser("launch", help="Build -tags e2e binary and launch isolated OpenPaste instance")
+    pl.add_argument("--run-id", default="", help="Optional deterministic run ID")
+    pl.add_argument("--artifacts-dir", default="", help="Optional directory to preserve proof artifacts")
+    pl.add_argument("--timeout", type=float, default=10.0)
+    pl.set_defaults(func=cmd_launch)
+
+    pd = sub.add_parser("doctor", help="Read-only health, policy, RSS, and window check")
+    pd.add_argument("--run-id", required=True)
+    pd.set_defaults(func=cmd_doctor)
+
+    ps = sub.add_parser("summon", help="Summon panel via second-instance path and verify non-activating focus")
+    ps.add_argument("--run-id", required=True)
+    ps.set_defaults(func=cmd_summon)
+
+    pw = sub.add_parser("windows", help="List OpenPaste windows via automation socket")
+    pw.add_argument("--run-id", required=True)
+    pw.set_defaults(func=cmd_windows)
+
+    pt = sub.add_parser("tree", help="Dump accessibility tree for a window")
+    pt.add_argument("--run-id", required=True)
+    pt.add_argument("--window", type=int, default=0)
+    pt.add_argument("--out", default="", help="Optional output path (relative to artifactsDir or absolute)")
+    pt.set_defaults(func=cmd_tree)
+
+    pa = sub.add_parser("act", help="Invoke accessibility action on an element by key or id")
+    pa.add_argument("--run-id", required=True)
+    pa.add_argument("--window", type=int, default=0)
+    pa.add_argument("--key", default="")
+    pa.add_argument("--id", default="")
+    pa.add_argument("--action", required=True)
+    pa.add_argument("--text", default=None)
+    pa.set_defaults(func=cmd_act)
+
+    pi = sub.add_parser("input", help="Send JSON array of MyGo automation input events")
+    pi.add_argument("--run-id", required=True)
+    pi.add_argument("--window", type=int, default=0)
+    pi.add_argument("--events-json", required=True)
+    pi.set_defaults(func=cmd_input)
+
+    pk = sub.add_parser("key", help="Send a single key press event (e.g. Escape, Return, Right)")
+    pk.add_argument("--run-id", required=True)
+    pk.add_argument("--window", type=int, default=0)
+    pk.add_argument("--key", required=True)
+    pk.set_defaults(func=cmd_key)
+
+    pidle = sub.add_parser("idle", help="Wait until the window finishes pending frames")
+    pidle.add_argument("--run-id", required=True)
+    pidle.add_argument("--window", type=int, default=0)
+    pidle.add_argument("--timeout-ms", type=int, default=3000)
+    pidle.set_defaults(func=cmd_idle)
+
+    pc = sub.add_parser("capture", help="Capture PNG screenshot of the window into artifactsDir")
+    pc.add_argument("--run-id", required=True)
+    pc.add_argument("--window", type=int, default=0)
+    pc.add_argument("--out", required=True, help="Output PNG path (relative to artifactsDir or absolute)")
+    pc.set_defaults(func=cmd_capture)
+
+    pcl = sub.add_parser("cleanup", help="Terminate only this run's PID and delete scratch state; keep artifacts")
+    pcl.add_argument("--run-id", required=True)
+    pcl.set_defaults(func=cmd_cleanup)
+
+    return p
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
