@@ -75,6 +75,7 @@ type openPasteApp struct {
 	moreMenuOpen       bool
 	hasMoreClips       bool
 	loadingMoreClips   bool
+	pendingUpdate      *mygo.Update
 
 	querySeq                 atomic.Uint64
 	accessibilityGuideActive atomic.Bool
@@ -763,17 +764,58 @@ func (a *openPasteApp) checkForUpdates() {
 			curLang := a.currentLang()
 			a.settingsState.UpdateChecking = false
 			if err != nil {
+				a.pendingUpdate = nil
+				a.settingsState.UpdateAvailableVersion = ""
 				a.settingsState.UpdateStatus = ""
 				a.settingsState.UpdateError = i18n.Tf(curLang, i18n.KeySettingsUpdateFailed, err)
 			} else if update == nil {
+				a.pendingUpdate = nil
+				a.settingsState.UpdateAvailableVersion = ""
 				a.settingsState.UpdateError = ""
 				a.settingsState.UpdateStatus = i18n.T(curLang, i18n.KeySettingsUpToDate)
 			} else {
+				a.pendingUpdate = update
+				a.settingsState.UpdateAvailableVersion = update.Version
 				a.settingsState.UpdateError = ""
 				a.settingsState.UpdateStatus = i18n.Tf(curLang, i18n.KeySettingsUpdateAvailable, update.Version)
 			}
 			a.invalidateAllWindows()
 		})
+	}()
+}
+
+func (a *openPasteApp) installPendingUpdate() {
+	if a.pendingUpdate == nil || a.settingsState.UpdateInstalling {
+		return
+	}
+	pending := a.pendingUpdate
+	lang := a.currentLang()
+	a.settingsState.UpdateInstalling = true
+	a.settingsState.UpdateError = ""
+	a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsInstallingUpdate)
+	a.invalidateAllWindows()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, 5*time.Minute)
+		err := pending.Install(ctx, nil)
+		cancel()
+
+		targetWin := a.settingsWindow()
+		if targetWin == nil {
+			targetWin = a.window()
+		}
+		if err != nil {
+			if targetWin != nil {
+				targetWin.Update(func() {
+					a.settingsState.UpdateInstalling = false
+					a.settingsState.UpdateStatus = ""
+					a.settingsState.UpdateError = i18n.Tf(a.currentLang(), i18n.KeySettingsInstallFailed, err)
+					a.invalidateAllWindows()
+				})
+			}
+			return
+		}
+		mygo.App.Relaunch()
 	}()
 }
 
@@ -795,6 +837,7 @@ func (a *openPasteApp) settingsView(c *mygoui.Context) {
 			mygo.Shell.ShowItemInFolder(a.dataDir)
 		},
 		OnCheckForUpdates: a.checkForUpdates,
+		OnInstallUpdate:   a.installPendingUpdate,
 		OnOpenOnboarding: func() {
 			a.openOnboarding(true)
 		},
@@ -1164,7 +1207,7 @@ func (a *openPasteApp) notifyStoreChanged() {
 		return
 	}
 	panel.Update(func() {
-		a.queryClipsAsync()
+		a.refreshLoadedClipsAsync()
 		a.reloadSourceAppsAsync()
 	})
 }
@@ -1194,14 +1237,30 @@ func (a *openPasteApp) reloadSourceAppsAsync() {
 	}()
 }
 
-func trimClipsPage(items []domain.ClipCardSummary) ([]domain.ClipCardSummary, bool) {
-	if len(items) > maxPanelCards {
-		return items[:maxPanelCards], true
+func trimClipsPageLimit(items []domain.ClipCardSummary, limit int) ([]domain.ClipCardSummary, bool) {
+	if limit <= 0 {
+		limit = maxPanelCards
+	}
+	if len(items) > limit {
+		return items[:limit], true
 	}
 	return items, false
 }
 
+func trimClipsPage(items []domain.ClipCardSummary) ([]domain.ClipCardSummary, bool) {
+	return trimClipsPageLimit(items, maxPanelCards)
+}
+
 func (a *openPasteApp) queryClipsAsync() {
+	a.queryClipsWithLimitAsync(maxPanelCards)
+}
+
+func (a *openPasteApp) refreshLoadedClipsAsync() {
+	limit := max(maxPanelCards, len(a.state.Items))
+	a.queryClipsWithLimitAsync(limit)
+}
+
+func (a *openPasteApp) queryClipsWithLimitAsync(limit int) {
 	if a.store == nil {
 		return
 	}
@@ -1209,10 +1268,13 @@ func (a *openPasteApp) queryClipsAsync() {
 	if panel == nil {
 		return
 	}
+	if limit < maxPanelCards {
+		limit = maxPanelCards
+	}
 	seq := a.querySeq.Add(1)
 	a.hasMoreClips = false
 	a.loadingMoreClips = false
-	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards+1, 0)
+	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), limit+1, 0)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
@@ -1224,7 +1286,7 @@ func (a *openPasteApp) queryClipsAsync() {
 			}
 			return
 		}
-		page, hasMore := trimClipsPage(items)
+		page, hasMore := trimClipsPageLimit(items, limit)
 		win := a.window()
 		if win == nil {
 			return
@@ -1355,7 +1417,7 @@ func (a *openPasteApp) runStoreMutationWithNotice(
 				a.reloadPinboardsAsync()
 			}
 			if refreshClips {
-				a.queryClipsAsync()
+				a.refreshLoadedClipsAsync()
 			}
 		})
 	}()

@@ -201,6 +201,9 @@ const (
 	KeySettingsUpToDate               Key = "settings.data.up_to_date"
 	KeySettingsUpdateAvailable        Key = "settings.data.update_available"
 	KeySettingsUpdateFailed           Key = "settings.data.update_failed"
+	KeySettingsInstallUpdateBtn       Key = "settings.data.install_update_btn"
+	KeySettingsInstallingUpdate       Key = "settings.data.installing_update"
+	KeySettingsInstallFailed          Key = "settings.data.install_failed"
 	KeySettingsWelcomeGuideTitle      Key = "settings.data.welcome_guide_title"
 	KeySettingsWelcomeGuideDesc       Key = "settings.data.welcome_guide_desc"
 	KeySettingsShowWelcomeGuide       Key = "settings.data.show_welcome_guide"
@@ -419,6 +422,9 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsUpToDate:               "You are running the latest version.",
 		KeySettingsUpdateAvailable:        "Update available: %s",
 		KeySettingsUpdateFailed:           "Update check failed: %v",
+		KeySettingsInstallUpdateBtn:       "Install & Relaunch",
+		KeySettingsInstallingUpdate:       "Downloading & installing update…",
+		KeySettingsInstallFailed:          "Update install failed: %v",
 		KeySettingsWelcomeGuideTitle:      "Welcome Guide",
 		KeySettingsWelcomeGuideDesc:       "Review the first-run setup and direct paste permissions anytime.",
 		KeySettingsShowWelcomeGuide:       "Show Welcome Guide",
@@ -636,6 +642,9 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsUpToDate:               "当前已是最新版本。",
 		KeySettingsUpdateAvailable:        "发现新版本：%s",
 		KeySettingsUpdateFailed:           "检查更新失败：%v",
+		KeySettingsInstallUpdateBtn:       "安装并重启",
+		KeySettingsInstallingUpdate:       "正在下载并安装更新…",
+		KeySettingsInstallFailed:          "安装更新失败：%v",
 		KeySettingsWelcomeGuideTitle:      "欢迎引导",
 		KeySettingsWelcomeGuideDesc:       "随时重新查看首次使用说明与直接粘贴权限引导。",
 		KeySettingsShowWelcomeGuide:       "显示欢迎引导",

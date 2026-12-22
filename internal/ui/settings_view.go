@@ -30,10 +30,12 @@ type settingsViewState struct {
 	ShortcutSuccess     string
 	IgnoredAppInput     string
 	IgnoredAppError     string
-	ConfirmClearHistory bool
-	UpdateChecking      bool
-	UpdateStatus        string
-	UpdateError         string
+	ConfirmClearHistory    bool
+	UpdateChecking         bool
+	UpdateInstalling       bool
+	UpdateAvailableVersion string
+	UpdateStatus           string
+	UpdateError            string
 }
 
 func (s *settingsViewState) syncShortcutDrafts(cfg app.Settings) {
@@ -54,6 +56,7 @@ type settingsViewHooks struct {
 	OnClearHistory    func()
 	OnOpenDataFolder  func()
 	OnCheckForUpdates func()
+	OnInstallUpdate   func()
 	OnOpenOnboarding  func()
 }
 
@@ -745,7 +748,9 @@ func renderSettingsDataTab(
 		mygoui.Row(c).FillWidth().AlignItems(mygoui.Center).Gap(10).Children(func() {
 			statusText := st.UpdateStatus
 			statusColor := theme.TextMuted
-			if st.UpdateChecking {
+			if st.UpdateInstalling {
+				statusText = i18n.T(lang, i18n.KeySettingsInstallingUpdate)
+			} else if st.UpdateChecking {
 				statusText = i18n.T(lang, i18n.KeySettingsCheckingUpdates)
 			} else if st.UpdateError != "" {
 				statusText = st.UpdateError
@@ -753,10 +758,20 @@ func renderSettingsDataTab(
 			}
 			mygoui.Text(c, statusText).Grow(1).FontSize(12).TextColor(statusColor)
 
-			btn := mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeySettingsCheckUpdatesBtn)).
+			busy := st.UpdateChecking || st.UpdateInstalling
+			if st.UpdateAvailableVersion != "" {
+				installBtn := mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeySettingsInstallUpdateBtn)).
+					Key("install-update-btn").
+					Disabled(busy)
+				if installBtn.Clicked() && !busy && hooks.OnInstallUpdate != nil {
+					hooks.OnInstallUpdate()
+				}
+			}
+
+			btn := mygoui.Button(c, i18n.T(lang, i18n.KeySettingsCheckUpdatesBtn)).
 				Key("check-updates-btn").
-				Disabled(st.UpdateChecking)
-			if btn.Clicked() && !st.UpdateChecking && hooks.OnCheckForUpdates != nil {
+				Disabled(busy)
+			if btn.Clicked() && !busy && hooks.OnCheckForUpdates != nil {
 				hooks.OnCheckForUpdates()
 			}
 		})
