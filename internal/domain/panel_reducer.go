@@ -670,9 +670,21 @@ func reduceSummon(state PanelState) (PanelState, []PanelEffect) {
 	if state.Quitting {
 		return state, nil
 	}
+	wasVisible := state.Visible
 	state.Visible = true
 	state.Modal = ModalState{}
 	state.SearchFocused = false
+	if !wasVisible {
+		if len(state.Items) > 0 {
+			state.FocusedIndex = 0
+			state.AnchorIndex = 0
+			state.SelectedIDs = []ClipItemID{state.Items[0].ID}
+		} else {
+			state.FocusedIndex = -1
+			state.AnchorIndex = -1
+			state.SelectedIDs = nil
+		}
+	}
 	return state, []PanelEffect{EffectShowPanel{}, EffectQueryClips{}}
 }
 
@@ -711,6 +723,13 @@ func reduceItemsLoaded(state PanelState, incoming []ClipCardSummary) (PanelState
 		state.SelectedIDs = nil
 		state.FocusedIndex = -1
 		state.AnchorIndex = -1
+		return state, nil
+	}
+
+	if !state.Visible {
+		state.FocusedIndex = 0
+		state.AnchorIndex = 0
+		state.SelectedIDs = []ClipItemID{items[0].ID}
 		return state, nil
 	}
 

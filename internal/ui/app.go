@@ -20,6 +20,7 @@ import (
 	"github.com/DeepenLau/OpenPaste/internal/platform"
 	"github.com/DeepenLau/OpenPaste/internal/storage"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/permissionflow"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -28,13 +29,14 @@ const (
 )
 
 type openPasteApp struct {
-	dataDir     string
-	store       *storage.Store
-	settings    *app.SettingsStore
-	system      platform.System
-	linkFetcher *app.LinkMetaFetcher
-	clipboard   *app.ClipboardService
-	bitmaps     *BitmapCache
+	dataDir      string
+	store        *storage.Store
+	settings     *app.SettingsStore
+	system       platform.System
+	linkFetcher  *app.LinkMetaFetcher
+	clipboard    *app.ClipboardService
+	pasteService *app.PasteService
+	bitmaps      *BitmapCache
 
 	bgCtx    context.Context
 	bgCancel context.CancelFunc
@@ -49,6 +51,7 @@ type openPasteApp struct {
 	cleanupOnce   sync.Once
 
 	state              domain.PanelState
+	uiState            panelUIState
 	panelHeight        int
 	lastWorkArea       domain.Rect
 	resizing           bool
@@ -56,7 +59,8 @@ type openPasteApp struct {
 	resizeStartHeight  int
 	moreMenuOpen       bool
 
-	querySeq atomic.Uint64
+	querySeq                 atomic.Uint64
+	accessibilityGuideActive atomic.Bool
 }
 
 func Run() error {
@@ -130,6 +134,22 @@ func Run() error {
 		return fmt.Errorf("openpaste: init clipboard service: %w", err)
 	}
 	a.clipboard = clipSvc
+
+	pasteSvc, err := app.NewPasteService(app.PasteServiceConfig{
+		Store:    a.store,
+		Writer:   app.NewMyGoClipboardWriter(),
+		Opener:   app.NewMyGoShellOpener(),
+		Sound:    app.NewMyGoSoundPlayer(),
+		System:   a.system,
+		Settings: a.settings,
+	})
+	if err != nil {
+		a.linkFetcher.Close()
+		_ = a.store.Close()
+		bgCancel()
+		return fmt.Errorf("openpaste: init paste service: %w", err)
+	}
+	a.pasteService = pasteSvc
 
 	mygo.App.OnSecondInstance(func([]string, string) {
 		a.dispatch(domain.ActionSummon{})
@@ -488,16 +508,133 @@ func (a *openPasteApp) applyEffects(effects []domain.PanelEffect) {
 			}, true, false)
 
 		case domain.EffectPaste:
-			log.Printf("openpaste: paste effect queued for %d item(s) (plainText=%v copyOnly=%v); full PasteService wires in M4",
-				len(e.ItemIDs), e.PlainText, e.CopyOnly)
+			a.handlePasteEffect(e)
 
 		case domain.EffectOpenItem:
-			log.Printf("openpaste: open item %s requested; wires in M4", e.ItemID)
+			a.handleOpenItemEffect(e)
 
 		case domain.EffectCreateTextItem:
-			log.Printf("openpaste: create text item requested; wires in M4/M5")
+			a.handleCreateTextItemEffect(e)
 		}
 	}
+}
+
+func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
+	if a.pasteService == nil {
+		return
+	}
+	itemIDs := append([]domain.ClipItemID(nil), e.ItemIDs...)
+	plainText := e.PlainText
+	copyOnly := e.CopyOnly
+
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
+		defer cancel()
+
+		outcome, err := a.pasteService.Paste(ctx, app.PasteRequest{
+			ItemIDs:   itemIDs,
+			PlainText: plainText,
+			CopyOnly:  copyOnly,
+			BeforeInject: func() {
+				win := a.window()
+				if win == nil {
+					return
+				}
+				done := make(chan struct{})
+				win.Update(func() {
+					a.hidePanel()
+					close(done)
+				})
+				select {
+				case <-done:
+				case <-ctx.Done():
+				}
+			},
+		})
+		if err != nil {
+			if a.bgCtx.Err() == nil {
+				log.Printf("openpaste: paste failed (%d items, plainText=%v, copyOnly=%v): %v",
+					len(itemIDs), plainText, copyOnly, err)
+			}
+			return
+		}
+
+		if outcome.Mode == app.PasteModeFallbackAccessibility {
+			if win := a.window(); win != nil {
+				win.Update(func() {
+					a.dispatch(domain.ActionSetNotice{
+						Text:                 "Copied to clipboard. Enable Accessibility permission for direct paste.",
+						ShowAccessibilityCTA: true,
+					})
+				})
+			}
+		}
+	}()
+}
+
+func (a *openPasteApp) handleOpenItemEffect(e domain.EffectOpenItem) {
+	if a.pasteService == nil {
+		return
+	}
+	itemID := e.ItemID
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
+		err := a.pasteService.OpenItem(ctx, itemID)
+		cancel()
+		if err != nil {
+			if a.bgCtx.Err() == nil {
+				log.Printf("openpaste: open item %s failed: %v", itemID, err)
+			}
+			return
+		}
+		if win := a.window(); win != nil {
+			win.Update(func() {
+				a.dispatch(domain.ActionHide{})
+			})
+		}
+	}()
+}
+
+func (a *openPasteApp) handleCreateTextItemEffect(e domain.EffectCreateTextItem) {
+	if a.pasteService == nil {
+		return
+	}
+	text := e.Text
+	var pinboardID *domain.PinboardID
+	if e.PinboardID != nil {
+		id := *e.PinboardID
+		pinboardID = &id
+	}
+	a.runStoreMutation("create text item", func(ctx context.Context) error {
+		_, err := a.pasteService.CreateTextItem(ctx, text, pinboardID)
+		return err
+	}, true, false)
+}
+
+func (a *openPasteApp) guideAccessibility() {
+	if !a.accessibilityGuideActive.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer a.accessibilityGuideActive.Store(false)
+		status, err := permissionflow.Guide(a.bgCtx, permissionflow.Accessibility, permissionflow.GuideOptions{})
+		if err != nil {
+			if a.bgCtx.Err() == nil {
+				log.Printf("openpaste: accessibility guide failed: %v", err)
+			}
+			return
+		}
+		if status == permissionflow.Granted {
+			if win := a.window(); win != nil {
+				win.Update(func() {
+					a.dispatch(domain.ActionSetNotice{
+						Text:                 "Accessibility enabled. Direct paste is ready.",
+						ShowAccessibilityCTA: false,
+					})
+				})
+			}
+		}
+	}()
 }
 
 func (a *openPasteApp) notifyStoreChanged() {
@@ -622,13 +759,16 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 	}
 
 	renderPanelView(c, a.state, panelViewHooks{
-		Store:         a.store,
-		Blobs:         blobs,
-		Bitmaps:       a.bitmaps,
-		Resizing:      a.resizing,
-		MoreMenuOpen:  &a.moreMenuOpen,
-		OnAction:      a.dispatch,
-		OnTogglePause: a.togglePaused,
+		Store:                a.store,
+		Blobs:                blobs,
+		Bitmaps:              a.bitmaps,
+		Settings:             a.settings.Get(),
+		UIState:              &a.uiState,
+		Resizing:             a.resizing,
+		MoreMenuOpen:         &a.moreMenuOpen,
+		OnAction:             a.dispatch,
+		OnTogglePause:        a.togglePaused,
+		OnGuideAccessibility: a.guideAccessibility,
 		OnQuit: func() {
 			mygo.App.Quit()
 		},

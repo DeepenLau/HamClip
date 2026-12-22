@@ -97,22 +97,29 @@ func Classify(probe ClipboardProbe) ClassifiedClip {
 		return richClip
 	}
 
-	if strings.TrimSpace(probe.Text) != "" {
-		return ClassifiedClip{
-			Kind:      KindText,
-			PlainText: probe.Text,
-			Metadata: ClipMetadata{
-				Text: &TextMeta{
-					CharCount: utf8.RuneCountInString(probe.Text),
-					LineCount: countLines(probe.Text),
-				},
-			},
-			ContentHash: hashClassified(KindText, []byte(probe.Text)),
-			Valid:       true,
-		}
+	if plain := ClassifyPlainText(probe.Text); plain.Valid {
+		return plain
 	}
 
 	return ClassifiedClip{}
+}
+
+func ClassifyPlainText(text string) ClassifiedClip {
+	if strings.TrimSpace(text) == "" {
+		return ClassifiedClip{}
+	}
+	return ClassifiedClip{
+		Kind:      KindText,
+		PlainText: text,
+		Metadata: ClipMetadata{
+			Text: &TextMeta{
+				CharCount: utf8.RuneCountInString(text),
+				LineCount: countLines(text),
+			},
+		},
+		ContentHash: hashClassified(KindText, []byte(text)),
+		Valid:       true,
+	}
 }
 
 func ParseColorString(raw string) (ColorMeta, bool) {

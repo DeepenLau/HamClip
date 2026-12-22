@@ -32,15 +32,21 @@ const (
 )
 
 type cardRenderOptions struct {
-	Index      int
-	Selected   bool
-	Focused    bool
-	NowMs      int64
-	Store      *storage.Store
-	Blobs      *storage.BlobStore
-	Bitmaps    *BitmapCache
-	OnSelect   func(index int, toggleMod bool, rangeShift bool)
-	OnActivate func(index int)
+	Index            int
+	Selected         bool
+	Focused          bool
+	ScrollIntoView   bool
+	NowMs            int64
+	Store            *storage.Store
+	Blobs            *storage.BlobStore
+	Bitmaps          *BitmapCache
+	Pinboards        []domain.Pinboard
+	ActivePinboardID *domain.PinboardID
+	SelectedIDs      []domain.ClipItemID
+	OnAction         func(domain.PanelAction)
+	OnSelect         func(index int, toggleMod bool, rangeShift bool)
+	OnActivate       func(index int)
+	OnRename         func(index int, id domain.ClipItemID)
 }
 
 func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
@@ -71,7 +77,7 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 	}
 
 	card := mygoui.Column(c).
-		Key("card-" + string(item.ID)).
+		Key("card-"+string(item.ID)).
 		Width(cardWidth).
 		Shrink(0).
 		FillHeight().
@@ -89,12 +95,27 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 		card.Shadow(0, 2, 8, 0, mygoui.RGBA(0, 0, 0, 0.12))
 	}
 
+	if opts.ScrollIntoView {
+		card.ScrollIntoView()
+	}
+
+	var titleClicked bool
 	card.Children(func() {
-		renderCardHeader(c, item, opts, headerBG, headerFG, headerMuted)
+		titleClicked = renderCardHeader(c, item, opts, headerBG, headerFG, headerMuted)
 		renderCardBody(c, item, opts)
 		renderCardFooter(c, item)
 	})
 
+	card.ContextMenu(func(m *mygoui.Menu) {
+		buildCardContextMenu(m, item, opts)
+	})
+
+	if titleClicked {
+		if opts.OnRename != nil {
+			opts.OnRename(opts.Index, item.ID)
+		}
+		return
+	}
 	if card.DoubleClicked() && opts.OnActivate != nil {
 		opts.OnActivate(opts.Index)
 		return
@@ -107,6 +128,82 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 	}
 }
 
+func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts cardRenderOptions) {
+	dispatch := func(a domain.PanelAction) {
+		if opts.OnAction != nil {
+			opts.OnAction(a)
+		}
+	}
+	ensureSelected := func() {
+		if !opts.Selected {
+			dispatch(domain.ActionSelectIndex{Index: opts.Index})
+		}
+	}
+
+	if m.Item("Paste").Chosen() {
+		ensureSelected()
+		dispatch(domain.ActionPasteSelected{PlainTextModifier: false})
+	}
+	if m.Item("Paste as Plain Text").Chosen() {
+		ensureSelected()
+		dispatch(domain.ActionPasteSelected{PlainTextModifier: true})
+	}
+	if m.Item("Copy").Chosen() {
+		ensureSelected()
+		dispatch(domain.ActionCopySelected{})
+	}
+	if item.Kind == domain.KindLink || item.Kind == domain.KindFile {
+		if m.Item("Open").Chosen() {
+			ensureSelected()
+			dispatch(domain.ActionOpenSelected{})
+		}
+	}
+
+	pinIDs := []domain.ClipItemID{item.ID}
+	if opts.Selected && len(opts.SelectedIDs) > 0 {
+		pinIDs = append([]domain.ClipItemID(nil), opts.SelectedIDs...)
+	}
+
+	m.Submenu("Pin to Pinboard", func(sub *mygoui.Menu) {
+		if len(opts.Pinboards) == 0 {
+			if sub.Item("New Pinboard...").Chosen() {
+				dispatch(domain.ActionBeginCreatePinboard{})
+			}
+			return
+		}
+		for _, pb := range opts.Pinboards {
+			pinboard := pb
+			if sub.Item(pinboard.Name).Chosen() {
+				dispatch(domain.ActionPinItemsToPinboard{
+					PinboardID: pinboard.ID,
+					ItemIDs:    pinIDs,
+				})
+			}
+		}
+	})
+
+	if opts.ActivePinboardID != nil {
+		activePB := *opts.ActivePinboardID
+		if m.Item("Remove from Pinboard").Chosen() {
+			dispatch(domain.ActionUnpinItem{
+				PinboardID: activePB,
+				ItemID:     item.ID,
+			})
+		}
+	}
+
+	if m.Item("Rename").Chosen() {
+		dispatch(domain.ActionSelectIndex{Index: opts.Index})
+		dispatch(domain.ActionBeginRename{ClipID: item.ID})
+	}
+
+	m.Separator()
+	if m.Item("Delete").Danger().Chosen() {
+		ensureSelected()
+		dispatch(domain.ActionDeleteSelected{})
+	}
+}
+
 func renderCardHeader(
 	c *mygoui.Context,
 	item domain.ClipCardSummary,
@@ -114,7 +211,7 @@ func renderCardHeader(
 	headerBG mygoui.Color,
 	headerFG mygoui.Color,
 	headerMuted mygoui.Color,
-) {
+) bool {
 	header := mygoui.Row(c).
 		FillWidth().
 		Padding(9, 12).
@@ -126,13 +223,21 @@ func renderCardHeader(
 		header.Tooltip(item.SourceApp.DisplayName)
 	}
 
+	var titleClicked bool
 	header.Children(func() {
 		mygoui.Column(c).Grow(1).Shrink(1).Gap(1).Children(func() {
-			mygoui.Text(c, cardHeaderTitle(item)).
-				FontSize(13).
-				Bold().
-				TextColor(headerFG).
-				SingleLine()
+			titleRow := mygoui.Row(c).
+				Key("card-title-" + string(item.ID)).
+				Cursor(mygoui.CursorPointer).
+				Tooltip("Click to rename").
+				Children(func() {
+					mygoui.Text(c, cardHeaderTitle(item)).
+						FontSize(13).
+						Bold().
+						TextColor(headerFG).
+						SingleLine()
+				})
+			titleClicked = titleRow.Clicked()
 
 			mygoui.Text(c, formatRelativeTime(item.UpdatedAtMs, opts.NowMs)).
 				FontSize(11).
@@ -166,6 +271,7 @@ func renderCardHeader(
 			}
 		})
 	})
+	return titleClicked
 }
 
 func renderCardBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {

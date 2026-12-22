@@ -961,3 +961,19 @@ func TestReducePanelImmutability(t *testing.T) {
 		t.Fatal("ReducePanel mutated input state slices")
 	}
 }
+
+func TestSummonResetsFocusToNewestClip(t *testing.T) {
+	s := NewPanelState()
+	alpha := ClipCardSummary{ID: "alpha", Kind: KindText, PreviewText: "Alpha"}
+	beta := ClipCardSummary{ID: "beta", Kind: KindText, PreviewText: "Beta"}
+	gamma := ClipCardSummary{ID: "gamma", Kind: KindText, PreviewText: "Gamma"}
+
+	s, _ = ReducePanel(s, ActionItemsLoaded{Items: []ClipCardSummary{alpha}}, PanelConfig{}, 1000)
+	s, _ = ReducePanel(s, ActionItemsLoaded{Items: []ClipCardSummary{beta, alpha}}, PanelConfig{}, 2000)
+	s, _ = ReducePanel(s, ActionItemsLoaded{Items: []ClipCardSummary{gamma, beta, alpha}}, PanelConfig{}, 3000)
+
+	s, _ = ReducePanel(s, ActionSummon{}, PanelConfig{}, 4000)
+	if s.FocusedIndex != 0 || len(s.SelectedIDs) != 1 || s.SelectedIDs[0] != "gamma" {
+		t.Fatalf("after summon expected focus on newest clip gamma (index 0), got focus=%d selected=%v", s.FocusedIndex, s.SelectedIDs)
+	}
+}

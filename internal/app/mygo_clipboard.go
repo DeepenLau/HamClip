@@ -68,3 +68,44 @@ func SubscribeMyGoClipboard(fn func()) func() {
 func MyGoFileIconLoader(appPath string, size int) ([]byte, error) {
 	return mygo.Shell.FileIcon(appPath, size)
 }
+
+type MyGoClipboardWriter struct{}
+
+func NewMyGoClipboardWriter() *MyGoClipboardWriter {
+	return &MyGoClipboardWriter{}
+}
+
+func (*MyGoClipboardWriter) Write(data transfer.Data) error {
+	return mygo.Clipboard.Write(data)
+}
+
+type MyGoShellOpener struct{}
+
+func NewMyGoShellOpener() *MyGoShellOpener {
+	return &MyGoShellOpener{}
+}
+
+func (*MyGoShellOpener) OpenURL(rawURL string) error {
+	return mygo.Shell.OpenExternal(rawURL)
+}
+
+func (*MyGoShellOpener) OpenPath(path string) error {
+	return mygo.Shell.OpenPath(path)
+}
+
+type MyGoSoundPlayer struct{}
+
+func NewMyGoSoundPlayer() *MyGoSoundPlayer {
+	return &MyGoSoundPlayer{}
+}
+
+func (*MyGoSoundPlayer) Beep() {
+	mygo.Shell.Beep()
+}
+
+var (
+	_ ClipboardSource = (*MyGoClipboard)(nil)
+	_ ClipboardWriter = (*MyGoClipboardWriter)(nil)
+	_ ItemOpener      = (*MyGoShellOpener)(nil)
+	_ SoundPlayer     = (*MyGoSoundPlayer)(nil)
+)

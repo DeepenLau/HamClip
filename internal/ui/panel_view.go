@@ -5,7 +5,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/DeepenLau/OpenPaste/internal/app"
 	"github.com/DeepenLau/OpenPaste/internal/domain"
 	"github.com/DeepenLau/OpenPaste/internal/storage"
 	mygoui "github.com/egoist/mygo/ui"
@@ -13,19 +16,33 @@ import (
 
 const maxPanelCards = 200
 
+type panelUIState struct {
+	SearchHandle           mygoui.Handle
+	CardStripHandle        mygoui.Handle
+	Initialized            bool
+	PrevStateSearchFocused bool
+	MoveSearchCaretToEnd   bool
+	HasLastFocused         bool
+	LastFocusedIndex       int
+	LastFocusedID          domain.ClipItemID
+}
+
 type panelViewHooks struct {
-	Store         *storage.Store
-	Blobs         *storage.BlobStore
-	Bitmaps       *BitmapCache
-	NowMs         int64
-	Resizing      bool
-	MoreMenuOpen  *bool
-	OnAction      func(domain.PanelAction)
-	OnTogglePause func()
-	OnQuit        func()
-	OnResizeStart func()
-	OnResizeDrag  func(dy float32)
-	OnResizeEnd   func()
+	Store                *storage.Store
+	Blobs                *storage.BlobStore
+	Bitmaps              *BitmapCache
+	Settings             app.Settings
+	UIState              *panelUIState
+	NowMs                int64
+	Resizing             bool
+	MoreMenuOpen         *bool
+	OnAction             func(domain.PanelAction)
+	OnTogglePause        func()
+	OnGuideAccessibility func()
+	OnQuit               func()
+	OnResizeStart        func()
+	OnResizeDrag         func(dy float32)
+	OnResizeEnd          func()
 }
 
 var allFilterKinds = []domain.ClipKind{
@@ -60,39 +77,248 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 		dispatch(domain.ActionEscape{})
 	}
 
-	var searchFocused bool
+	plainMod := modifierFromChoice(hooks.Settings.PlainTextModifier, mygoui.Shift)
+	quickMod := modifierFromChoice(hooks.Settings.QuickPasteModifier, mygoui.Cmd)
+	quickPlainMod := quickMod | plainMod
+	if quickPlainMod == quickMod {
+		if quickMod == mygoui.Shift {
+			quickPlainMod = quickMod | mygoui.Alt
+		} else {
+			quickPlainMod = quickMod | mygoui.Shift
+		}
+	}
 
-	mygoui.Column(c).Fill().Children(func() {
+	var searchFocused bool
+	var searchSubmitted bool
+
+	focusTakesText := c.FocusTakesText()
+
+	rootCol := mygoui.Column(c).Key("panel-root").Fill()
+	rootCol.ObserveInput(func(ev mygoui.InputEvent) {
+		if ev.Kind != mygoui.InputText {
+			return
+		}
+		if state.Modal.Active() || focusTakesText {
+			return
+		}
+		if ev.Mods&(mygoui.Cmd|mygoui.Ctrl|mygoui.Alt|mygoui.Super) != 0 {
+			return
+		}
+		typed := filterDirectSearchText(ev.Text)
+		if typed == "" {
+			return
+		}
+		dispatch(domain.ActionSetSearchText{Text: state.SearchText + typed})
+		if hooks.UIState != nil {
+			hooks.UIState.MoveSearchCaretToEnd = true
+			hooks.UIState.SearchHandle.Focus()
+		}
+	})
+
+	rootCol.Children(func() {
 		renderResizeHandle(c, hooks)
-		searchFocused = renderTopBar(c, state, hooks, dispatch)
+		searchFocused, searchSubmitted = renderTopBar(c, state, hooks, dispatch)
 
 		if state.FilterOpen {
 			renderFilterStrip(c, state, dispatch)
 		}
 
 		if strings.TrimSpace(state.Notice) != "" {
-			renderNoticeBanner(c, state.Notice, dispatch)
+			renderNoticeBanner(c, state.Notice, state.ShowAccessibilityCTA, hooks.OnGuideAccessibility, dispatch)
 		}
 
-		renderPanelBody(c, state, hooks, nowMs, dispatch)
+		bodyWrap := mygoui.Column(c).
+			Key("card-strip-focus-host").
+			Grow(1).
+			FillWidth().
+			TabStop(false).
+			FocusRing(false)
+		if hooks.UIState != nil {
+			bodyWrap.Bind(&hooks.UIState.CardStripHandle)
+		}
+		bodyWrap.Children(func() {
+			renderPanelBody(c, state, hooks, nowMs, dispatch)
+		})
 	})
 
 	if state.Modal.Active() {
 		renderModalOverlay(c, state.Modal, dispatch)
 	}
 
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyF) && !c.ShortcutRepeated() {
+		dispatch(domain.ActionFocusSearch{})
+		if hooks.UIState != nil {
+			hooks.UIState.SearchHandle.Focus(c)
+		}
+	}
+
+	if !state.Modal.Active() && c.Shortcut(0, mygoui.KeyTab) && !c.ShortcutRepeated() {
+		dispatch(domain.ActionToggleSearchFocus{})
+		if hooks.UIState != nil {
+			if searchFocused {
+				hooks.UIState.CardStripHandle.Focus(c)
+			} else {
+				hooks.UIState.SearchHandle.Focus(c)
+			}
+		}
+	}
+
+	if searchFocused && !state.Modal.Active() {
+		if searchSubmitted || (c.Shortcut(0, mygoui.KeyEnter) && !c.ShortcutRepeated()) {
+			dispatch(domain.ActionPasteSelected{PlainTextModifier: false})
+		} else if c.Shortcut(plainMod, mygoui.KeyEnter) && !c.ShortcutRepeated() {
+			dispatch(domain.ActionPasteSelected{PlainTextModifier: true})
+		}
+	}
+
 	if !searchFocused && !state.Modal.Active() {
-		if c.Shortcut(0, mygoui.KeyLeft) {
-			dispatch(domain.ActionMoveLeft{Extend: false})
+		handleBrowsingShortcuts(c, plainMod, quickMod, quickPlainMod, dispatch)
+	}
+
+	syncPanelFocus(c, state, searchFocused, hooks.UIState)
+}
+
+var quickPasteDigitKeys = [9]mygoui.Key{
+	mygoui.Key1,
+	mygoui.Key2,
+	mygoui.Key3,
+	mygoui.Key4,
+	mygoui.Key5,
+	mygoui.Key6,
+	mygoui.Key7,
+	mygoui.Key8,
+	mygoui.Key9,
+}
+
+func modifierFromChoice(choice app.ModifierChoice, fallback mygoui.Modifiers) mygoui.Modifiers {
+	switch choice {
+	case app.ModShift:
+		return mygoui.Shift
+	case app.ModAlt:
+		return mygoui.Alt
+	case app.ModCmdOrCtrl:
+		return mygoui.Cmd
+	default:
+		return fallback
+	}
+}
+
+func filterDirectSearchText(raw string) string {
+	var b strings.Builder
+	b.Grow(len(raw))
+	for _, r := range raw {
+		if unicode.IsControl(r) {
+			continue
 		}
-		if c.Shortcut(0, mygoui.KeyRight) {
-			dispatch(domain.ActionMoveRight{Extend: false})
+		b.WriteRune(r)
+	}
+	s := b.String()
+	if strings.TrimSpace(s) == "" {
+		return ""
+	}
+	return s
+}
+
+func handleBrowsingShortcuts(
+	c *mygoui.Context,
+	plainMod mygoui.Modifiers,
+	quickMod mygoui.Modifiers,
+	quickPlainMod mygoui.Modifiers,
+	dispatch func(domain.PanelAction),
+) {
+	repeated := c.ShortcutRepeated()
+
+	if c.Shortcut(0, mygoui.KeyLeft) {
+		dispatch(domain.ActionMoveLeft{Extend: false})
+	}
+	if c.Shortcut(0, mygoui.KeyRight) {
+		dispatch(domain.ActionMoveRight{Extend: false})
+	}
+	if c.Shortcut(mygoui.Shift, mygoui.KeyLeft) {
+		dispatch(domain.ActionMoveLeft{Extend: true})
+	}
+	if c.Shortcut(mygoui.Shift, mygoui.KeyRight) {
+		dispatch(domain.ActionMoveRight{Extend: true})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyUp) || c.Shortcut(0, mygoui.KeyHome) {
+		dispatch(domain.ActionMoveFirst{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyDown) || c.Shortcut(0, mygoui.KeyEnd) {
+		dispatch(domain.ActionMoveLast{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyLeft) {
+		dispatch(domain.ActionPrevPinboard{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyRight) {
+		dispatch(domain.ActionNextPinboard{})
+	}
+
+	if repeated {
+		return
+	}
+
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyA) {
+		dispatch(domain.ActionSelectAll{})
+	}
+	if c.Shortcut(0, mygoui.KeyEnter) {
+		dispatch(domain.ActionPasteSelected{PlainTextModifier: false})
+	}
+	if c.Shortcut(plainMod, mygoui.KeyEnter) {
+		dispatch(domain.ActionPasteSelected{PlainTextModifier: true})
+	}
+	for i, key := range quickPasteDigitKeys {
+		slot := i + 1
+		if c.Shortcut(quickMod, key) {
+			dispatch(domain.ActionQuickPaste{Slot: slot, PlainTextModifier: false})
 		}
-		if c.Shortcut(mygoui.Shift, mygoui.KeyLeft) {
-			dispatch(domain.ActionMoveLeft{Extend: true})
+		if c.Shortcut(quickPlainMod, key) {
+			dispatch(domain.ActionQuickPaste{Slot: slot, PlainTextModifier: true})
 		}
-		if c.Shortcut(mygoui.Shift, mygoui.KeyRight) {
-			dispatch(domain.ActionMoveRight{Extend: true})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyC) {
+		dispatch(domain.ActionCopySelected{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyO) {
+		dispatch(domain.ActionOpenSelected{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyR) {
+		dispatch(domain.ActionBeginRename{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyN) {
+		dispatch(domain.ActionBeginCreateText{})
+	}
+	if c.Shortcut(0, mygoui.KeyDelete) || c.Shortcut(0, mygoui.KeyBackspace) {
+		dispatch(domain.ActionDeleteSelected{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyZ) {
+		dispatch(domain.ActionUndo{})
+	}
+}
+
+func syncPanelFocus(c *mygoui.Context, state domain.PanelState, searchFocused bool, uiState *panelUIState) {
+	if uiState == nil {
+		return
+	}
+	if !uiState.Initialized {
+		uiState.Initialized = true
+		uiState.PrevStateSearchFocused = state.SearchFocused
+		if !state.Modal.Active() {
+			if state.SearchFocused {
+				uiState.SearchHandle.Focus(c)
+			} else {
+				uiState.CardStripHandle.Focus(c)
+			}
+		}
+		return
+	}
+	if state.SearchFocused != uiState.PrevStateSearchFocused {
+		uiState.PrevStateSearchFocused = state.SearchFocused
+		if !state.Modal.Active() {
+			if state.SearchFocused {
+				uiState.SearchHandle.Focus(c)
+			} else if searchFocused {
+				uiState.CardStripHandle.Focus(c)
+			}
 		}
 	}
 }
@@ -141,9 +367,10 @@ func renderTopBar(
 	state domain.PanelState,
 	hooks panelViewHooks,
 	dispatch func(domain.PanelAction),
-) bool {
+) (bool, bool) {
 	theme := c.Theme()
 	var searchFocused bool
+	var searchSubmitted bool
 
 	mygoui.Row(c).
 		FillWidth().
@@ -153,16 +380,7 @@ func renderTopBar(
 		AlignItems(mygoui.Center).
 		Children(func() {
 			mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Shrink(0).Children(func() {
-				searchDraft := state.SearchText
-				sf := mygoui.SearchField(c, &searchDraft).
-					Key("search-input").
-					Width(200).
-					Placeholder("Search...").
-					Label("Search clipboard history")
-				if sf.Changed() {
-					dispatch(domain.ActionSetSearchText{Text: searchDraft})
-				}
-				searchFocused = sf.Focused()
+				searchFocused, searchSubmitted = renderSearchInput(c, state, hooks, dispatch)
 
 				filterActive := state.FilterOpen || state.HasActiveFilters()
 				filterBG := theme.Surface.Alpha(0.75)
@@ -311,7 +529,77 @@ func renderTopBar(
 			})
 		})
 
-	return searchFocused
+	return searchFocused, searchSubmitted
+}
+
+func renderSearchInput(
+	c *mygoui.Context,
+	state domain.PanelState,
+	hooks panelViewHooks,
+	dispatch func(domain.PanelAction),
+) (focused bool, submitted bool) {
+	theme := c.Theme()
+	searchDraft := state.SearchText
+
+	borderColor := theme.Border
+	if hooks.UIState != nil && hooks.UIState.SearchHandle.Focused(c) {
+		borderColor = theme.Accent
+	}
+
+	box := mygoui.Row(c).
+		Key("search-box").
+		Width(200).
+		Height(28).
+		Padding(0, 8).
+		Gap(6).
+		Radius(7).
+		AlignItems(mygoui.Center).
+		Background(theme.Surface.Alpha(0.85)).
+		Border(1, borderColor).
+		Cursor(mygoui.CursorText)
+
+	var in mygoui.Element
+	box.Children(func() {
+		in = mygoui.TextInputBase(c.Key("search-input"), &searchDraft).
+			Grow(1).
+			Shrink(1).
+			Placeholder("Search...").
+			Label("Search clipboard history")
+
+		if hooks.UIState != nil {
+			in.Bind(&hooks.UIState.SearchHandle)
+			if hooks.UIState.MoveSearchCaretToEnd {
+				hooks.UIState.MoveSearchCaretToEnd = false
+				end := utf8.RuneCountInString(searchDraft)
+				in.SetTextSelection(end, end)
+			}
+		}
+
+		if searchDraft != "" {
+			clearBtn := mygoui.Row(c).
+				Key("search-clear").
+				Size(16, 16).
+				Radius(8).
+				Center().
+				Background(theme.TextMuted.Alpha(0.2)).
+				Cursor(mygoui.CursorPointer).
+				Label("Clear search").
+				Children(func() {
+					mygoui.Text(c, "×").FontSize(11).TextColor(theme.TextMuted)
+				})
+			if clearBtn.Clicked() {
+				dispatch(domain.ActionSetSearchText{Text: ""})
+			}
+		}
+	})
+
+	if box.Clicked() && !in.Focused() {
+		in.Focus()
+	}
+	if in.Changed() {
+		dispatch(domain.ActionSetSearchText{Text: searchDraft})
+	}
+	return in.Focused(), in.Submitted()
 }
 
 type tabButtonSpec struct {
@@ -393,7 +681,7 @@ func renderFilterStrip(c *mygoui.Context, state domain.PanelState, dispatch func
 					border = theme.Accent.Alpha(0.6)
 				}
 				pill := mygoui.ButtonBase(c).
-					Key("filter-kind-" + string(k)).
+					Key("filter-kind-"+string(k)).
 					Height(24).
 					Padding(0, 9).
 					Radius(12).
@@ -426,7 +714,13 @@ func renderFilterStrip(c *mygoui.Context, state domain.PanelState, dispatch func
 		})
 }
 
-func renderNoticeBanner(c *mygoui.Context, notice string, dispatch func(domain.PanelAction)) {
+func renderNoticeBanner(
+	c *mygoui.Context,
+	notice string,
+	showAccessibilityCTA bool,
+	onGuideAccessibility func(),
+	dispatch func(domain.PanelAction),
+) {
 	theme := c.Theme()
 	mygoui.Row(c).
 		FillWidth().
@@ -448,6 +742,17 @@ func renderNoticeBanner(c *mygoui.Context, notice string, dispatch func(domain.P
 						FontSize(12).
 						TextColor(theme.Text).
 						SingleLine()
+					if showAccessibilityCTA {
+						cta := mygoui.PrimaryButton(c, "Grant Accessibility").
+							Key("grant-accessibility-btn").
+							Height(24).
+							Padding(0, 10).
+							FontSize(11.5).
+							Shrink(0)
+						if cta.Clicked() && onGuideAccessibility != nil {
+							onGuideAccessibility()
+						}
+					}
 					dismiss := mygoui.ButtonBase(c).
 						Key("notice-dismiss").
 						Size(20, 20).
@@ -507,6 +812,25 @@ func renderPanelBody(
 
 	limit := min(len(state.Items), maxPanelCards)
 
+	scrollFocusedCard := false
+	if hooks.UIState != nil {
+		if state.FocusedIndex >= 0 && state.FocusedIndex < limit {
+			focusedID := state.Items[state.FocusedIndex].ID
+			if !hooks.UIState.HasLastFocused ||
+				hooks.UIState.LastFocusedIndex != state.FocusedIndex ||
+				hooks.UIState.LastFocusedID != focusedID {
+				scrollFocusedCard = true
+				hooks.UIState.HasLastFocused = true
+				hooks.UIState.LastFocusedIndex = state.FocusedIndex
+				hooks.UIState.LastFocusedID = focusedID
+			}
+		} else {
+			hooks.UIState.HasLastFocused = false
+			hooks.UIState.LastFocusedIndex = -1
+			hooks.UIState.LastFocusedID = ""
+		}
+	}
+
 	mygoui.ScrollHorizontal(c).
 		Key("card-stream").
 		Grow(1).
@@ -521,13 +845,18 @@ func renderPanelBody(
 					for i := 0; i < limit; i++ {
 						item := state.Items[i]
 						renderClipCard(c, item, cardRenderOptions{
-							Index:    i,
-							Selected: state.IsSelected(item.ID),
-							Focused:  i == state.FocusedIndex,
-							NowMs:    nowMs,
-							Store:    hooks.Store,
-							Blobs:    hooks.Blobs,
-							Bitmaps:  hooks.Bitmaps,
+							Index:            i,
+							Selected:         state.IsSelected(item.ID),
+							Focused:          i == state.FocusedIndex,
+							ScrollIntoView:   scrollFocusedCard && i == state.FocusedIndex,
+							NowMs:            nowMs,
+							Store:            hooks.Store,
+							Blobs:            hooks.Blobs,
+							Bitmaps:          hooks.Bitmaps,
+							Pinboards:        state.Pinboards,
+							ActivePinboardID: state.ActivePinboardID,
+							SelectedIDs:      state.SelectedIDs,
+							OnAction:         dispatch,
 							OnSelect: func(idx int, toggleMod bool, rangeShift bool) {
 								dispatch(domain.ActionSelectIndex{
 									Index:      idx,
@@ -538,6 +867,10 @@ func renderPanelBody(
 							OnActivate: func(idx int) {
 								dispatch(domain.ActionSelectIndex{Index: idx})
 								dispatch(domain.ActionPasteSelected{})
+							},
+							OnRename: func(idx int, id domain.ClipItemID) {
+								dispatch(domain.ActionSelectIndex{Index: idx})
+								dispatch(domain.ActionBeginRename{ClipID: id})
 							},
 						})
 					}
@@ -604,7 +937,7 @@ func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch fun
 						case domain.ModalRenaming:
 							mygoui.Text(c, "Rename Clip").FontSize(15).Bold().TextColor(theme.Text)
 							draft := modal.DraftText
-							inp := mygoui.TextInput(c, &draft).Key("modal-text-input").FillWidth().Placeholder("Custom title")
+							inp := mygoui.TextInput(c.Key("modal-text-input"), &draft).AutoFocus().FillWidth().Placeholder("Custom title")
 							if inp.Changed() {
 								dispatch(domain.ActionUpdateModalDraft{Text: draft})
 							}
@@ -616,9 +949,12 @@ func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch fun
 						case domain.ModalCreatingText:
 							mygoui.Text(c, "New Plain Text Item").FontSize(15).Bold().TextColor(theme.Text)
 							draft := modal.DraftText
-							area := mygoui.TextArea(c, &draft).Key("modal-textarea").FillWidth().Height(96).Placeholder("Enter plain text...")
+							area := mygoui.TextArea(c.Key("modal-textarea"), &draft).AutoFocus().FillWidth().Height(96).Placeholder("Enter plain text...")
 							if area.Changed() {
 								dispatch(domain.ActionUpdateModalDraft{Text: draft})
+							}
+							if c.Shortcut(mygoui.Cmd, mygoui.KeyEnter) && !c.ShortcutRepeated() {
+								dispatch(domain.ActionConfirmModal{})
 							}
 							renderModalButtons(c, "Cancel", "Create", false, dispatch)
 
@@ -635,7 +971,7 @@ func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch fun
 							if selectedColor == "" {
 								selectedColor = pinboardPalette[0]
 							}
-							inp := mygoui.TextInput(c, &draft).Key("modal-pinboard-input").FillWidth().Placeholder("Pinboard name")
+							inp := mygoui.TextInput(c.Key("modal-pinboard-input"), &draft).AutoFocus().FillWidth().Placeholder("Pinboard name")
 							if inp.Changed() {
 								dispatch(domain.ActionUpdateModalDraft{Text: draft, Color: selectedColor})
 							}
@@ -646,7 +982,7 @@ func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch fun
 								for _, swatch := range pinboardPalette {
 									active := swatch == selectedColor
 									btn := mygoui.ButtonBase(c).
-										Key("swatch-" + string(swatch)).
+										Key("swatch-"+string(swatch)).
 										Size(22, 22).
 										Radius(11).
 										Background(mygoui.Hex(string(swatch))).
