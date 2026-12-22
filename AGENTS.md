@@ -1,12 +1,13 @@
 # OpenPaste
 
-macOS 原生剪贴板管理器（Swift：AppKit 非激活面板 + SwiftUI），面向 macOS 14+，非沙盒直接分发，纯本地存储（SQLite + FTS5）。
+跨平台桌面剪贴板管理器（macOS 14+ 与 Windows 10/11），纯 Go 零 CGO 实现（`github.com/egoist/mygo` 非激活面板 + `package ui` GPU 原生渲染 + `modernc.org/sqlite` FTS5），官网与 GitHub Releases 直接分发，纯本地存储。
 
 ## 硬规则
 
-- **禁止提交凭据**：Apple 签名证书、`.p8` 私钥、`.env`、Sparkle 私钥均不得进入仓库；本机共享 Apple 凭据统一从 `~/workspace/home/secrets/apple/` 读取。
-- **不引入专有素材**：代码、图标、文案和视觉资源全部原创。
-- **保持纯本地与非沙盒边界**：当前不做 iOS 端与 CloudKit 同步，数据层直接围绕 SQLite + FTS5 与本机缓存设计；直接粘贴走 `CGEvent` + 辅助功能权限。
+- **禁止提交凭据**：Apple 签名证书、`.p8` 私钥、Windows 代码签名证书、`.env`、自动更新私钥均不得进入仓库；本机共享 Apple 凭据统一从 `~/workspace/home/secrets/apple/` 读取。
+- **不引入专有素材**：代码、图标、文案、音效和视觉资源全部原创。
+- **保持纯本地、零 CGO 与框架隔离边界**：当前不做移动端与云端同步，数据层直接围绕纯 Go SQLite（`modernc.org/sqlite` + FTS5）与本机缓存设计；直接粘贴通过各平台薄适配层实现（macOS `CGEvent` + 辅助功能权限，Windows `SendInput`）；`internal/domain` 与 `internal/storage` 严禁依赖 `mygo/ui`。
 
 ## 按需文档
 
+- P0 架构、SQLite Schema、状态机与交付计划：`docs/tech-design-p0.md`
