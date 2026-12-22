@@ -795,3 +795,124 @@ func TestConcurrentWALReadersAndWriter(t *testing.T) {
 		t.Fatalf("concurrent WAL access error: %v", err)
 	}
 }
+
+func TestUpdateClipLinkMetaUpdatesSearchAndProtectsBlobs(t *testing.T) {
+	ctx := context.Background()
+	store, _ := openTestStore(t)
+
+	linkRes, err := store.UpsertClipItem(ctx, UpsertClipInput{
+		ContentHash: domain.HashBytes([]byte("link-meta-test")),
+		Kind:        domain.KindLink,
+		PlainText:   "https://openpaste.dev/guide",
+		Metadata: domain.ClipMetadata{
+			Link: &domain.LinkMeta{
+				URL:  "https://openpaste.dev/guide",
+				Host: "openpaste.dev",
+			},
+		},
+		CreatedAtMs: 1000,
+		Representations: []RawRepresentation{
+			{Format: "text/plain", Data: []byte("https://openpaste.dev/guide")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpsertClipItem link failed: %v", err)
+	}
+
+	textRes, err := store.UpsertClipItem(ctx, UpsertClipInput{
+		ContentHash: domain.HashBytes([]byte("plain-text-item")),
+		Kind:        domain.KindText,
+		PlainText:   "plain text",
+		CreatedAtMs: 1001,
+		Representations: []RawRepresentation{
+			{Format: "text/plain", Data: []byte("plain text")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpsertClipItem text failed: %v", err)
+	}
+
+	faviconHash, err := store.Blobs().PutBlob([]byte("favicon-ico-bytes"))
+	if err != nil {
+		t.Fatalf("PutBlob favicon failed: %v", err)
+	}
+	previewHash, err := store.Blobs().PutBlob([]byte("preview-png-bytes"))
+	if err != nil {
+		t.Fatalf("PutBlob preview failed: %v", err)
+	}
+	orphanHash, err := store.Blobs().PutBlob([]byte("orphan-blob-bytes"))
+	if err != nil {
+		t.Fatalf("PutBlob orphan failed: %v", err)
+	}
+
+	updatedLink := domain.LinkMeta{
+		PageTitle:        "OpenPaste 剪贴板指南",
+		FaviconHash:      faviconHash,
+		PreviewImageHash: previewHash,
+	}
+	extraRefs := []BlobRefEntry{
+		{Hash: faviconHash, Kind: domain.BlobRefFavicon},
+		{Hash: previewHash, Kind: domain.BlobRefLinkPreview},
+	}
+
+	if err := store.UpdateClipLinkMeta(ctx, linkRes.ID, updatedLink, extraRefs); err != nil {
+		t.Fatalf("UpdateClipLinkMeta failed: %v", err)
+	}
+	if err := store.UpdateClipLinkMeta(ctx, linkRes.ID, updatedLink, extraRefs); err != nil {
+		t.Fatalf("idempotent UpdateClipLinkMeta failed: %v", err)
+	}
+
+	got, err := store.GetClipItem(ctx, linkRes.ID)
+	if err != nil {
+		t.Fatalf("GetClipItem failed: %v", err)
+	}
+	if got.Metadata.Link == nil {
+		t.Fatalf("expected Link metadata after update")
+	}
+	if got.Metadata.Link.URL != "https://openpaste.dev/guide" ||
+		got.Metadata.Link.Host != "openpaste.dev" ||
+		got.Metadata.Link.PageTitle != "OpenPaste 剪贴板指南" ||
+		got.Metadata.Link.FaviconHash != faviconHash ||
+		got.Metadata.Link.PreviewImageHash != previewHash {
+		t.Fatalf("unexpected updated LinkMeta: %+v", got.Metadata.Link)
+	}
+
+	matches, err := store.SearchClips(ctx, domain.SearchQuery{RawText: "剪贴板指南"})
+	if err != nil {
+		t.Fatalf("SearchClips by updated PageTitle failed: %v", err)
+	}
+	if len(matches) != 1 || matches[0].ID != linkRes.ID {
+		t.Fatalf("SearchClips(剪贴板指南) = %+v, want [%s]", matches, linkRes.ID)
+	}
+
+	removed, err := store.GCOrphanBlobs(ctx)
+	if err != nil {
+		t.Fatalf("GCOrphanBlobs failed: %v", err)
+	}
+	if removed != 1 {
+		t.Fatalf("GCOrphanBlobs removed = %d, want 1", removed)
+	}
+	if !store.Blobs().HasBlob(faviconHash) || !store.Blobs().HasBlob(previewHash) {
+		t.Fatalf("favicon and preview blobs must be protected by blob_refs")
+	}
+	if store.Blobs().HasBlob(orphanHash) {
+		t.Fatalf("unreferenced orphan blob should have been removed")
+	}
+
+	if err := store.UpdateClipLinkMeta(ctx, textRes.ID, updatedLink, nil); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("UpdateClipLinkMeta on non-link item = %v, want ErrInvalidInput", err)
+	}
+	if err := store.UpdateClipLinkMeta(ctx, domain.ClipItemID("missing-id"), updatedLink, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("UpdateClipLinkMeta on missing item = %v, want ErrNotFound", err)
+	}
+	if err := store.UpdateClipLinkMeta(ctx, linkRes.ID, domain.LinkMeta{FaviconHash: "bad-hash"}, nil); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("UpdateClipLinkMeta with bad hash = %v, want ErrInvalidInput", err)
+	}
+
+	if err := store.SoftDeleteClipItems(ctx, []domain.ClipItemID{linkRes.ID}, 2000); err != nil {
+		t.Fatalf("SoftDeleteClipItems failed: %v", err)
+	}
+	if err := store.UpdateClipLinkMeta(ctx, linkRes.ID, updatedLink, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("UpdateClipLinkMeta on soft-deleted item = %v, want ErrNotFound", err)
+	}
+}

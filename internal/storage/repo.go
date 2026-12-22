@@ -688,6 +688,107 @@ func (s *Store) RenameClipItem(ctx context.Context, id domain.ClipItemID, custom
 	return tx.Commit()
 }
 
+func (s *Store) UpdateClipLinkMeta(ctx context.Context, id domain.ClipItemID, link domain.LinkMeta, extraRefs []BlobRefEntry) error {
+	parsedID, err := domain.ParseClipItemID(string(id))
+	if err != nil {
+		return ErrInvalidInput
+	}
+
+	normalized := link
+	if normalized.FaviconHash != "" {
+		parsedHash, err := domain.ParseBlobHash(string(normalized.FaviconHash))
+		if err != nil {
+			return ErrInvalidInput
+		}
+		normalized.FaviconHash = parsedHash
+	}
+	if normalized.PreviewImageHash != "" {
+		parsedHash, err := domain.ParseBlobHash(string(normalized.PreviewImageHash))
+		if err != nil {
+			return ErrInvalidInput
+		}
+		normalized.PreviewImageHash = parsedHash
+	}
+
+	allRefs, err := collectBlobRefs(extraRefs, domain.ClipMetadata{Link: &normalized})
+	if err != nil {
+		return ErrInvalidInput
+	}
+
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var rawKind, metadataJSON string
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT kind, metadata_json FROM clip_items WHERE id = ? AND deleted_at IS NULL`,
+		parsedID.String(),
+	).Scan(&rawKind, &metadataJSON)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if domain.ClipKind(rawKind) != domain.KindLink {
+		return ErrInvalidInput
+	}
+
+	var meta domain.ClipMetadata
+	if err := json.Unmarshal([]byte(metadataJSON), &meta); err != nil {
+		return err
+	}
+	if meta.Link != nil {
+		if normalized.URL == "" {
+			normalized.URL = meta.Link.URL
+		}
+		if normalized.Host == "" {
+			normalized.Host = meta.Link.Host
+		}
+	}
+	meta.Link = &normalized
+
+	updatedJSON, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(
+		ctx,
+		`UPDATE clip_items SET metadata_json = ? WHERE id = ? AND deleted_at IS NULL`,
+		string(updatedJSON),
+		parsedID.String(),
+	); err != nil {
+		return err
+	}
+
+	for _, ref := range allRefs {
+		if _, err := tx.ExecContext(
+			ctx,
+			`INSERT OR IGNORE INTO blob_refs (blob_hash, item_id, kind) VALUES (?, ?, ?)`,
+			ref.Hash.String(),
+			parsedID.String(),
+			string(ref.Kind),
+		); err != nil {
+			return err
+		}
+	}
+
+	if _, err := tx.ExecContext(
+		ctx,
+		`UPDATE clip_items_fts SET link_meta = ? WHERE item_id = ?`,
+		domain.IndexText(meta.LinkSearchText()),
+		parsedID.String(),
+	); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
 func (s *Store) SoftDeleteClipItems(ctx context.Context, ids []domain.ClipItemID, deletedAtMs int64) error {
 	if len(ids) == 0 {
 		return nil
