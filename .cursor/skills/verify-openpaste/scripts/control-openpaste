@@ -142,6 +142,8 @@ def cmd_launch(args: argparse.Namespace) -> None:
     artifacts_dir.mkdir(parents=True, exist_ok=True)
 
     bin_path = run_dir / "openpaste-e2e"
+    data_dir = Path(args.data_dir) if args.data_dir else (run_dir / "data")
+    data_dir.mkdir(parents=True, exist_ok=True)
     sock_path = Path(f"/tmp/openpaste-verify-{run_id}.sock")
     log_path = run_dir / "app.log"
     if sock_path.exists():
@@ -158,6 +160,7 @@ def cmd_launch(args: argparse.Namespace) -> None:
 
     app_env = env.copy()
     app_env["MYGO_AUTOMATION"] = str(sock_path)
+    app_env["OPENPASTE_DATA_DIR"] = str(data_dir)
     log_file = open(log_path, "wb")
     proc = subprocess.Popen(
         [str(bin_path)],
@@ -202,6 +205,7 @@ def cmd_launch(args: argparse.Namespace) -> None:
         "gitRev": git_rev(root),
         "binPath": str(bin_path),
         "runDir": str(run_dir),
+        "dataDir": str(data_dir),
         "sockPath": str(sock_path),
         "logPath": str(log_path),
         "artifactsDir": str(artifacts_dir),
@@ -446,6 +450,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pl = sub.add_parser("launch", help="Build -tags e2e binary and launch isolated OpenPaste instance")
     pl.add_argument("--run-id", default="", help="Optional deterministic run ID")
+    pl.add_argument("--data-dir", default="", help="Optional OPENPASTE_DATA_DIR (defaults to isolated run dir)")
     pl.add_argument("--artifacts-dir", default="", help="Optional directory to preserve proof artifacts")
     pl.add_argument("--timeout", type=float, default=10.0)
     pl.set_defaults(func=cmd_launch)
