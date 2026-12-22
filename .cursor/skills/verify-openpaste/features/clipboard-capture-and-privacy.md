@@ -18,8 +18,7 @@ Clipboard capture and privacy automatically records newly copied text, rich text
 
 Preconditions:
 
-- Milestones M1 (`internal/storage` SQLite + FTS5) and M2 (`internal/app/clipboard_service.go` capture pipeline) are implemented in the checkout. At M0 this precondition is unmet and this journey must report failure rather than pass.
-- OpenPaste is running via `control-openpaste launch --run-id <run-id>` against an isolated disposable data directory, and `doctor` reports `"ok": true`.
+- OpenPaste is running via `control-openpaste launch --run-id <run-id>` (which automatically isolates `OPENPASTE_DATA_DIR` under `/tmp/openpaste-verify-runs/<run-id>/data`), and `doctor` reports `"ok": true`.
 - Save the host clipboard before mutating it and restore it in cleanup.
 
 - **Copy normal UTF-8 text.** Write a unique marker string via `printf 'openpaste-verify-中文-%s' "$RUN_ID" | pbcopy`, wait `0.6s`, then summon the panel with `.cursor/skills/verify-openpaste/scripts/control-openpaste summon --run-id <run-id>` and dump the tree with `.cursor/skills/verify-openpaste/scripts/control-openpaste tree --run-id <run-id> --out capture-normal.tree.json`. The new marker appears as the first card and exists as 1 row in `clip_items`.

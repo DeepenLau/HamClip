@@ -19,6 +19,7 @@ import (
 	"github.com/DeepenLau/OpenPaste/internal/domain"
 	"github.com/DeepenLau/OpenPaste/internal/platform"
 	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/permissionflow"
 	mygoui "github.com/egoist/mygo/ui"
@@ -41,17 +42,24 @@ type openPasteApp struct {
 	bgCtx    context.Context
 	bgCancel context.CancelFunc
 
-	panelMu sync.RWMutex
-	panel   *mygo.Window
-	closed  bool
+	panelMu       sync.RWMutex
+	panel         *mygo.Window
+	settingsWin   *mygo.Window
+	onboardingWin *mygo.Window
+	closed        bool
 
-	stopClipboard func()
-	tray          *mygo.Tray
-	trayPauseItem *mygo.MenuItem
-	cleanupOnce   sync.Once
+	stopClipboard        func()
+	tray                 *mygo.Tray
+	trayPauseItem        *mygo.MenuItem
+	registeredToggleAcc  string
+	registeredPauseAcc   string
+	cleanupOnce          sync.Once
 
 	state              domain.PanelState
+	sourceApps         []domain.SourceApp
 	uiState            panelUIState
+	settingsState      settingsViewState
+	onboardingState    onboardingViewState
 	panelHeight        int
 	lastWorkArea       domain.Rect
 	resizing           bool
@@ -65,6 +73,7 @@ type openPasteApp struct {
 
 func Run() error {
 	mygo.App.SetName("OpenPaste")
+	mygo.App.SetLanguages(string(i18n.LangEn), string(i18n.LangZhHans))
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
@@ -181,12 +190,17 @@ func (a *openPasteApp) onReady() {
 	settings := a.settings.Get()
 
 	a.initPanel(settings)
+	a.syncLocale(settings)
 	a.loadInitialState()
 
 	a.stopClipboard = a.clipboard.Start(app.SubscribeMyGoClipboard)
 	a.startBackgroundMaintenance()
 	a.registerGlobalShortcuts(settings)
-	a.setupTray(settings)
+	a.syncTray(settings)
+
+	if !settings.OnboardingCompleted {
+		a.openOnboarding(true)
+	}
 }
 
 func (a *openPasteApp) loadInitialState() {
@@ -199,11 +213,36 @@ func (a *openPasteApp) loadInitialState() {
 		a.dispatch(domain.ActionPinboardsLoaded{Pinboards: pinboards})
 	}
 
+	if sourceApps, err := a.store.ListSourceApps(ctx); err != nil {
+		log.Printf("openpaste: list initial source apps: %v", err)
+	} else {
+		a.sourceApps = sourceApps
+	}
+
 	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards, 0)
 	if items, err := a.store.SearchClips(ctx, query); err != nil {
 		log.Printf("openpaste: load initial clips: %v", err)
 	} else {
 		a.dispatch(domain.ActionItemsLoaded{Items: items})
+	}
+}
+
+func (a *openPasteApp) currentLang() i18n.Lang {
+	choice := app.LocaleAuto
+	if a.settings != nil {
+		choice = a.settings.Get().Locale
+	}
+	return i18n.Resolve(string(choice), mygo.App.Locale())
+}
+
+func (a *openPasteApp) syncLocale(settings app.Settings) {
+	switch settings.Locale {
+	case app.LocaleZhHans:
+		mygo.App.SetLocale(string(i18n.LangZhHans))
+	case app.LocaleEn:
+		mygo.App.SetLocale(string(i18n.LangEn))
+	default:
+		mygo.App.SetLocale("")
 	}
 }
 
@@ -227,6 +266,24 @@ func (a *openPasteApp) startBackgroundMaintenance() {
 	}()
 }
 
+func (a *openPasteApp) pruneExpiredHistoryAsync() {
+	if a.clipboard == nil {
+		return
+	}
+	go func() {
+		pruneRes, err := a.clipboard.PruneExpiredHistory(a.bgCtx)
+		if err != nil {
+			if a.bgCtx.Err() == nil {
+				log.Printf("openpaste: history prune failed: %v", err)
+			}
+			return
+		}
+		if pruneRes.DeletedCount > 0 || pruneRes.RetainedInPinboards > 0 {
+			a.notifyStoreChanged()
+		}
+	}()
+}
+
 func (a *openPasteApp) registerGlobalShortcuts(settings app.Settings) {
 	toggleAcc := strings.TrimSpace(settings.ToggleShortcut)
 	if toggleAcc == "" {
@@ -236,6 +293,8 @@ func (a *openPasteApp) registerGlobalShortcuts(settings app.Settings) {
 		a.dispatch(domain.ActionToggle{})
 	}); err != nil {
 		log.Printf("openpaste: global toggle shortcut %q unavailable: %v", toggleAcc, err)
+	} else {
+		a.registeredToggleAcc = toggleAcc
 	}
 
 	if pauseAcc := strings.TrimSpace(settings.PauseShortcut); pauseAcc != "" {
@@ -243,18 +302,126 @@ func (a *openPasteApp) registerGlobalShortcuts(settings app.Settings) {
 			a.togglePaused()
 		}); err != nil {
 			log.Printf("openpaste: global pause shortcut %q unavailable: %v", pauseAcc, err)
+		} else {
+			a.registeredPauseAcc = pauseAcc
 		}
 	}
 }
 
-func (a *openPasteApp) setupTray(settings app.Settings) {
+func (a *openPasteApp) applyShortcuts(toggle, pause, prevPB, nextPB string) error {
+	lang := a.currentLang()
+	toggle = strings.TrimSpace(toggle)
+	pause = strings.TrimSpace(pause)
+	prevPB = strings.TrimSpace(prevPB)
+	nextPB = strings.TrimSpace(nextPB)
+
+	if toggle == "" {
+		return fmt.Errorf("%s", i18n.T(lang, i18n.KeySettingsShortcutEmptyToggle))
+	}
+	if pause != "" && strings.EqualFold(toggle, pause) {
+		return fmt.Errorf("%s", i18n.T(lang, i18n.KeySettingsShortcutDuplicate))
+	}
+
+	oldToggle := a.registeredToggleAcc
+	oldPause := a.registeredPauseAcc
+
+	if oldToggle != "" {
+		mygo.GlobalShortcut.Unregister(oldToggle)
+		a.registeredToggleAcc = ""
+	}
+	if oldPause != "" {
+		mygo.GlobalShortcut.Unregister(oldPause)
+		a.registeredPauseAcc = ""
+	}
+
+	rollback := func() {
+		if a.registeredToggleAcc != "" {
+			mygo.GlobalShortcut.Unregister(a.registeredToggleAcc)
+			a.registeredToggleAcc = ""
+		}
+		if a.registeredPauseAcc != "" {
+			mygo.GlobalShortcut.Unregister(a.registeredPauseAcc)
+			a.registeredPauseAcc = ""
+		}
+		if oldToggle != "" {
+			if err := mygo.GlobalShortcut.Register(oldToggle, func() {
+				a.dispatch(domain.ActionToggle{})
+			}); err == nil {
+				a.registeredToggleAcc = oldToggle
+			}
+		}
+		if oldPause != "" {
+			if err := mygo.GlobalShortcut.Register(oldPause, func() {
+				a.togglePaused()
+			}); err == nil {
+				a.registeredPauseAcc = oldPause
+			}
+		}
+	}
+
+	if err := mygo.GlobalShortcut.Register(toggle, func() {
+		a.dispatch(domain.ActionToggle{})
+	}); err != nil {
+		rollback()
+		return fmt.Errorf(i18n.T(lang, i18n.KeySettingsShortcutRegisterFailed), toggle, err)
+	}
+	a.registeredToggleAcc = toggle
+
+	if pause != "" {
+		if err := mygo.GlobalShortcut.Register(pause, func() {
+			a.togglePaused()
+		}); err != nil {
+			rollback()
+			return fmt.Errorf(i18n.T(lang, i18n.KeySettingsShortcutRegisterFailed), pause, err)
+		}
+		a.registeredPauseAcc = pause
+	}
+
+	next, err := a.settings.Update(func(s *app.Settings) {
+		s.ToggleShortcut = toggle
+		s.PauseShortcut = pause
+		s.PrevPinboardShortcut = prevPB
+		s.NextPinboardShortcut = nextPB
+	})
+	if err != nil {
+		rollback()
+		return err
+	}
+
+	a.rebuildTrayMenu(next)
+	a.invalidateAllWindows()
+	return nil
+}
+
+func (a *openPasteApp) syncTray(settings app.Settings) {
+	if !settings.ShowTrayIcon {
+		if a.tray != nil {
+			a.tray.Destroy()
+			a.tray = nil
+			a.trayPauseItem = nil
+		}
+		return
+	}
+	if a.tray != nil {
+		a.rebuildTrayMenu(settings)
+		return
+	}
+	a.setupTray(settings)
+}
+
+func (a *openPasteApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
+	lang := a.currentLang()
 	toggleAcc := strings.TrimSpace(settings.ToggleShortcut)
 	if toggleAcc == "" {
 		toggleAcc = domain.DefaultToggleShortcut
 	}
 
+	pauseLabel := i18n.T(lang, i18n.KeyMenuPauseCapture)
+	if a.state.Paused {
+		pauseLabel = i18n.T(lang, i18n.KeyMenuResumeCapture)
+	}
 	pauseItem := &mygo.MenuItem{
-		Label:       "Pause Capture",
+		Label:       pauseLabel,
 		Accelerator: strings.TrimSpace(settings.PauseShortcut),
 		Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.togglePaused()
@@ -262,9 +429,9 @@ func (a *openPasteApp) setupTray(settings app.Settings) {
 	}
 	a.trayPauseItem = pauseItem
 
-	menu := mygo.NewMenu([]*mygo.MenuItem{
+	return mygo.NewMenu([]*mygo.MenuItem{
 		{
-			Label:       "Show OpenPaste",
+			Label:       i18n.T(lang, i18n.KeyTrayShow),
 			Accelerator: toggleAcc,
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.dispatch(domain.ActionSummon{})
@@ -273,33 +440,56 @@ func (a *openPasteApp) setupTray(settings app.Settings) {
 		pauseItem,
 		mygo.Separator(),
 		{
-			Label:   "Open at Login",
+			Label: i18n.T(lang, i18n.KeyTraySettings),
+			Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.openSettings()
+			},
+		},
+		{
+			Label:   i18n.T(lang, i18n.KeyTrayOpenAtLogin),
 			Type:    mygo.MenuItemCheckbox,
-			Checked: mygo.App.OpenAtLogin(),
+			Checked: settings.OpenAtLogin,
 			Click: func(item *mygo.MenuItem, _ *mygo.Window) {
-				if err := mygo.App.SetOpenAtLogin(item.Checked); err != nil {
-					log.Printf("openpaste: failed to set open at login: %v", err)
-					item.SetChecked(!item.Checked)
-					return
-				}
 				checked := item.Checked
-				go func() {
-					_, _ = a.settings.Update(func(s *app.Settings) {
-						s.OpenAtLogin = checked
-					})
-				}()
+				if err := a.updateSettings(func(s *app.Settings) {
+					s.OpenAtLogin = checked
+				}); err != nil {
+					log.Printf("openpaste: failed to update open at login: %v", err)
+				}
 			},
 		},
 		mygo.Separator(),
 		{Role: mygo.RoleQuit},
 	})
+}
+
+func (a *openPasteApp) rebuildTrayMenu(settings app.Settings) {
+	if a.tray == nil {
+		return
+	}
+	a.tray.SetMenu(a.buildTrayMenu(settings))
+	lang := a.currentLang()
+	if a.state.Paused {
+		a.tray.SetToolTip(i18n.T(lang, i18n.KeyTrayTooltipPaused))
+	} else {
+		a.tray.SetToolTip(i18n.T(lang, i18n.KeyTrayTooltip))
+	}
+}
+
+func (a *openPasteApp) setupTray(settings app.Settings) {
+	lang := a.currentLang()
+	menu := a.buildTrayMenu(settings)
 
 	isMac := runtime.GOOS == "darwin"
+	tooltip := i18n.T(lang, i18n.KeyTrayTooltip)
+	if a.state.Paused {
+		tooltip = i18n.T(lang, i18n.KeyTrayTooltipPaused)
+	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		ID:             "openpaste",
-		Icon:           trayIconPNG(isMac, false),
+		Icon:           trayIconPNG(isMac, a.state.Paused),
 		IconIsTemplate: isMac,
-		ToolTip:        "OpenPaste",
+		ToolTip:        tooltip,
 		Menu:           menu,
 	})
 	if err != nil {
@@ -319,12 +509,13 @@ func (a *openPasteApp) togglePaused() {
 
 func (a *openPasteApp) syncPausedUI(paused bool) {
 	a.dispatch(domain.ActionSetPaused{Paused: paused})
+	lang := a.currentLang()
 
 	if a.trayPauseItem != nil {
 		if paused {
-			a.trayPauseItem.SetLabel("Resume Capture")
+			a.trayPauseItem.SetLabel(i18n.T(lang, i18n.KeyMenuResumeCapture))
 		} else {
-			a.trayPauseItem.SetLabel("Pause Capture")
+			a.trayPauseItem.SetLabel(i18n.T(lang, i18n.KeyMenuPauseCapture))
 		}
 	}
 
@@ -334,11 +525,238 @@ func (a *openPasteApp) syncPausedUI(paused bool) {
 			log.Printf("openpaste: failed to update tray icon: %v", err)
 		}
 		if paused {
-			a.tray.SetToolTip("OpenPaste (Paused)")
+			a.tray.SetToolTip(i18n.T(lang, i18n.KeyTrayTooltipPaused))
 		} else {
-			a.tray.SetToolTip("OpenPaste")
+			a.tray.SetToolTip(i18n.T(lang, i18n.KeyTrayTooltip))
 		}
 	}
+}
+
+func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
+	if a.settings == nil {
+		return nil
+	}
+	prev := a.settings.Get()
+	next, err := a.settings.Update(mutate)
+	if err != nil {
+		log.Printf("openpaste: update settings failed: %v", err)
+		return err
+	}
+
+	if next.ShowDuringScreenSharing != prev.ShowDuringScreenSharing {
+		if panel := a.window(); panel != nil {
+			panel.SetContentProtection(!next.ShowDuringScreenSharing)
+		}
+	}
+	if next.OpenAtLogin != prev.OpenAtLogin {
+		if err := mygo.App.SetOpenAtLogin(next.OpenAtLogin); err != nil {
+			log.Printf("openpaste: set open at login (%v) failed: %v", next.OpenAtLogin, err)
+			if rolledBack, rbErr := a.settings.Update(func(s *app.Settings) {
+				s.OpenAtLogin = prev.OpenAtLogin
+			}); rbErr == nil {
+				next = rolledBack
+			}
+			a.rebuildTrayMenu(next)
+			return err
+		}
+	}
+	if next.Locale != prev.Locale {
+		a.syncLocale(next)
+		lang := a.currentLang()
+		if win := a.settingsWindow(); win != nil {
+			win.SetTitle(i18n.T(lang, i18n.KeySettingsTitle))
+		}
+		if win := a.onboardingWindow(); win != nil {
+			win.SetTitle(i18n.T(lang, i18n.KeyOnboardingTitle))
+		}
+	}
+	if next.ShowTrayIcon != prev.ShowTrayIcon {
+		a.syncTray(next)
+	} else if next.Locale != prev.Locale || next.OpenAtLogin != prev.OpenAtLogin {
+		a.rebuildTrayMenu(next)
+	}
+	if next.Retention != prev.Retention {
+		if _, bounded := next.Retention.Duration(); bounded {
+			a.pruneExpiredHistoryAsync()
+		}
+	}
+
+	a.invalidateAllWindows()
+	return nil
+}
+
+func (a *openPasteApp) openSettings() {
+	a.hidePanel()
+	lang := a.currentLang()
+	a.settingsState.syncShortcutDrafts(a.settings.Get())
+	a.settingsState.ShortcutError = ""
+	a.settingsState.ShortcutSuccess = ""
+	a.settingsState.ConfirmClearHistory = false
+
+	win := a.settingsWindow()
+	if win == nil {
+		win = mygo.NewWindow(mygo.WindowOptions{
+			Title:     i18n.T(lang, i18n.KeySettingsTitle),
+			Width:     640,
+			Height:    540,
+			MinWidth:  560,
+			MinHeight: 440,
+			Content:   mygoui.View(a.settingsView),
+		})
+		win.OnClose(func(e *mygo.CloseEvent) {
+			if !a.state.Quitting {
+				e.PreventDefault()
+				win.Hide()
+			}
+		})
+		a.panelMu.Lock()
+		a.settingsWin = win
+		a.panelMu.Unlock()
+	} else {
+		win.SetTitle(i18n.T(lang, i18n.KeySettingsTitle))
+		win.Invalidate()
+	}
+
+	win.Show()
+	win.Focus()
+	mygo.App.Focus()
+}
+
+func (a *openPasteApp) openOnboarding(resetStep bool) {
+	a.hidePanel()
+	lang := a.currentLang()
+	if resetStep {
+		a.onboardingState.StepIndex = 0
+	}
+
+	win := a.onboardingWindow()
+	if win == nil {
+		win = mygo.NewWindow(mygo.WindowOptions{
+			Title:     i18n.T(lang, i18n.KeyOnboardingTitle),
+			Width:     540,
+			Height:    420,
+			MinWidth:  480,
+			MinHeight: 380,
+			Content:   mygoui.View(a.onboardingView),
+		})
+		win.OnClose(func(e *mygo.CloseEvent) {
+			if !a.state.Quitting {
+				e.PreventDefault()
+				a.completeOnboarding()
+			}
+		})
+		a.panelMu.Lock()
+		a.onboardingWin = win
+		a.panelMu.Unlock()
+	} else {
+		win.SetTitle(i18n.T(lang, i18n.KeyOnboardingTitle))
+		win.Invalidate()
+	}
+
+	win.Show()
+	win.Focus()
+	mygo.App.Focus()
+}
+
+func (a *openPasteApp) completeOnboarding() {
+	_ = a.updateSettings(func(s *app.Settings) {
+		s.OnboardingCompleted = true
+	})
+	if win := a.onboardingWindow(); win != nil {
+		win.Hide()
+	}
+}
+
+func (a *openPasteApp) checkForUpdates() {
+	lang := a.currentLang()
+	if !mygo.Updater.Enabled() {
+		a.settingsState.UpdateChecking = false
+		a.settingsState.UpdateError = ""
+		a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsUpdaterDisabled)
+		a.invalidateAllWindows()
+		return
+	}
+	if a.settingsState.UpdateChecking {
+		return
+	}
+	a.settingsState.UpdateChecking = true
+	a.settingsState.UpdateError = ""
+	a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsCheckingUpdates)
+	a.invalidateAllWindows()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, 15*time.Second)
+		update, err := mygo.Updater.Check(ctx)
+		cancel()
+
+		targetWin := a.settingsWindow()
+		if targetWin == nil {
+			targetWin = a.window()
+		}
+		if targetWin == nil {
+			return
+		}
+		targetWin.Update(func() {
+			curLang := a.currentLang()
+			a.settingsState.UpdateChecking = false
+			if err != nil {
+				a.settingsState.UpdateStatus = ""
+				a.settingsState.UpdateError = i18n.Tf(curLang, i18n.KeySettingsUpdateFailed, err)
+			} else if update == nil {
+				a.settingsState.UpdateError = ""
+				a.settingsState.UpdateStatus = i18n.T(curLang, i18n.KeySettingsUpToDate)
+			} else {
+				a.settingsState.UpdateError = ""
+				a.settingsState.UpdateStatus = i18n.Tf(curLang, i18n.KeySettingsUpdateAvailable, update.Version)
+			}
+			a.invalidateAllWindows()
+		})
+	}()
+}
+
+func (a *openPasteApp) settingsView(c *mygoui.Context) {
+	renderSettingsView(c, settingsViewHooks{
+		Settings:         a.settings.Get(),
+		SourceApps:       a.sourceApps,
+		DataDir:          a.dataDir,
+		State:            &a.settingsState,
+		OnUpdateSettings: a.updateSettings,
+		OnApplyShortcuts: a.applyShortcuts,
+		OnClearHistory: func() {
+			a.runStoreMutationWithNotice("clear history", func(ctx context.Context) error {
+				_, err := a.store.ClearHistory(ctx)
+				return err
+			}, true, false, i18n.T(a.currentLang(), i18n.KeyNoticeHistoryCleared))
+		},
+		OnOpenDataFolder: func() {
+			mygo.Shell.ShowItemInFolder(a.dataDir)
+		},
+		OnCheckForUpdates: a.checkForUpdates,
+		OnOpenOnboarding: func() {
+			a.openOnboarding(true)
+		},
+	})
+}
+
+func (a *openPasteApp) onboardingView(c *mygoui.Context) {
+	hasAccessibility := false
+	if a.system != nil {
+		hasAccessibility = a.system.HasAccessibility()
+	}
+	renderOnboardingView(c, onboardingViewHooks{
+		GOOS:                 runtime.GOOS,
+		Settings:             a.settings.Get(),
+		HasAccessibility:     hasAccessibility,
+		State:                &a.onboardingState,
+		OnGuideAccessibility: a.guideAccessibility,
+		OnToggleOpenAtLogin: func(enabled bool) {
+			_ = a.updateSettings(func(s *app.Settings) {
+				s.OpenAtLogin = enabled
+			})
+		},
+		OnComplete: a.completeOnboarding,
+		OnSkip:     a.completeOnboarding,
+	})
 }
 
 func (a *openPasteApp) cleanup() {
@@ -346,6 +764,8 @@ func (a *openPasteApp) cleanup() {
 		a.panelMu.Lock()
 		a.closed = true
 		a.panel = nil
+		a.settingsWin = nil
+		a.onboardingWin = nil
 		a.panelMu.Unlock()
 
 		if a.bgCancel != nil {
@@ -388,6 +808,36 @@ func (a *openPasteApp) window() *mygo.Window {
 	return a.panel
 }
 
+func (a *openPasteApp) settingsWindow() *mygo.Window {
+	a.panelMu.RLock()
+	defer a.panelMu.RUnlock()
+	if a.closed {
+		return nil
+	}
+	return a.settingsWin
+}
+
+func (a *openPasteApp) onboardingWindow() *mygo.Window {
+	a.panelMu.RLock()
+	defer a.panelMu.RUnlock()
+	if a.closed {
+		return nil
+	}
+	return a.onboardingWin
+}
+
+func (a *openPasteApp) invalidateAllWindows() {
+	if w := a.window(); w != nil {
+		w.Invalidate()
+	}
+	if w := a.settingsWindow(); w != nil {
+		w.Invalidate()
+	}
+	if w := a.onboardingWindow(); w != nil {
+		w.Invalidate()
+	}
+}
+
 func (a *openPasteApp) panelConfig() domain.PanelConfig {
 	s := a.settings.Get()
 	return domain.PanelConfig{
@@ -426,7 +876,7 @@ func (a *openPasteApp) applyEffects(effects []domain.PanelEffect) {
 			a.runStoreMutationWithNotice("clear history", func(ctx context.Context) error {
 				_, err := a.store.ClearHistory(ctx)
 				return err
-			}, true, false, "Clipboard history cleared.")
+			}, true, false, i18n.T(a.currentLang(), i18n.KeyNoticeHistoryCleared))
 
 		case domain.EffectSoftDeleteItems:
 			ids := append([]domain.ClipItemID(nil), e.ItemIDs...)
@@ -563,7 +1013,7 @@ func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
 			if win := a.window(); win != nil {
 				win.Update(func() {
 					a.dispatch(domain.ActionSetNotice{
-						Text:                 "Copied to clipboard. Enable Accessibility permission for direct paste.",
+						Text:                 i18n.T(a.currentLang(), i18n.KeyNoticeAccessibilityFallb),
 						ShowAccessibilityCTA: true,
 					})
 				})
@@ -628,11 +1078,16 @@ func (a *openPasteApp) guideAccessibility() {
 			if win := a.window(); win != nil {
 				win.Update(func() {
 					a.dispatch(domain.ActionSetNotice{
-						Text:                 "Accessibility enabled. Direct paste is ready.",
+						Text:                 i18n.T(a.currentLang(), i18n.KeyNoticeAccessibilityReady),
 						ShowAccessibilityCTA: false,
 					})
+					a.invalidateAllWindows()
 				})
 			}
+		} else if win := a.onboardingWindow(); win != nil {
+			win.Update(func() {
+				win.Invalidate()
+			})
 		}
 	}()
 }
@@ -644,7 +1099,33 @@ func (a *openPasteApp) notifyStoreChanged() {
 	}
 	panel.Update(func() {
 		a.queryClipsAsync()
+		a.reloadSourceAppsAsync()
 	})
+}
+
+func (a *openPasteApp) reloadSourceAppsAsync() {
+	if a.store == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
+		apps, err := a.store.ListSourceApps(ctx)
+		cancel()
+		if err != nil {
+			if a.bgCtx.Err() == nil {
+				log.Printf("openpaste: list source apps failed: %v", err)
+			}
+			return
+		}
+		win := a.window()
+		if win == nil {
+			return
+		}
+		win.Update(func() {
+			a.sourceApps = apps
+			a.invalidateAllWindows()
+		})
+	}()
 }
 
 func (a *openPasteApp) queryClipsAsync() {
@@ -763,11 +1244,13 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		Blobs:                blobs,
 		Bitmaps:              a.bitmaps,
 		Settings:             a.settings.Get(),
+		SourceApps:           a.sourceApps,
 		UIState:              &a.uiState,
 		Resizing:             a.resizing,
 		MoreMenuOpen:         &a.moreMenuOpen,
 		OnAction:             a.dispatch,
 		OnTogglePause:        a.togglePaused,
+		OnOpenSettings:       a.openSettings,
 		OnGuideAccessibility: a.guideAccessibility,
 		OnQuit: func() {
 			mygo.App.Quit()

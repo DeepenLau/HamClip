@@ -40,4 +40,5 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Background tray residency](./background-tray.md) covers menu-bar-only startup without a Dock icon, single-instance locking, and clean shutdown.
 - [Panel summon and dismiss](./panel-summon-dismiss.md) covers opening the bottom non-activating panel without stealing focus, rendering on the active display, and dismissing with `Escape`.
 - [Cross-platform zero-CGO build](./cross-platform-build.md) covers pure-Go unit tests, static vetting, and macOS plus Windows `amd64` compilation without CGO.
-- [Clipboard capture and privacy](./clipboard-capture-and-privacy.md) covers background clipboard recording and ignoring confidential password-manager items (requires M1/M2).
+- [Clipboard capture and privacy](./clipboard-capture-and-privacy.md) covers background clipboard recording, 6-kind card rendering, and ignoring confidential password-manager items.
+- [Paste, Pinboards, filters, and settings](./paste-pinboards-and-settings.md) covers delete/undo, `CmdOrCtrl+C` copy with self-write loop prevention, Pinboard creation and Clear History survival, multi-dimensional filters, zh-Hans/en localization, and first-run onboarding persistence.

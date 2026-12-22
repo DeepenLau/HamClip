@@ -2,7 +2,6 @@ package ui
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -11,6 +10,7 @@ import (
 	"github.com/DeepenLau/OpenPaste/internal/app"
 	"github.com/DeepenLau/OpenPaste/internal/domain"
 	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -32,12 +32,14 @@ type panelViewHooks struct {
 	Blobs                *storage.BlobStore
 	Bitmaps              *BitmapCache
 	Settings             app.Settings
+	SourceApps           []domain.SourceApp
 	UIState              *panelUIState
 	NowMs                int64
 	Resizing             bool
 	MoreMenuOpen         *bool
 	OnAction             func(domain.PanelAction)
 	OnTogglePause        func()
+	OnOpenSettings       func()
 	OnGuideAccessibility func()
 	OnQuit               func()
 	OnResizeStart        func()
@@ -54,7 +56,33 @@ var allFilterKinds = []domain.ClipKind{
 	domain.KindColor,
 }
 
+var allDateRangeFilters = []domain.DateRangeFilter{
+	domain.DateRangeAny,
+	domain.DateRangeToday,
+	domain.DateRange7Days,
+	domain.DateRange30Days,
+}
+
+func applyAppearanceTheme(c *mygoui.Context, mode app.AppearanceMode) {
+	switch mode {
+	case app.AppearanceLight:
+		c.SetTheme(mygoui.LightTheme())
+	case app.AppearanceDark:
+		c.SetTheme(mygoui.DarkTheme())
+	}
+}
+
+func resolveViewLang(c *mygoui.Context, choice app.LocaleChoice) i18n.Lang {
+	sysLocale := ""
+	if c != nil {
+		sysLocale = c.Locale()
+	}
+	return i18n.Resolve(string(choice), sysLocale)
+}
+
 func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelViewHooks) {
+	applyAppearanceTheme(c, hooks.Settings.Appearance)
+	lang := resolveViewLang(c, hooks.Settings.Locale)
 	theme := c.Theme()
 	if c.Vibrancy() {
 		c.Root().Background(mygoui.Transparent)
@@ -117,14 +145,16 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 
 	rootCol.Children(func() {
 		renderResizeHandle(c, hooks)
-		searchFocused, searchSubmitted = renderTopBar(c, state, hooks, dispatch)
+		searchFocused, searchSubmitted = renderTopBar(c, lang, state, hooks, dispatch)
 
 		if state.FilterOpen {
-			renderFilterStrip(c, state, dispatch)
+			renderFilterStrip(c, lang, state, hooks.SourceApps, dispatch)
+		} else if strings.TrimSpace(state.SearchText) != "" {
+			renderFilterSuggestions(c, lang, state, hooks.SourceApps, dispatch)
 		}
 
 		if strings.TrimSpace(state.Notice) != "" {
-			renderNoticeBanner(c, state.Notice, state.ShowAccessibilityCTA, hooks.OnGuideAccessibility, dispatch)
+			renderNoticeBanner(c, lang, state.Notice, state.ShowAccessibilityCTA, hooks.OnGuideAccessibility, dispatch)
 		}
 
 		bodyWrap := mygoui.Column(c).
@@ -137,12 +167,12 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 			bodyWrap.Bind(&hooks.UIState.CardStripHandle)
 		}
 		bodyWrap.Children(func() {
-			renderPanelBody(c, state, hooks, nowMs, dispatch)
+			renderPanelBody(c, lang, state, hooks, nowMs, dispatch)
 		})
 	})
 
 	if state.Modal.Active() {
-		renderModalOverlay(c, state.Modal, dispatch)
+		renderModalOverlay(c, lang, state.Modal, dispatch)
 	}
 
 	if c.Shortcut(mygoui.Cmd, mygoui.KeyF) && !c.ShortcutRepeated() {
@@ -172,7 +202,7 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 	}
 
 	if !searchFocused && !state.Modal.Active() {
-		handleBrowsingShortcuts(c, plainMod, quickMod, quickPlainMod, dispatch)
+		handleBrowsingShortcuts(c, hooks.Settings, plainMod, quickMod, quickPlainMod, dispatch)
 	}
 
 	syncPanelFocus(c, state, searchFocused, hooks.UIState)
@@ -221,6 +251,7 @@ func filterDirectSearchText(raw string) string {
 
 func handleBrowsingShortcuts(
 	c *mygoui.Context,
+	settings app.Settings,
 	plainMod mygoui.Modifiers,
 	quickMod mygoui.Modifiers,
 	quickPlainMod mygoui.Modifiers,
@@ -246,10 +277,12 @@ func handleBrowsingShortcuts(
 	if c.Shortcut(mygoui.Cmd, mygoui.KeyDown) || c.Shortcut(0, mygoui.KeyEnd) {
 		dispatch(domain.ActionMoveLast{})
 	}
-	if c.Shortcut(mygoui.Cmd, mygoui.KeyLeft) {
+	prevPBMod, prevPBKey := parsePanelShortcut(settings.PrevPinboardShortcut, mygoui.Cmd, mygoui.KeyLeft)
+	nextPBMod, nextPBKey := parsePanelShortcut(settings.NextPinboardShortcut, mygoui.Cmd, mygoui.KeyRight)
+	if c.Shortcut(prevPBMod, prevPBKey) {
 		dispatch(domain.ActionPrevPinboard{})
 	}
-	if c.Shortcut(mygoui.Cmd, mygoui.KeyRight) {
+	if c.Shortcut(nextPBMod, nextPBKey) {
 		dispatch(domain.ActionNextPinboard{})
 	}
 
@@ -364,6 +397,7 @@ func renderResizeHandle(c *mygoui.Context, hooks panelViewHooks) {
 
 func renderTopBar(
 	c *mygoui.Context,
+	lang i18n.Lang,
 	state domain.PanelState,
 	hooks panelViewHooks,
 	dispatch func(domain.PanelAction),
@@ -380,7 +414,7 @@ func renderTopBar(
 		AlignItems(mygoui.Center).
 		Children(func() {
 			mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Shrink(0).Children(func() {
-				searchFocused, searchSubmitted = renderSearchInput(c, state, hooks, dispatch)
+				searchFocused, searchSubmitted = renderSearchInput(c, lang, state, hooks, dispatch)
 
 				filterActive := state.FilterOpen || state.HasActiveFilters()
 				filterBG := theme.Surface.Alpha(0.75)
@@ -392,13 +426,13 @@ func renderTopBar(
 					filterBorder = theme.Accent.Alpha(0.55)
 				}
 
-				filterLabel := "Filter"
+				filterLabel := i18n.T(lang, i18n.KeyFilter)
 				filterCount := len(state.FilterKinds) + len(state.FilterSourceAppIDs)
 				if state.FilterDateRange != domain.DateRangeAny {
 					filterCount++
 				}
 				if filterCount > 0 {
-					filterLabel = "Filter · " + strconv.Itoa(filterCount)
+					filterLabel = i18n.Tf(lang, i18n.KeyFilterCount, filterCount)
 				}
 
 				filterBtn := mygoui.ButtonBase(c).
@@ -409,7 +443,7 @@ func renderTopBar(
 					Background(filterBG).
 					Border(1, filterBorder).
 					Cursor(mygoui.CursorPointer).
-					Label("Toggle filters").
+					Label(i18n.T(lang, i18n.KeyFilterToggleLabel)).
 					Children(func() {
 						mygoui.Text(c, filterLabel).FontSize(12).Bold().TextColor(filterFG)
 					})
@@ -422,7 +456,7 @@ func renderTopBar(
 				mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Padding(0, 2).Children(func() {
 					renderTabButton(c, tabButtonSpec{
 						Key:    "tab-history",
-						Label:  "Clipboard History",
+						Label:  i18n.T(lang, i18n.KeyClipboardHistory),
 						Active: state.ActivePinboardID == nil,
 						OnClick: func() {
 							dispatch(domain.ActionSelectPinboard{ID: nil})
@@ -434,20 +468,35 @@ func renderTopBar(
 						idCopy := pinboard.ID
 						active := state.ActivePinboardID != nil && *state.ActivePinboardID == pinboard.ID
 						tab := renderTabButton(c, tabButtonSpec{
-							Key:      "tab-pb-" + string(pinboard.ID),
-							Label:    pinboard.Name,
-							DotColor: mygoui.Hex(string(pinboard.ColorHex)),
-							HasDot:   true,
-							Active:   active,
+							Key:        "tab-pb-" + string(pinboard.ID),
+							Label:      pinboard.Name,
+							DotColor:   mygoui.Hex(string(pinboard.ColorHex)),
+							HasDot:     true,
+							Active:     active,
+							PinboardID: pinboard.ID,
 							OnClick: func() {
 								dispatch(domain.ActionSelectPinboard{ID: &idCopy})
 							},
+						})
+						tab.ContextMenu(func(m *mygoui.Menu) {
+							if m.Item(i18n.T(lang, i18n.KeyPinboardEdit)).Chosen() {
+								dispatch(domain.ActionBeginRenamePinboard{ID: pinboard.ID})
+							}
+							m.Separator()
+							if m.Item(i18n.T(lang, i18n.KeyPinboardDelete)).Danger().Chosen() {
+								dispatch(domain.ActionBeginDeletePinboard{ID: pinboard.ID})
+							}
 						})
 						if draggedClipID, ok := mygoui.Drop[domain.ClipItemID](tab); ok && draggedClipID != "" {
 							dispatch(domain.ActionPinItemsToPinboard{
 								PinboardID: pinboard.ID,
 								ItemIDs:    []domain.ClipItemID{draggedClipID},
 							})
+						}
+						if draggedPBID, ok := mygoui.Drop[domain.PinboardID](tab); ok && draggedPBID != "" && draggedPBID != pinboard.ID {
+							if ordered := reorderPinboardIDs(state.Pinboards, draggedPBID, pinboard.ID); len(ordered) > 0 {
+								dispatch(domain.ActionReorderPinboards{OrderedIDs: ordered})
+							}
 						}
 					}
 				})
@@ -463,11 +512,11 @@ func renderTopBar(
 						Background(theme.Warning.Alpha(0.18)).
 						Border(1, theme.Warning.Alpha(0.5)).
 						Cursor(mygoui.CursorPointer).
-						Label("Resume clipboard capture").
+						Label(i18n.T(lang, i18n.KeyResumeCaptureLabel)).
 						Children(func() {
 							mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
 								mygoui.Box(c).Size(6, 6).Radius(3).Background(theme.Warning)
-								mygoui.Text(c, "Paused").FontSize(11.5).Bold().TextColor(theme.Warning)
+								mygoui.Text(c, i18n.T(lang, i18n.KeyPaused)).FontSize(11.5).Bold().TextColor(theme.Warning)
 							})
 						})
 					if pausedBadge.Clicked() && hooks.OnTogglePause != nil {
@@ -482,8 +531,8 @@ func renderTopBar(
 					Background(theme.Surface.Alpha(0.75)).
 					Border(1, theme.Border).
 					Cursor(mygoui.CursorPointer).
-					Label("New Pinboard").
-					Tooltip("New Pinboard").
+					Label(i18n.T(lang, i18n.KeyNewPinboard)).
+					Tooltip(i18n.T(lang, i18n.KeyNewPinboard)).
 					Children(func() {
 						mygoui.Text(c, "+").FontSize(15).Bold().TextColor(theme.Text)
 					})
@@ -498,8 +547,8 @@ func renderTopBar(
 					Background(theme.Surface.Alpha(0.75)).
 					Border(1, theme.Border).
 					Cursor(mygoui.CursorPointer).
-					Label("More options").
-					Tooltip("More options").
+					Label(i18n.T(lang, i18n.KeyMoreOptions)).
+					Tooltip(i18n.T(lang, i18n.KeyMoreOptions)).
 					Children(func() {
 						mygoui.Text(c, "…").FontSize(15).Bold().TextColor(theme.Text)
 					})
@@ -510,19 +559,22 @@ func renderTopBar(
 					Open: hooks.MoreMenuOpen,
 				}
 				moreBtn.PopoverMenuButton(func(m *mygoui.Menu) {
-					pauseLabel := "Pause Capture"
+					if m.Item(i18n.T(lang, i18n.KeyMenuSettings)).ID("more-menu-settings").Chosen() && hooks.OnOpenSettings != nil {
+						hooks.OnOpenSettings()
+					}
+					pauseLabel := i18n.T(lang, i18n.KeyMenuPauseCapture)
 					if state.Paused {
-						pauseLabel = "Resume Capture"
+						pauseLabel = i18n.T(lang, i18n.KeyMenuResumeCapture)
 					}
 					if m.Item(pauseLabel).Chosen() && hooks.OnTogglePause != nil {
 						hooks.OnTogglePause()
 					}
 					m.Separator()
-					if m.Item("Clear History").Danger().Chosen() {
+					if m.Item(i18n.T(lang, i18n.KeyMenuClearHistory)).Danger().Chosen() {
 						dispatch(domain.ActionBeginClearHistory{})
 					}
 					m.Separator()
-					if m.Item("Quit OpenPaste").Chosen() && hooks.OnQuit != nil {
+					if m.Item(i18n.T(lang, i18n.KeyMenuQuit)).Chosen() && hooks.OnQuit != nil {
 						hooks.OnQuit()
 					}
 				}, menuOpts)
@@ -534,6 +586,7 @@ func renderTopBar(
 
 func renderSearchInput(
 	c *mygoui.Context,
+	lang i18n.Lang,
 	state domain.PanelState,
 	hooks panelViewHooks,
 	dispatch func(domain.PanelAction),
@@ -563,8 +616,8 @@ func renderSearchInput(
 		in = mygoui.TextInputBase(c.Key("search-input"), &searchDraft).
 			Grow(1).
 			Shrink(1).
-			Placeholder("Search...").
-			Label("Search clipboard history")
+			Placeholder(i18n.T(lang, i18n.KeySearchPlaceholder)).
+			Label(i18n.T(lang, i18n.KeySearchLabel))
 
 		if hooks.UIState != nil {
 			in.Bind(&hooks.UIState.SearchHandle)
@@ -583,7 +636,7 @@ func renderSearchInput(
 				Center().
 				Background(theme.TextMuted.Alpha(0.2)).
 				Cursor(mygoui.CursorPointer).
-				Label("Clear search").
+				Label(i18n.T(lang, i18n.KeySearchClear)).
 				Children(func() {
 					mygoui.Text(c, "×").FontSize(11).TextColor(theme.TextMuted)
 				})
@@ -603,12 +656,13 @@ func renderSearchInput(
 }
 
 type tabButtonSpec struct {
-	Key      string
-	Label    string
-	HasDot   bool
-	DotColor mygoui.Color
-	Active   bool
-	OnClick  func()
+	Key        string
+	Label      string
+	HasDot     bool
+	DotColor   mygoui.Color
+	Active     bool
+	PinboardID domain.PinboardID
+	OnClick    func()
 }
 
 func renderTabButton(c *mygoui.Context, spec tabButtonSpec) mygoui.Element {
@@ -617,9 +671,9 @@ func renderTabButton(c *mygoui.Context, spec tabButtonSpec) mygoui.Element {
 	fg := theme.TextMuted
 	border := mygoui.Transparent
 	if spec.Active {
-		bg = theme.Accent.Alpha(0.18)
-		fg = theme.Text
-		border = theme.Accent.Alpha(0.45)
+		bg = theme.Accent
+		fg = mygoui.RGB(255, 255, 255)
+		border = theme.Accent
 	}
 
 	btn := mygoui.ButtonBase(c).
@@ -633,12 +687,21 @@ func renderTabButton(c *mygoui.Context, spec tabButtonSpec) mygoui.Element {
 		Cursor(mygoui.CursorPointer).
 		Label(spec.Label)
 
+	if spec.PinboardID != "" {
+		btn.Drag(spec.PinboardID)
+	}
+
 	if !spec.Active && btn.Hovered() {
 		btn.Background(theme.SurfaceHover.Alpha(0.6))
 		fg = theme.Text
 	}
-	if _, draggingOver := mygoui.DragOver[domain.ClipItemID](btn); draggingOver {
-		btn.Background(theme.Accent.Alpha(0.28)).Border(1, theme.Accent)
+	if spec.PinboardID != "" {
+		if _, draggingClip := mygoui.DragOver[domain.ClipItemID](btn); draggingClip {
+			btn.Background(theme.Accent.Alpha(0.28)).Border(1, theme.Accent)
+		}
+		if draggedPB, draggingPB := mygoui.DragOver[domain.PinboardID](btn); draggingPB && draggedPB != spec.PinboardID {
+			btn.Background(theme.Accent.Alpha(0.22)).Border(2, theme.Accent)
+		}
 	}
 
 	btn.Children(func() {
@@ -659,56 +722,403 @@ func renderTabButton(c *mygoui.Context, spec tabButtonSpec) mygoui.Element {
 	return btn
 }
 
-func renderFilterStrip(c *mygoui.Context, state domain.PanelState, dispatch func(domain.PanelAction)) {
+func reorderComparableIDs[T comparable](all []T, draggedID T, targetID T) []T {
+	var zero T
+	if draggedID == zero || targetID == zero || draggedID == targetID || len(all) < 2 {
+		return nil
+	}
+	fromIdx := -1
+	targetIdx := -1
+	for i, id := range all {
+		if id == draggedID {
+			fromIdx = i
+		}
+		if id == targetID {
+			targetIdx = i
+		}
+	}
+	if fromIdx < 0 || targetIdx < 0 || fromIdx == targetIdx {
+		return nil
+	}
+	out := make([]T, 0, len(all))
+	for i, id := range all {
+		if i == fromIdx {
+			continue
+		}
+		out = append(out, id)
+	}
+	insertAt := targetIdx
+	if insertAt > len(out) {
+		insertAt = len(out)
+	}
+	out = append(out[:insertAt], append([]T{draggedID}, out[insertAt:]...)...)
+	return out
+}
+
+func reorderPinboardIDs(pinboards []domain.Pinboard, draggedID domain.PinboardID, targetID domain.PinboardID) []domain.PinboardID {
+	ids := make([]domain.PinboardID, len(pinboards))
+	for i, pb := range pinboards {
+		ids[i] = pb.ID
+	}
+	return reorderComparableIDs(ids, draggedID, targetID)
+}
+
+func parsePanelShortcut(raw string, fallbackMod mygoui.Modifiers, fallbackKey mygoui.Key) (mygoui.Modifiers, mygoui.Key) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fallbackMod, fallbackKey
+	}
+	var mods mygoui.Modifiers
+	var key mygoui.Key
+	for _, token := range strings.Split(trimmed, "+") {
+		part := strings.TrimSpace(token)
+		if part == "" {
+			continue
+		}
+		switch strings.ToLower(part) {
+		case "cmdorctrl", "cmd", "command", "super", "meta":
+			mods |= mygoui.Cmd
+		case "ctrl", "control":
+			mods |= mygoui.Ctrl
+		case "shift":
+			mods |= mygoui.Shift
+		case "alt", "option":
+			mods |= mygoui.Alt
+		case "left":
+			key = mygoui.KeyLeft
+		case "right":
+			key = mygoui.KeyRight
+		case "up":
+			key = mygoui.KeyUp
+		case "down":
+			key = mygoui.KeyDown
+		case "home":
+			key = mygoui.KeyHome
+		case "end":
+			key = mygoui.KeyEnd
+		case "tab":
+			key = mygoui.KeyTab
+		case "enter", "return":
+			key = mygoui.KeyEnter
+		default:
+			if len(part) == 1 {
+				ch := strings.ToUpper(part)[0]
+				if ch >= 'A' && ch <= 'Z' {
+					key = mygoui.KeyA + mygoui.Key(ch-'A')
+				} else if ch >= '0' && ch <= '9' {
+					key = mygoui.Key0 + mygoui.Key(ch-'0')
+				}
+			}
+		}
+	}
+	if key == 0 {
+		return fallbackMod, fallbackKey
+	}
+	return mods, key
+}
+
+func dateRangeLabel(lang i18n.Lang, r domain.DateRangeFilter) string {
+	switch r {
+	case domain.DateRangeToday:
+		return i18n.T(lang, i18n.KeyDateToday)
+	case domain.DateRange7Days:
+		return i18n.T(lang, i18n.KeyDate7Days)
+	case domain.DateRange30Days:
+		return i18n.T(lang, i18n.KeyDate30Days)
+	default:
+		return i18n.T(lang, i18n.KeyDateAny)
+	}
+}
+
+func dateRangeKeySuffix(r domain.DateRangeFilter) string {
+	if r == domain.DateRangeAny {
+		return "any"
+	}
+	return string(r)
+}
+
+func renderFilterStrip(
+	c *mygoui.Context,
+	lang i18n.Lang,
+	state domain.PanelState,
+	sourceApps []domain.SourceApp,
+	dispatch func(domain.PanelAction),
+) {
+	theme := c.Theme()
+	mygoui.Column(c).
+		Key("filter-strip").
+		FillWidth().
+		Shrink(0).
+		Padding(0, 16, 6, 16).
+		Gap(5).
+		Children(func() {
+			mygoui.Row(c).
+				FillWidth().
+				Gap(6).
+				AlignItems(mygoui.Center).
+				Children(func() {
+					mygoui.Text(c, i18n.T(lang, i18n.KeyFilterTypeLabel)).FontSize(11.5).TextColor(theme.TextMuted)
+					for _, kind := range allFilterKinds {
+						k := kind
+						selected := slices.Contains(state.FilterKinds, k)
+						pill := renderFilterChip(c, "filter-kind-"+string(k), cardKindLabelLocalized(lang, k), selected, false, mygoui.Transparent)
+						if pill.Clicked() {
+							dispatch(domain.ActionToggleKindFilter{Kind: k})
+						}
+					}
+
+					mygoui.Box(c).Width(1).Height(16).Margin(0, 4).Background(theme.Border)
+					mygoui.Text(c, i18n.T(lang, i18n.KeyFilterDateLabel)).FontSize(11.5).TextColor(theme.TextMuted)
+					for _, dr := range allDateRangeFilters {
+						r := dr
+						selected := state.FilterDateRange == r
+						pill := renderFilterChip(c, "filter-date-"+dateRangeKeySuffix(r), dateRangeLabel(lang, r), selected, false, mygoui.Transparent)
+						if pill.Clicked() {
+							nextRange := r
+							if r != domain.DateRangeAny && selected {
+								nextRange = domain.DateRangeAny
+							}
+							dispatch(domain.ActionSetDateRangeFilter{Range: nextRange})
+						}
+					}
+
+					if state.HasActiveFilters() || state.SearchText != "" {
+						mygoui.Spacer(c)
+						clearBtn := mygoui.ButtonBase(c).
+							Key("filter-clear").
+							Height(24).
+							Padding(0, 8).
+							Radius(6).
+							Cursor(mygoui.CursorPointer).
+							Children(func() {
+								mygoui.Text(c, i18n.T(lang, i18n.KeyFilterClear)).FontSize(11.5).TextColor(theme.Accent)
+							})
+						if clearBtn.Clicked() {
+							dispatch(domain.ActionClearSearchAndFilters{})
+						}
+					}
+				})
+
+			if len(sourceApps) > 0 {
+				mygoui.Row(c).
+					Key("filter-apps-row").
+					FillWidth().
+					Gap(6).
+					AlignItems(mygoui.Center).
+					Children(func() {
+						mygoui.Text(c, i18n.T(lang, i18n.KeyFilterAppLabel)).FontSize(11.5).TextColor(theme.TextMuted).Shrink(0)
+						mygoui.ScrollHorizontal(c).Grow(1).Shrink(1).Children(func() {
+							mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Children(func() {
+								for _, sa := range sourceApps {
+									appItem := sa
+									selected := slices.Contains(state.FilterSourceAppIDs, appItem.AppID)
+									label := strings.TrimSpace(appItem.DisplayName)
+									if label == "" {
+										label = string(appItem.AppID)
+									}
+									hasDot := appItem.AccentHex != ""
+									dotColor := mygoui.Transparent
+									if hasDot {
+										dotColor = mygoui.Hex(string(appItem.AccentHex))
+									}
+									pill := renderFilterChip(c, "filter-app-"+string(appItem.AppID), label, selected, hasDot, dotColor)
+									if pill.Clicked() {
+										dispatch(domain.ActionToggleSourceAppFilter{AppID: appItem.AppID})
+									}
+								}
+							})
+						})
+					})
+			}
+		})
+}
+
+func renderFilterChip(
+	c *mygoui.Context,
+	key string,
+	label string,
+	selected bool,
+	hasDot bool,
+	dotColor mygoui.Color,
+) mygoui.Element {
+	theme := c.Theme()
+	bg := theme.Surface.Alpha(0.65)
+	fg := theme.TextMuted
+	border := theme.Border
+	if selected {
+		bg = theme.Accent.Alpha(0.2)
+		fg = theme.Accent
+		border = theme.Accent.Alpha(0.6)
+	}
+	return mygoui.ButtonBase(c).
+		Key(key).
+		Height(24).
+		Padding(0, 9).
+		Radius(12).
+		Shrink(0).
+		Background(bg).
+		Border(1, border).
+		Cursor(mygoui.CursorPointer).
+		Label(label).
+		Children(func() {
+			mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
+				if hasDot {
+					mygoui.Box(c).Size(7, 7).Radius(4).Background(dotColor)
+				}
+				mygoui.Text(c, label).FontSize(11.5).TextColor(fg).SingleLine()
+			})
+		})
+}
+
+type filterSuggestion struct {
+	Key    string
+	Label  string
+	Action domain.PanelAction
+}
+
+func computeFilterSuggestions(
+	query string,
+	lang i18n.Lang,
+	state domain.PanelState,
+	sourceApps []domain.SourceApp,
+) []filterSuggestion {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return nil
+	}
+
+	const maxSuggestions = 6
+	suggestions := make([]filterSuggestion, 0, maxSuggestions)
+
+	kindKeywords := map[domain.ClipKind][]string{
+		domain.KindText:     {"text", "plain", "文本"},
+		domain.KindRichText: {"rich", "html", "rtf", "富文本"},
+		domain.KindLink:     {"link", "url", "http", "web", "链接", "网址"},
+		domain.KindImage:    {"image", "img", "png", "photo", "screenshot", "图片", "截图"},
+		domain.KindFile:     {"file", "folder", "path", "文件", "目录"},
+		domain.KindColor:    {"color", "colour", "hex", "rgb", "颜色", "色值"},
+	}
+
+	for _, kind := range allFilterKinds {
+		if len(suggestions) >= maxSuggestions {
+			break
+		}
+		if slices.Contains(state.FilterKinds, kind) {
+			continue
+		}
+		label := cardKindLabelLocalized(lang, kind)
+		matched := strings.Contains(strings.ToLower(label), q)
+		if !matched {
+			for _, kw := range kindKeywords[kind] {
+				if strings.Contains(kw, q) || strings.Contains(q, kw) {
+					matched = true
+					break
+				}
+			}
+		}
+		if matched {
+			suggestions = append(suggestions, filterSuggestion{
+				Key:    "suggest-kind-" + string(kind),
+				Label:  label,
+				Action: domain.ActionToggleKindFilter{Kind: kind},
+			})
+		}
+	}
+
+	for _, sa := range sourceApps {
+		if len(suggestions) >= maxSuggestions {
+			break
+		}
+		if slices.Contains(state.FilterSourceAppIDs, sa.AppID) {
+			continue
+		}
+		name := strings.TrimSpace(sa.DisplayName)
+		if name == "" {
+			name = string(sa.AppID)
+		}
+		if strings.Contains(strings.ToLower(name), q) || strings.Contains(strings.ToLower(string(sa.AppID)), q) {
+			suggestions = append(suggestions, filterSuggestion{
+				Key:    "suggest-app-" + string(sa.AppID),
+				Label:  name,
+				Action: domain.ActionToggleSourceAppFilter{AppID: sa.AppID},
+			})
+		}
+	}
+
+	dateKeywords := []struct {
+		r        domain.DateRangeFilter
+		keywords []string
+	}{
+		{r: domain.DateRangeToday, keywords: []string{"today", "今天", "今日"}},
+		{r: domain.DateRange7Days, keywords: []string{"7d", "week", "7天", "一周", "本周"}},
+		{r: domain.DateRange30Days, keywords: []string{"30d", "month", "30天", "一月", "本月"}},
+	}
+	for _, dk := range dateKeywords {
+		if len(suggestions) >= maxSuggestions {
+			break
+		}
+		if state.FilterDateRange == dk.r {
+			continue
+		}
+		label := dateRangeLabel(lang, dk.r)
+		matched := strings.Contains(strings.ToLower(label), q)
+		if !matched {
+			for _, kw := range dk.keywords {
+				if strings.Contains(kw, q) || strings.Contains(q, kw) {
+					matched = true
+					break
+				}
+			}
+		}
+		if matched {
+			suggestions = append(suggestions, filterSuggestion{
+				Key:    "suggest-date-" + string(dk.r),
+				Label:  label,
+				Action: domain.ActionSetDateRangeFilter{Range: dk.r},
+			})
+		}
+	}
+
+	return suggestions
+}
+
+func renderFilterSuggestions(
+	c *mygoui.Context,
+	lang i18n.Lang,
+	state domain.PanelState,
+	sourceApps []domain.SourceApp,
+	dispatch func(domain.PanelAction),
+) {
+	suggestions := computeFilterSuggestions(state.SearchText, lang, state, sourceApps)
+	if len(suggestions) == 0 {
+		return
+	}
 	theme := c.Theme()
 	mygoui.Row(c).
+		Key("filter-suggestions").
 		FillWidth().
 		Shrink(0).
 		Padding(0, 16, 6, 16).
 		Gap(6).
 		AlignItems(mygoui.Center).
 		Children(func() {
-			mygoui.Text(c, "Type:").FontSize(11.5).TextColor(theme.TextMuted)
-			for _, kind := range allFilterKinds {
-				k := kind
-				selected := slices.Contains(state.FilterKinds, k)
-				bg := theme.Surface.Alpha(0.65)
-				fg := theme.TextMuted
-				border := theme.Border
-				if selected {
-					bg = theme.Accent.Alpha(0.2)
-					fg = theme.Accent
-					border = theme.Accent.Alpha(0.6)
-				}
-				pill := mygoui.ButtonBase(c).
-					Key("filter-kind-"+string(k)).
-					Height(24).
+			mygoui.Text(c, i18n.T(lang, i18n.KeyFilterSuggestLabel)).FontSize(11.5).TextColor(theme.TextMuted)
+			for _, s := range suggestions {
+				sug := s
+				chip := mygoui.ButtonBase(c).
+					Key(sug.Key).
+					Height(23).
 					Padding(0, 9).
 					Radius(12).
-					Background(bg).
-					Border(1, border).
+					Background(theme.Accent.Alpha(0.12)).
+					Border(1, theme.Accent.Alpha(0.35)).
 					Cursor(mygoui.CursorPointer).
+					Label(sug.Label).
 					Children(func() {
-						mygoui.Text(c, cardKindLabel(k)).FontSize(11.5).TextColor(fg)
+						mygoui.Text(c, "+ "+sug.Label).FontSize(11.5).TextColor(theme.Accent)
 					})
-				if pill.Clicked() {
-					dispatch(domain.ActionToggleKindFilter{Kind: k})
-				}
-			}
-
-			if state.HasActiveFilters() || state.SearchText != "" {
-				mygoui.Spacer(c)
-				clearBtn := mygoui.ButtonBase(c).
-					Key("filter-clear").
-					Height(24).
-					Padding(0, 8).
-					Radius(6).
-					Cursor(mygoui.CursorPointer).
-					Children(func() {
-						mygoui.Text(c, "Clear").FontSize(11.5).TextColor(theme.Accent)
-					})
-				if clearBtn.Clicked() {
-					dispatch(domain.ActionClearSearchAndFilters{})
+				if chip.Clicked() {
+					dispatch(sug.Action)
 				}
 			}
 		})
@@ -716,6 +1126,7 @@ func renderFilterStrip(c *mygoui.Context, state domain.PanelState, dispatch func
 
 func renderNoticeBanner(
 	c *mygoui.Context,
+	lang i18n.Lang,
 	notice string,
 	showAccessibilityCTA bool,
 	onGuideAccessibility func(),
@@ -743,7 +1154,7 @@ func renderNoticeBanner(
 						TextColor(theme.Text).
 						SingleLine()
 					if showAccessibilityCTA {
-						cta := mygoui.PrimaryButton(c, "Grant Accessibility").
+						cta := mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyGrantAccessibility)).
 							Key("grant-accessibility-btn").
 							Height(24).
 							Padding(0, 10).
@@ -758,7 +1169,7 @@ func renderNoticeBanner(
 						Size(20, 20).
 						Radius(4).
 						Cursor(mygoui.CursorPointer).
-						Label("Dismiss notice").
+						Label(i18n.T(lang, i18n.KeyDismissNotice)).
 						Children(func() {
 							mygoui.Text(c, "×").FontSize(13).TextColor(theme.TextMuted)
 						})
@@ -771,6 +1182,7 @@ func renderNoticeBanner(
 
 func renderPanelBody(
 	c *mygoui.Context,
+	lang i18n.Lang,
 	state domain.PanelState,
 	hooks panelViewHooks,
 	nowMs int64,
@@ -779,7 +1191,7 @@ func renderPanelBody(
 	theme := c.Theme()
 
 	if len(state.Items) == 0 {
-		title, subtitle := emptyStateCopy(state)
+		title, subtitle := emptyStateCopy(lang, state)
 		mygoui.Column(c).
 			Grow(1).
 			FillWidth().
@@ -800,7 +1212,7 @@ func renderPanelBody(
 						Border(1, theme.Accent.Alpha(0.45)).
 						Cursor(mygoui.CursorPointer).
 						Children(func() {
-							mygoui.Text(c, "Clear Search & Filters").FontSize(12).Bold().TextColor(theme.Accent)
+							mygoui.Text(c, i18n.T(lang, i18n.KeyFilterClearAll)).FontSize(12).Bold().TextColor(theme.Accent)
 						})
 					if resetBtn.Clicked() {
 						dispatch(domain.ActionClearSearchAndFilters{})
@@ -811,6 +1223,11 @@ func renderPanelBody(
 	}
 
 	limit := min(len(state.Items), maxPanelCards)
+
+	allItemIDs := make([]domain.ClipItemID, limit)
+	for i := 0; i < limit; i++ {
+		allItemIDs[i] = state.Items[i].ID
+	}
 
 	scrollFocusedCard := false
 	if hooks.UIState != nil {
@@ -850,12 +1267,14 @@ func renderPanelBody(
 							Focused:          i == state.FocusedIndex,
 							ScrollIntoView:   scrollFocusedCard && i == state.FocusedIndex,
 							NowMs:            nowMs,
+							Lang:             lang,
 							Store:            hooks.Store,
 							Blobs:            hooks.Blobs,
 							Bitmaps:          hooks.Bitmaps,
 							Pinboards:        state.Pinboards,
 							ActivePinboardID: state.ActivePinboardID,
 							SelectedIDs:      state.SelectedIDs,
+							AllItemIDs:       allItemIDs,
 							OnAction:         dispatch,
 							OnSelect: func(idx int, toggleMod bool, rangeShift bool) {
 								dispatch(domain.ActionSelectIndex{
@@ -878,14 +1297,14 @@ func renderPanelBody(
 		})
 }
 
-func emptyStateCopy(state domain.PanelState) (title string, subtitle string) {
+func emptyStateCopy(lang i18n.Lang, state domain.PanelState) (title string, subtitle string) {
 	if strings.TrimSpace(state.SearchText) != "" || state.HasActiveFilters() {
-		return "No matching clips", "Try another keyword or clear the active filters."
+		return i18n.T(lang, i18n.KeyEmptyNoMatchTitle), i18n.T(lang, i18n.KeyEmptyNoMatchSubtitle)
 	}
 	if state.ActivePinboardID != nil {
-		return "Pinboard is empty", "Drag cards onto this tab to save them permanently."
+		return i18n.T(lang, i18n.KeyEmptyPinboardTitle), i18n.T(lang, i18n.KeyEmptyPinboardSubtitle)
 	}
-	return "No clipboard history yet", "Copy text, links, images, files, or colors to see them here."
+	return i18n.T(lang, i18n.KeyEmptyHistoryTitle), i18n.T(lang, i18n.KeyEmptyHistorySubtitle)
 }
 
 var pinboardPalette = []domain.ColorHex{
@@ -899,12 +1318,14 @@ var pinboardPalette = []domain.ColorHex{
 	"#64748B",
 }
 
-func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch func(domain.PanelAction)) {
+func renderModalOverlay(c *mygoui.Context, lang i18n.Lang, modal domain.ModalState, dispatch func(domain.PanelAction)) {
 	theme := c.Theme()
 	modalBG := mygoui.RGB(255, 255, 255)
 	if theme.Dark {
 		modalBG = mygoui.RGB(34, 37, 44)
 	}
+
+	cancelLabel := i18n.T(lang, i18n.KeyButtonCancel)
 
 	mygoui.Overlay(c, func() {
 		mygoui.Box(c).
@@ -925,45 +1346,45 @@ func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch fun
 					Children(func() {
 						switch modal.Kind {
 						case domain.ModalConfirmClearHistory:
-							mygoui.Text(c, "Clear Clipboard History?").FontSize(15).Bold().TextColor(theme.Text)
-							mygoui.Text(c, "Unpinned history items will be removed. Items saved in Pinboards are kept.").FontSize(12).TextColor(theme.TextMuted)
-							renderModalButtons(c, "Cancel", "Clear History", true, dispatch)
+							mygoui.Text(c, i18n.T(lang, i18n.KeyModalClearHistoryTitle)).FontSize(15).Bold().TextColor(theme.Text)
+							mygoui.Text(c, i18n.T(lang, i18n.KeyModalClearHistoryBody)).FontSize(12).TextColor(theme.TextMuted)
+							renderModalButtons(c, cancelLabel, i18n.T(lang, i18n.KeyModalClearHistoryConfirm), true, dispatch)
 
 						case domain.ModalConfirmDeletePinboard:
-							mygoui.Text(c, "Delete Pinboard?").FontSize(15).Bold().TextColor(theme.Text)
-							mygoui.Text(c, "Pinboard \""+modal.TargetName+"\" and its pinned entries will be removed.").FontSize(12).TextColor(theme.TextMuted)
-							renderModalButtons(c, "Cancel", "Delete", true, dispatch)
+							mygoui.Text(c, i18n.T(lang, i18n.KeyModalDeletePBTitle)).FontSize(15).Bold().TextColor(theme.Text)
+							mygoui.Text(c, i18n.Tf(lang, i18n.KeyModalDeletePBBody, modal.TargetName)).FontSize(12).TextColor(theme.TextMuted)
+							renderModalButtons(c, cancelLabel, i18n.T(lang, i18n.KeyModalDeletePBConfirm), true, dispatch)
 
 						case domain.ModalRenaming:
-							mygoui.Text(c, "Rename Clip").FontSize(15).Bold().TextColor(theme.Text)
+							mygoui.Text(c, i18n.T(lang, i18n.KeyModalRenameClipTitle)).FontSize(15).Bold().TextColor(theme.Text)
 							draft := modal.DraftText
-							inp := mygoui.TextInput(c.Key("modal-text-input"), &draft).AutoFocus().FillWidth().Placeholder("Custom title")
+							inp := mygoui.TextInput(c.Key("modal-text-input"), &draft).AutoFocus().FillWidth().Placeholder(i18n.T(lang, i18n.KeyModalRenameClipPlace))
 							if inp.Changed() {
 								dispatch(domain.ActionUpdateModalDraft{Text: draft})
 							}
 							if inp.Submitted() {
 								dispatch(domain.ActionConfirmModal{})
 							}
-							renderModalButtons(c, "Cancel", "Save", false, dispatch)
+							renderModalButtons(c, cancelLabel, i18n.T(lang, i18n.KeyButtonSave), false, dispatch)
 
 						case domain.ModalCreatingText:
-							mygoui.Text(c, "New Plain Text Item").FontSize(15).Bold().TextColor(theme.Text)
+							mygoui.Text(c, i18n.T(lang, i18n.KeyModalCreateTextTitle)).FontSize(15).Bold().TextColor(theme.Text)
 							draft := modal.DraftText
-							area := mygoui.TextArea(c.Key("modal-textarea"), &draft).AutoFocus().FillWidth().Height(96).Placeholder("Enter plain text...")
+							area := mygoui.TextArea(c.Key("modal-textarea"), &draft).AutoFocus().FillWidth().Height(96).Placeholder(i18n.T(lang, i18n.KeyModalCreateTextPlace))
 							if area.Changed() {
 								dispatch(domain.ActionUpdateModalDraft{Text: draft})
 							}
 							if c.Shortcut(mygoui.Cmd, mygoui.KeyEnter) && !c.ShortcutRepeated() {
 								dispatch(domain.ActionConfirmModal{})
 							}
-							renderModalButtons(c, "Cancel", "Create", false, dispatch)
+							renderModalButtons(c, cancelLabel, i18n.T(lang, i18n.KeyButtonCreate), false, dispatch)
 
 						case domain.ModalCreatingPinboard, domain.ModalRenamingPinboard:
-							title := "New Pinboard"
-							confirmLabel := "Create"
+							title := i18n.T(lang, i18n.KeyModalCreatePBTitle)
+							confirmLabel := i18n.T(lang, i18n.KeyButtonCreate)
 							if modal.Kind == domain.ModalRenamingPinboard {
-								title = "Edit Pinboard"
-								confirmLabel = "Save"
+								title = i18n.T(lang, i18n.KeyModalEditPBTitle)
+								confirmLabel = i18n.T(lang, i18n.KeyButtonSave)
 							}
 							mygoui.Text(c, title).FontSize(15).Bold().TextColor(theme.Text)
 							draft := modal.DraftText
@@ -971,7 +1392,7 @@ func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch fun
 							if selectedColor == "" {
 								selectedColor = pinboardPalette[0]
 							}
-							inp := mygoui.TextInput(c.Key("modal-pinboard-input"), &draft).AutoFocus().FillWidth().Placeholder("Pinboard name")
+							inp := mygoui.TextInput(c.Key("modal-pinboard-input"), &draft).AutoFocus().FillWidth().Placeholder(i18n.T(lang, i18n.KeyModalPBNamePlace))
 							if inp.Changed() {
 								dispatch(domain.ActionUpdateModalDraft{Text: draft, Color: selectedColor})
 							}
@@ -995,7 +1416,7 @@ func renderModalOverlay(c *mygoui.Context, modal domain.ModalState, dispatch fun
 									}
 								}
 							})
-							renderModalButtons(c, "Cancel", confirmLabel, false, dispatch)
+							renderModalButtons(c, cancelLabel, confirmLabel, false, dispatch)
 						}
 					})
 			})

@@ -18,6 +18,7 @@ import (
 	"github.com/DeepenLau/OpenPaste/internal/app"
 	"github.com/DeepenLau/OpenPaste/internal/domain"
 	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
 	"github.com/egoist/mygo/transfer"
 	mygoui "github.com/egoist/mygo/ui"
 )
@@ -37,19 +38,29 @@ type cardRenderOptions struct {
 	Focused          bool
 	ScrollIntoView   bool
 	NowMs            int64
+	Lang             i18n.Lang
 	Store            *storage.Store
 	Blobs            *storage.BlobStore
 	Bitmaps          *BitmapCache
 	Pinboards        []domain.Pinboard
 	ActivePinboardID *domain.PinboardID
 	SelectedIDs      []domain.ClipItemID
+	AllItemIDs       []domain.ClipItemID
 	OnAction         func(domain.PanelAction)
 	OnSelect         func(index int, toggleMod bool, rangeShift bool)
 	OnActivate       func(index int)
 	OnRename         func(index int, id domain.ClipItemID)
 }
 
+func effectiveCardLang(lang i18n.Lang) i18n.Lang {
+	if lang == "" {
+		return i18n.LangEn
+	}
+	return lang
+}
+
 func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	opts.Lang = effectiveCardLang(opts.Lang)
 	theme := c.Theme()
 	bgHex := headerAccentHex(item)
 	fgHex := app.ReadableTextColorHex(bgHex)
@@ -89,6 +100,20 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 		Drag(item.ID).
 		DragData(buildDragData(opts.Store, item))
 
+	if opts.ActivePinboardID != nil {
+		if draggedID, over := mygoui.DragOver[domain.ClipItemID](card); over && draggedID != "" && draggedID != item.ID {
+			card.Border(2, theme.Accent)
+		}
+		if draggedID, ok := mygoui.Drop[domain.ClipItemID](card); ok && draggedID != "" && draggedID != item.ID {
+			if ordered := reorderClipItemIDs(opts.AllItemIDs, draggedID, item.ID); len(ordered) > 0 && opts.OnAction != nil {
+				opts.OnAction(domain.ActionReorderPinboardItems{
+					PinboardID: *opts.ActivePinboardID,
+					OrderedIDs: ordered,
+				})
+			}
+		}
+	}
+
 	if opts.Focused {
 		card.Shadow(0, 6, 18, 0, theme.Accent.Alpha(0.24))
 	} else {
@@ -103,7 +128,7 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 	card.Children(func() {
 		titleClicked = renderCardHeader(c, item, opts, headerBG, headerFG, headerMuted)
 		renderCardBody(c, item, opts)
-		renderCardFooter(c, item)
+		renderCardFooter(c, item, opts.Lang)
 	})
 
 	card.ContextMenu(func(m *mygoui.Menu) {
@@ -129,6 +154,7 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 }
 
 func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts cardRenderOptions) {
+	lang := effectiveCardLang(opts.Lang)
 	dispatch := func(a domain.PanelAction) {
 		if opts.OnAction != nil {
 			opts.OnAction(a)
@@ -140,20 +166,20 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 		}
 	}
 
-	if m.Item("Paste").Chosen() {
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuPaste)).Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionPasteSelected{PlainTextModifier: false})
 	}
-	if m.Item("Paste as Plain Text").Chosen() {
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuPastePlain)).Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionPasteSelected{PlainTextModifier: true})
 	}
-	if m.Item("Copy").Chosen() {
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuCopy)).Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionCopySelected{})
 	}
 	if item.Kind == domain.KindLink || item.Kind == domain.KindFile {
-		if m.Item("Open").Chosen() {
+		if m.Item(i18n.T(lang, i18n.KeyCardMenuOpen)).Chosen() {
 			ensureSelected()
 			dispatch(domain.ActionOpenSelected{})
 		}
@@ -164,9 +190,9 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 		pinIDs = append([]domain.ClipItemID(nil), opts.SelectedIDs...)
 	}
 
-	m.Submenu("Pin to Pinboard", func(sub *mygoui.Menu) {
+	m.Submenu(i18n.T(lang, i18n.KeyCardMenuPinTo), func(sub *mygoui.Menu) {
 		if len(opts.Pinboards) == 0 {
-			if sub.Item("New Pinboard...").Chosen() {
+			if sub.Item(i18n.T(lang, i18n.KeyCardMenuNewPinboard)).Chosen() {
 				dispatch(domain.ActionBeginCreatePinboard{})
 			}
 			return
@@ -184,7 +210,7 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 
 	if opts.ActivePinboardID != nil {
 		activePB := *opts.ActivePinboardID
-		if m.Item("Remove from Pinboard").Chosen() {
+		if m.Item(i18n.T(lang, i18n.KeyCardMenuUnpin)).Chosen() {
 			dispatch(domain.ActionUnpinItem{
 				PinboardID: activePB,
 				ItemID:     item.ID,
@@ -192,13 +218,13 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 		}
 	}
 
-	if m.Item("Rename").Chosen() {
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuRename)).Chosen() {
 		dispatch(domain.ActionSelectIndex{Index: opts.Index})
 		dispatch(domain.ActionBeginRename{ClipID: item.ID})
 	}
 
 	m.Separator()
-	if m.Item("Delete").Danger().Chosen() {
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuDelete)).Danger().Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionDeleteSelected{})
 	}
@@ -229,9 +255,9 @@ func renderCardHeader(
 			titleRow := mygoui.Row(c).
 				Key("card-title-" + string(item.ID)).
 				Cursor(mygoui.CursorPointer).
-				Tooltip("Click to rename").
+				Tooltip(i18n.T(opts.Lang, i18n.KeyCardClickToRename)).
 				Children(func() {
-					mygoui.Text(c, cardHeaderTitle(item)).
+					mygoui.Text(c, cardHeaderTitleLocalized(opts.Lang, item)).
 						FontSize(13).
 						Bold().
 						TextColor(headerFG).
@@ -239,7 +265,7 @@ func renderCardHeader(
 				})
 			titleClicked = titleRow.Clicked()
 
-			mygoui.Text(c, formatRelativeTime(item.UpdatedAtMs, opts.NowMs)).
+			mygoui.Text(c, formatRelativeTimeLocalized(opts.Lang, item.UpdatedAtMs, opts.NowMs)).
 				FontSize(11).
 				TextColor(headerMuted).
 				SingleLine()
@@ -286,26 +312,26 @@ func renderCardBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 	body.Children(func() {
 		switch item.Kind {
 		case domain.KindRichText:
-			renderRichTextBody(c, item)
+			renderRichTextBody(c, item, opts.Lang)
 		case domain.KindLink:
 			renderLinkBody(c, item, opts)
 		case domain.KindImage:
 			renderImageBody(c, item, opts)
 		case domain.KindFile:
-			renderFileBody(c, item)
+			renderFileBody(c, item, opts.Lang)
 		case domain.KindColor:
 			renderColorBody(c, item)
 		default:
-			renderPlainTextBody(c, item)
+			renderPlainTextBody(c, item, opts.Lang)
 		}
 	})
 }
 
-func renderPlainTextBody(c *mygoui.Context, item domain.ClipCardSummary) {
+func renderPlainTextBody(c *mygoui.Context, item domain.ClipCardSummary, lang i18n.Lang) {
 	theme := c.Theme()
 	preview := cardPreviewText(item)
 	if preview == "" {
-		mygoui.Text(c, "Empty text").FontSize(12).TextColor(theme.TextMuted)
+		mygoui.Text(c, i18n.T(lang, i18n.KeyCardEmptyText)).FontSize(12).TextColor(theme.TextMuted)
 		return
 	}
 	mygoui.Text(c, preview).
@@ -315,7 +341,7 @@ func renderPlainTextBody(c *mygoui.Context, item domain.ClipCardSummary) {
 		MaxLines(8)
 }
 
-func renderRichTextBody(c *mygoui.Context, item domain.ClipCardSummary) {
+func renderRichTextBody(c *mygoui.Context, item domain.ClipCardSummary, lang i18n.Lang) {
 	theme := c.Theme()
 	formatLabel := "RICH"
 	if item.Metadata.RichText != nil && strings.TrimSpace(item.Metadata.RichText.FormatLabel) != "" {
@@ -337,7 +363,7 @@ func renderRichTextBody(c *mygoui.Context, item domain.ClipCardSummary) {
 
 	preview := cardPreviewText(item)
 	if preview == "" {
-		mygoui.Text(c, "Formatted content").FontSize(12).TextColor(theme.TextMuted)
+		mygoui.Text(c, i18n.T(lang, i18n.KeyCardFormattedContent)).FontSize(12).TextColor(theme.TextMuted)
 		return
 	}
 	mygoui.Text(c, preview).
@@ -351,7 +377,7 @@ func renderLinkBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 	theme := c.Theme()
 	link := item.Metadata.Link
 	if link == nil {
-		renderPlainTextBody(c, item)
+		renderPlainTextBody(c, item, opts.Lang)
 		return
 	}
 
@@ -445,7 +471,7 @@ func renderImageBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRe
 		return
 	}
 
-	label := "Image"
+	label := cardKindLabelLocalized(opts.Lang, domain.KindImage)
 	if item.Metadata.Image != nil && strings.TrimSpace(item.Metadata.Image.FormatLabel) != "" {
 		label = strings.ToUpper(strings.TrimSpace(item.Metadata.Image.FormatLabel))
 	}
@@ -465,11 +491,11 @@ func renderImageBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRe
 		})
 }
 
-func renderFileBody(c *mygoui.Context, item domain.ClipCardSummary) {
+func renderFileBody(c *mygoui.Context, item domain.ClipCardSummary, lang i18n.Lang) {
 	theme := c.Theme()
 	meta := item.Metadata.File
 	if meta == nil || len(meta.Paths) == 0 {
-		renderPlainTextBody(c, item)
+		renderPlainTextBody(c, item, lang)
 		return
 	}
 
@@ -502,7 +528,7 @@ func renderFileBody(c *mygoui.Context, item domain.ClipCardSummary) {
 				Radius(5).
 				Background(theme.SurfaceHover).
 				Children(func() {
-					mygoui.Text(c, fmt.Sprintf("+%d more", len(meta.Paths)-1)).
+					mygoui.Text(c, i18n.Tf(lang, i18n.KeyCardMoreFiles, len(meta.Paths)-1)).
 						FontSize(10.5).
 						TextColor(theme.TextMuted)
 				})
@@ -553,9 +579,9 @@ func renderColorBody(c *mygoui.Context, item domain.ClipCardSummary) {
 		})
 }
 
-func renderCardFooter(c *mygoui.Context, item domain.ClipCardSummary) {
+func renderCardFooter(c *mygoui.Context, item domain.ClipCardSummary, lang i18n.Lang) {
 	theme := c.Theme()
-	footerText := formatCardFooter(item)
+	footerText := formatCardFooterLocalized(lang, item)
 	mygoui.Row(c).
 		FillWidth().
 		Padding(6, 12, 8, 12).
@@ -571,28 +597,36 @@ func renderCardFooter(c *mygoui.Context, item domain.ClipCardSummary) {
 }
 
 func cardHeaderTitle(item domain.ClipCardSummary) string {
+	return cardHeaderTitleLocalized(i18n.LangEn, item)
+}
+
+func cardHeaderTitleLocalized(lang i18n.Lang, item domain.ClipCardSummary) string {
 	if title := strings.TrimSpace(item.CustomTitle); title != "" {
 		return title
 	}
-	return cardKindLabel(item.Kind)
+	return cardKindLabelLocalized(lang, item.Kind)
 }
 
 func cardKindLabel(kind domain.ClipKind) string {
+	return cardKindLabelLocalized(i18n.LangEn, kind)
+}
+
+func cardKindLabelLocalized(lang i18n.Lang, kind domain.ClipKind) string {
 	switch kind {
 	case domain.KindText:
-		return "Text"
+		return i18n.T(lang, i18n.KeyKindText)
 	case domain.KindRichText:
-		return "Rich Text"
+		return i18n.T(lang, i18n.KeyKindRichText)
 	case domain.KindLink:
-		return "Link"
+		return i18n.T(lang, i18n.KeyKindLink)
 	case domain.KindImage:
-		return "Image"
+		return i18n.T(lang, i18n.KeyKindImage)
 	case domain.KindFile:
-		return "File"
+		return i18n.T(lang, i18n.KeyKindFile)
 	case domain.KindColor:
-		return "Color"
+		return i18n.T(lang, i18n.KeyKindColor)
 	default:
-		return "Clip"
+		return i18n.T(lang, i18n.KeyKindClip)
 	}
 }
 
@@ -659,22 +693,26 @@ func fileKindBadge(primaryName string, isDir bool) string {
 }
 
 func formatRelativeTime(timestampMs int64, nowMs int64) string {
+	return formatRelativeTimeLocalized(i18n.LangEn, timestampMs, nowMs)
+}
+
+func formatRelativeTimeLocalized(lang i18n.Lang, timestampMs int64, nowMs int64) string {
 	if timestampMs <= 0 {
-		return "Just now"
+		return i18n.T(lang, i18n.KeyTimeJustNow)
 	}
 	diffMs := nowMs - timestampMs
 	if diffMs < int64(time.Minute/time.Millisecond) {
-		return "Just now"
+		return i18n.T(lang, i18n.KeyTimeJustNow)
 	}
 	diff := time.Duration(diffMs) * time.Millisecond
 	switch {
 	case diff < time.Hour:
-		return fmt.Sprintf("%dm ago", int(diff/time.Minute))
+		return i18n.Tf(lang, i18n.KeyTimeMinutesAgo, int(diff/time.Minute))
 	case diff < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(diff/time.Hour))
+		return i18n.Tf(lang, i18n.KeyTimeHoursAgo, int(diff/time.Hour))
 	default:
 		days := int(diff / (24 * time.Hour))
-		return fmt.Sprintf("%dd ago", days)
+		return i18n.Tf(lang, i18n.KeyTimeDaysAgo, days)
 	}
 }
 
@@ -710,6 +748,10 @@ func trimDecimalFormat(val float64, unit string) string {
 }
 
 func formatCardFooter(item domain.ClipCardSummary) string {
+	return formatCardFooterLocalized(i18n.LangEn, item)
+}
+
+func formatCardFooterLocalized(lang i18n.Lang, item domain.ClipCardSummary) string {
 	switch item.Kind {
 	case domain.KindText:
 		count := utf8.RuneCountInString(item.PreviewText)
@@ -717,9 +759,9 @@ func formatCardFooter(item domain.ClipCardSummary) string {
 			count = item.Metadata.Text.CharCount
 		}
 		if count == 1 {
-			return "1 char"
+			return i18n.T(lang, i18n.KeyCardCharSingular)
 		}
-		return fmt.Sprintf("%d chars", count)
+		return i18n.Tf(lang, i18n.KeyCardCharPlural, count)
 
 	case domain.KindRichText:
 		count := utf8.RuneCountInString(item.PreviewText)
@@ -727,9 +769,9 @@ func formatCardFooter(item domain.ClipCardSummary) string {
 			count = item.Metadata.RichText.CharCount
 		}
 		if count == 1 {
-			return "1 char"
+			return i18n.T(lang, i18n.KeyCardCharSingular)
 		}
-		return fmt.Sprintf("%d chars", count)
+		return i18n.Tf(lang, i18n.KeyCardCharPlural, count)
 
 	case domain.KindImage:
 		if meta := item.Metadata.Image; meta != nil {
@@ -743,25 +785,25 @@ func formatCardFooter(item domain.ClipCardSummary) string {
 				return strings.ToUpper(strings.TrimSpace(meta.FormatLabel))
 			}
 		}
-		return "Image"
+		return cardKindLabelLocalized(lang, domain.KindImage)
 
 	case domain.KindFile:
 		if meta := item.Metadata.File; meta != nil && len(meta.Paths) > 0 {
 			n := len(meta.Paths)
-			noun := "files"
+			noun := i18n.T(lang, i18n.KeyCardFilePlural)
 			if n == 1 {
 				if meta.IsDirectory {
-					noun = "folder"
+					noun = i18n.T(lang, i18n.KeyCardFolderSingular)
 				} else {
-					noun = "file"
+					noun = i18n.T(lang, i18n.KeyCardFileSingular)
 				}
 			}
 			if meta.TotalBytes > 0 {
-				return fmt.Sprintf("%d %s · %s", n, noun, formatByteSize(meta.TotalBytes))
+				return i18n.Tf(lang, i18n.KeyCardFileWithSize, n, noun, formatByteSize(meta.TotalBytes))
 			}
-			return fmt.Sprintf("%d %s", n, noun)
+			return i18n.Tf(lang, i18n.KeyCardFileCountOnly, n, noun)
 		}
-		return "File"
+		return cardKindLabelLocalized(lang, domain.KindFile)
 
 	case domain.KindLink:
 		if meta := item.Metadata.Link; meta != nil {
@@ -772,7 +814,7 @@ func formatCardFooter(item domain.ClipCardSummary) string {
 				return raw
 			}
 		}
-		return "Link"
+		return cardKindLabelLocalized(lang, domain.KindLink)
 
 	case domain.KindColor:
 		if meta := item.Metadata.Color; meta != nil {
@@ -784,11 +826,15 @@ func formatCardFooter(item domain.ClipCardSummary) string {
 			}
 			return fmt.Sprintf("RGB(%d, %d, %d)", r, g, b)
 		}
-		return "Color"
+		return cardKindLabelLocalized(lang, domain.KindColor)
 
 	default:
-		return cardKindLabel(item.Kind)
+		return cardKindLabelLocalized(lang, item.Kind)
 	}
+}
+
+func reorderClipItemIDs(all []domain.ClipItemID, draggedID domain.ClipItemID, targetID domain.ClipItemID) []domain.ClipItemID {
+	return reorderComparableIDs(all, draggedID, targetID)
 }
 
 func colorChannelByte(v float64) int {
