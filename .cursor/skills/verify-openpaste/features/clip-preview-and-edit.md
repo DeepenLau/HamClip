@@ -1,6 +1,6 @@
 # Clip preview and in-place edit
 
-Pressing `Space` on the focused card opens a macOS-style popover directly above that card, with an arrow pointing at it: a header carrying a close button, the clip's kind label and an `Edit` button, the full content in the body, and a `N characters · N words · N lines` footer. The user edits the text in place and saves it over the original clip, which keeps its position, custom title, source app and Pinboard membership.
+Pressing `Space` on the focused card opens a macOS-style popover directly above that card, with an arrow pointing at it: a header carrying a close button, the clip's kind label and an `Edit` button, the full content in the body, and a `N characters · N words · N lines` footer. The user edits the text in place and saves it over the original clip, which keeps its position, custom title, source app and Collection membership.
 
 ## Sub-features
 

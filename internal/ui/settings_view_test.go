@@ -138,15 +138,15 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 	w.click("语言：English")
 	w.wantText("Open at Login", "Dark, English")
 
-	w.click("Shortcuts", "Press Again While Open: Next Pinboard", "Paste as Plain Text: ⌥ ↩", "Quick Paste First 9: ⌥ 1–9")
+	w.click("Shortcuts", "Press Again While Open: Next Collection", "Paste as Plain Text: ⌥ ↩", "Quick Paste First 9: ⌥ 1–9")
 	for _, step := range []struct {
 		button string
 		key    mygoui.Key
 	}{
 		{"Show Panel shortcut: ⌃ ⌘ V", mygoui.KeyB},
 		{"Pause Capture shortcut: Click to set", mygoui.KeyP},
-		{"Previous Pinboard shortcut: ⌘ ←", mygoui.KeyJ},
-		{"Next Pinboard shortcut: ⌘ →", mygoui.KeyK},
+		{"Previous Collection shortcut: ⌘ ←", mygoui.KeyJ},
+		{"Next Collection shortcut: ⌘ →", mygoui.KeyK},
 	} {
 		w.click(step.button)
 		w.Key(mygoui.Super|mygoui.Shift, step.key)
@@ -274,7 +274,7 @@ func TestRecordingShortcut(t *testing.T) {
 	t.Run("another slot's shortcut is refused by name", func(t *testing.T) {
 		w := record(t)
 		w.Key(mygoui.Super, mygoui.KeyRight)
-		w.wantText("⌘ → is already used for “Next Pinboard”. Try another combination.")
+		w.wantText("⌘ → is already used for “Next Collection”. Try another combination.")
 		stillRecording(w)
 		w.Key(0, mygoui.KeyEscape)
 		kept(w)
@@ -311,7 +311,7 @@ func TestShortcutsAreLiveAgainHoweverRecordingEnds(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := openSettingsWindow(t, func(s *app.Settings) { s.PauseShortcut = "Cmd+Alt+P" })
 			w.wantRegistered("Cmd+Alt+P", "Cmd+Ctrl+V")
-			w.click("Shortcuts", "Next Pinboard shortcut: ⌘ →")
+			w.click("Shortcuts", "Next Collection shortcut: ⌘ →")
 			w.wantRegistered()
 			leave(w)
 			if w.HasText(recordingPrompt) {
@@ -323,7 +323,7 @@ func TestShortcutsAreLiveAgainHoweverRecordingEnds(t *testing.T) {
 
 	t.Run("from one shortcut to the next", func(t *testing.T) {
 		w := openSettingsWindow(t, nil)
-		w.click("Shortcuts", "Next Pinboard shortcut: ⌘ →", "Previous Pinboard shortcut: ⌘ ←")
+		w.click("Shortcuts", "Next Collection shortcut: ⌘ →", "Previous Collection shortcut: ⌘ ←")
 		w.wantRegistered()
 		w.Key(0, mygoui.KeyEscape)
 		w.wantRegistered("Cmd+Ctrl+V")
@@ -336,10 +336,10 @@ func TestShortcutsGoBackToDefaultAndPauseToNone(t *testing.T) {
 		s.NextPinboardShortcut = "Cmd+]"
 	})
 	w.click("Shortcuts")
-	if _, ok := w.Access("Previous Pinboard: Reset to Default"); ok {
+	if _, ok := w.Access("Previous Collection: Reset to Default"); ok {
 		t.Error("an unchanged shortcut offers a reset")
 	}
-	w.click("Pause Capture: Clear", "Next Pinboard: Reset to Default")
+	w.click("Pause Capture: Clear", "Next Collection: Reset to Default")
 	w.wantRegistered("Cmd+Ctrl+V")
 	w.wantText("Click to set")
 	if got := w.settings(); got.PauseShortcut != "" || got.NextPinboardShortcut != app.DefaultNextPinboardShortcut {
@@ -348,12 +348,12 @@ func TestShortcutsGoBackToDefaultAndPauseToNone(t *testing.T) {
 
 	w.click("Show Panel shortcut: ⌃ ⌘ V")
 	w.Key(mygoui.Super, mygoui.KeyBracketRight)
-	w.click("Next Pinboard shortcut: ⌘ →")
+	w.click("Next Collection shortcut: ⌘ →")
 	w.Key(mygoui.Super, mygoui.KeyK)
-	w.click("Previous Pinboard shortcut: ⌘ ←")
+	w.click("Previous Collection shortcut: ⌘ ←")
 	w.Key(mygoui.Super, mygoui.KeyRight)
-	w.click("Next Pinboard: Reset to Default")
-	w.wantText("⌘ → is already used for “Previous Pinboard”. Try another combination.", "Next Pinboard shortcut: ⌘ K")
+	w.click("Next Collection: Reset to Default")
+	w.wantText("⌘ → is already used for “Previous Collection”. Try another combination.", "Next Collection shortcut: ⌘ K")
 }
 
 const (
@@ -438,16 +438,16 @@ func TestPreviewScene(t *testing.T) {
 		}
 	}
 	if s := scene(settingNextPinboard, nil); s.Tab != 1 || shown(s) != 1 || !slices.Equal(s.Keys, []string{"⌘", "→"}) {
-		t.Errorf("next Pinboard: tab %d, %d cards, keys %q", s.Tab, shown(s), s.Keys)
+		t.Errorf("next Collection: tab %d, %d cards, keys %q", s.Tab, shown(s), s.Keys)
 	}
 	if s := scene(settingPrevPinboard, nil); s.Tab != len(previewTabs)-1 || shown(s) != 1 {
-		t.Errorf("previous Pinboard: tab %d, %d cards", s.Tab, shown(s))
+		t.Errorf("previous Collection: tab %d, %d cards", s.Tab, shown(s))
 	}
 	if s := scene(settingReopen, nil); s.PanelShown {
 		t.Error("pressing again leaves the panel open")
 	}
 	if s := scene(settingReopen, func(s *app.Settings) { s.ReopenBehavior = app.ReopenNextPinboard }); !s.PanelShown || s.Tab != 1 {
-		t.Error("pressing again does not go to the next Pinboard")
+		t.Error("pressing again does not go to the next Collection")
 	}
 	s := scene(settingQuickModifier, func(s *app.Settings) { s.QuickPasteModifier = app.ModAlt })
 	if want := quickPasteSlotLabel(app.ModAlt, 1); s.Cards[1].Slot != want || !slices.Equal(s.Keys, []string{"⌥", "1"}) {
@@ -621,7 +621,7 @@ func TestVersionRowSaysWhatTheUpdaterDoes(t *testing.T) {
 func TestReopenedSettingsStartFresh(t *testing.T) {
 	w := openSettingsWindow(t, nil)
 	w.click("Data & Updates", "Clear…")
-	w.wantText("Clearing cannot be undone. Pinboard items stay.")
+	w.wantText("Clearing cannot be undone. Collection items stay.")
 	w.app.settingsState.reset(w.app.recordingShortcut)
 	w.Frame()
 	w.wantText("Clear…")

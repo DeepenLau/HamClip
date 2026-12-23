@@ -4,6 +4,7 @@
 - 版本：v2.0（跨平台 Go + `egoist/mygo` 架构，基于实机 Spike 数据定稿）
 - 适用范围：OpenPaste P0（macOS 14.0+ 与 Windows 10/11，纯 Go 零 CGO 直接分发）
 - 应用标识：`com.deepen.openpaste`
+- 命名：界面上的“收藏夹”（Collection）在代码、数据库和设置文件里叫 `pinboard`
 
 ## 1. 技术选型与实机 Spike 验证结论
 
@@ -197,7 +198,7 @@ CREATE TABLE clip_items (
 	preview_text TEXT NOT NULL DEFAULT '', -- 截断前 500 字符，卡片列表不读取大文本列
 	metadata_json TEXT NOT NULL,
 	source_app_id TEXT REFERENCES source_apps(app_id),
-	in_history INTEGER NOT NULL DEFAULT 1, -- 清空历史或超期时，Pinboard 内条目仅置 0 而保留数据
+	in_history INTEGER NOT NULL DEFAULT 1, -- 清空历史或超期时，收藏夹内条目仅置 0 而保留数据
 	created_at INTEGER NOT NULL,           -- 首次复制时间戳（epoch ms）
 	updated_at INTEGER NOT NULL,           -- 最近复制/去重顶置时间戳（epoch ms，历史主排序键）
 	deleted_at INTEGER                     -- 软删除时间戳，支撑 Mod+Z 撤销；退出时物理清理
@@ -233,7 +234,7 @@ CREATE TABLE clip_representations (
 
 CREATE INDEX idx_clip_reps_item ON clip_representations(item_id, sort_order);
 
--- 4. Pinboard 表（P1 可通过增量迁移追加 is_locked 字段）
+-- 4. 收藏夹表（P1 可通过增量迁移追加 is_locked 字段）
 CREATE TABLE pinboards (
 	id TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
@@ -242,7 +243,7 @@ CREATE TABLE pinboards (
 	created_at INTEGER NOT NULL
 );
 
--- 5. Pinboard 条目关联表（支持多对多归属与独立拖拽排序）
+-- 5. 收藏夹条目关联表（支持多对多归属与独立拖拽排序）
 CREATE TABLE pinboard_items (
 	pinboard_id TEXT NOT NULL REFERENCES pinboards(id) ON DELETE CASCADE,
 	item_id TEXT NOT NULL REFERENCES clip_items(id) ON DELETE CASCADE,
@@ -277,7 +278,7 @@ CREATE VIRTUAL TABLE clip_items_fts USING fts5(
 
 - **CJK Bigram 归一化索引**：`domain.IndexText(s)` 保留英文与数字原词，将连续中文字符切分为单字与相邻双字词元写入 `clip_items_fts`；`domain.BuildFTSQuery(q)` 将 1 字中文转为单字匹配、2 字及以上中文转为双字 `AND` 组合、英文追加 `*` 前缀。Spike 在 10,000 条记录上实测 p50 为 3.56 至 3.94 ms。
 - **去重策略**：按 `content_hash` 命中有效记录时，更新 `updated_at = now`、`in_history = 1` 与最新 `source_app_id`，不重复写 Blob。
-- **超期与清空历史**：未归属任何 Pinboard 的记录物理删除（级联清理 `clip_representations`、`blob_refs` 和 `clip_items_fts`）；归属 Pinboard 的记录仅将 `in_history` 置 `0`。孤儿 Blob 文件在后台定时比对 `blob_refs` 回收。
+- **超期与清空历史**：未归属任何收藏夹的记录物理删除（级联清理 `clip_representations`、`blob_refs` 和 `clip_items_fts`）；归属收藏夹的记录仅将 `in_history` 置 `0`。孤儿 Blob 文件在后台定时比对 `blob_refs` 回收。
 
 ## 5. 核心状态机设计
 
@@ -289,10 +290,10 @@ CREATE VIRTUAL TABLE clip_items_fts USING fts5(
 stateDiagram-v2
 	[*] --> Hidden
 	Hidden --> Browsing: 全局快捷键或点击托盘图标
-	Browsing --> Browsing: 左右导航、多选、切Pinboard、筛选
+	Browsing --> Browsing: 左右导航、多选、切收藏夹、筛选
 	Browsing --> Renaming: Mod-R 或点击卡片标题
 	Browsing --> CreatingText: Mod-N 新建纯文本
-	Browsing --> Confirming: 清空历史或删除Pinboard
+	Browsing --> Confirming: 清空历史或删除收藏夹
 	Renaming --> Browsing: Return保存 或 Esc取消
 	CreatingText --> Browsing: 保存新条目 或 Esc取消
 	Confirming --> Browsing: 确认执行 或 Esc取消
@@ -386,5 +387,5 @@ flowchart LR
 | M2：采集与隐私服务 | `ClipboardService`、`domain.Classify`（含 File 优先于 Image）、双端隐私标记拦截、忽略应用、暂停采集、可离线关闭的 `LinkMetaFetcher`、`FrontmostApp` 适配 | 单测覆盖 6 类内容判定、自写防回环、机密标记短路、暂停不补录、离线模式 0 请求；实机验证外部 `ConcealedType` 不入库 |
 | M3：底部面板与卡片流 | `OpenPaste` 底部非激活面板、多屏定位、顶边拖拽调高持久化、6 类卡片模板、来源应用主色提取、`SetContentProtection` 录屏隐藏、卡片 `ui.DragData` 拖出 | `plugins/automation` E2E 截图验收 + 真机复核中文 IME 候选窗、触控板双指横滚、不抢原应用焦点及录屏不可见 |
 | M4：粘贴与键盘工作流 | `PanelReducer` 全量 P0 快捷键、`PasteService`（macOS `CGEvent` + `permissionflow` 降级，Windows `SendInput`）、纯文本切换、`Mod+1..9` Quick Paste、多选粘贴、`Mod+O`/`R`/`N`、`Delete`+`Mod+Z` | 纯 Go 单测覆盖全部 Reducer 转换；macOS 实机跑通 PRD 验收标准第 2、4、5、6、11 条 |
-| M5：Pinboard、筛选与设置 | Pinboard 增删改拖排、拖拽卡片固定、多维筛选条、4 标签设置窗口、macOS 3 步 / Windows 2 步引导、中英文本地化 | 实机验证清空历史与超期清理后 Pinboard 完好；全部设置重启后持久化；中英文切换正常 |
+| M5：收藏夹、筛选与设置 | 收藏夹增删改拖排、拖拽卡片固定、多维筛选条、4 标签设置窗口、macOS 3 步 / Windows 2 步引导、中英文本地化 | 实机验证清空历史与超期清理后收藏夹完好；全部设置重启后持久化；中英文切换正常 |
 | M6：双端验收与发布流水线 | 10k 条目呼出/搜索/内存基准脚本、离线网络审计、`scripts/release-macos.sh` 签名公证 DMG、`scripts/release-windows.ps1` 与自动更新清单 | 实测呼出 <= 150 ms、搜索 <= 100 ms、空闲内存 <= 150 MB；macOS DMG 通过 `spctl --assess` 与公证校验；Windows 安装包实测启动粘贴正常 |

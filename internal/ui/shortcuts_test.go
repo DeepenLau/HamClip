@@ -506,7 +506,7 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 		}
 		h.clearActions()
 		if err := h.tester.ChooseMenuItem("Pin", "Work"); err != nil {
-			t.Fatalf("ChooseMenuItem Pin to Pinboard -> Work: %v", err)
+			t.Fatalf("ChooseMenuItem Pin to Collection -> Work: %v", err)
 		}
 		wantPin := []domain.PanelAction{
 			domain.ActionPinItemsToPinboard{
@@ -525,8 +525,8 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 			t.Fatalf("RightClick in pinboard view: %v", err)
 		}
 		h.clearActions()
-		if err := h.tester.ChooseMenuItem("Remove from Pinboard"); err != nil {
-			t.Fatalf("ChooseMenuItem Remove from Pinboard: %v", err)
+		if err := h.tester.ChooseMenuItem("Remove from Collection"); err != nil {
+			t.Fatalf("ChooseMenuItem Remove from Collection: %v", err)
 		}
 		wantUnpin := []domain.PanelAction{
 			domain.ActionUnpinItem{
@@ -535,7 +535,7 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 			},
 		}
 		if !reflect.DeepEqual(h.actions, wantUnpin) {
-			t.Fatalf("Remove from Pinboard actions = %#v, want %#v", h.actions, wantUnpin)
+			t.Fatalf("Remove from Collection actions = %#v, want %#v", h.actions, wantUnpin)
 		}
 
 		h.state.ActivePinboardID = nil
@@ -545,11 +545,11 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 			t.Fatalf("RightClick with no pinboards: %v", err)
 		}
 		h.clearActions()
-		if err := h.tester.ChooseMenuItem("Pin", "New Pinboard..."); err != nil {
-			t.Fatalf("ChooseMenuItem Pin to Pinboard -> New Pinboard...: %v", err)
+		if err := h.tester.ChooseMenuItem("Pin", "New Collection..."); err != nil {
+			t.Fatalf("ChooseMenuItem Pin to Collection -> New Collection...: %v", err)
 		}
 		if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionBeginCreatePinboard{}) {
-			t.Fatalf("New Pinboard... actions = %#v, want [ActionBeginCreatePinboard{}]", h.actions)
+			t.Fatalf("New Collection... actions = %#v, want [ActionBeginCreatePinboard{}]", h.actions)
 		}
 
 		h.state.Modal = domain.ModalState{}

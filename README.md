@@ -26,8 +26,8 @@ OpenPaste records what you copy and shows it as a strip of cards at the bottom o
 
 - **History for every kind of content**: text, rich text, links, images, files and colors, kept for a month by default or for as long as you choose.
 - **Direct paste**: press `Return` to paste into the current app, with or without formatting, or paste any of the first nine cards by number.
-- **Fast search**: full-text search that handles Chinese, Japanese and Korean, with filters for type, source app, date and Pinboard.
-- **Pinboards**: keep snippets you reuse in named boards. They stay when history is cleared or expires.
+- **Fast search**: full-text search that handles Chinese, Japanese and Korean, with filters for type, source app, date and collection.
+- **Collections**: keep snippets you reuse in named collections. They stay when history is cleared or expires.
 - **Preview and edit**: press `Space` to look at a clip, edit its text or rotate an image.
 - **Drag, rename and share**: drag cards out to other apps, give them titles, or send them through the macOS share menu.
 - **Made to fit in**: light and dark appearance, English and Simplified Chinese, customizable shortcuts.
@@ -75,7 +75,7 @@ go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
 | Paste as plain text \* | `⇧Return` | `Shift+Enter` |
 | Paste one of the first nine cards \* | `⌘1` – `⌘9` | `Ctrl+1` – `Ctrl+9` |
 | Copy without pasting | `⌘C` | `Ctrl+C` |
-| Previous or next Pinboard \* | `⌘←` / `⌘→` | `Ctrl+←` / `Ctrl+→` |
+| Previous or next collection \* | `⌘←` / `⌘→` | `Ctrl+←` / `Ctrl+→` |
 | Extend the selection | `⇧←` / `⇧→` | `Shift+←` / `Shift+→` |
 | Search | `⌘F` | `Ctrl+F` |
 | Preview | `Space` | `Space` |
@@ -127,7 +127,7 @@ The [technical design](docs/tech-design-p0.md) is written in Chinese.
 - Testing on real Windows hardware
 - A paste queue, for pasting several clips in order
 - Text recognition in images, so they can be searched
-- Locked Pinboards
+- Locked collections
 - macOS Shortcuts support
 
 Mobile apps and cloud sync are not planned.

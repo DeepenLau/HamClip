@@ -495,7 +495,7 @@ func TestPanelViewRenderAllSixCardKindsWithTester(t *testing.T) {
 	pbID := domain.PinboardID("pb-work")
 	state.ActivePinboardID = &pbID
 	tester.Frame()
-	if !tester.HasText("Pinboard is empty") {
+	if !tester.HasText("Collection is empty") {
 		t.Fatalf("expected pinboard empty state, got %v", tester.Texts())
 	}
 }

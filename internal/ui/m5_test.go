@@ -422,11 +422,11 @@ func TestPinboardManagementContextMenuCreationDeletionAndReorder(t *testing.T) {
 		t.Fatalf("RightClick Work pinboard tab: %v", err)
 	}
 	actions = nil
-	if err := tester.ChooseMenuItem("Edit Pinboard"); err != nil {
-		t.Fatalf("ChooseMenuItem Edit Pinboard: %v", err)
+	if err := tester.ChooseMenuItem("Edit Collection"); err != nil {
+		t.Fatalf("ChooseMenuItem Edit Collection: %v", err)
 	}
 	if len(actions) != 1 || !reflect.DeepEqual(actions[0], domain.ActionBeginRenamePinboard{ID: "pb-work"}) {
-		t.Fatalf("Edit Pinboard actions = %#v", actions)
+		t.Fatalf("Edit Collection actions = %#v", actions)
 	}
 	if state.Modal.Kind != domain.ModalRenamingPinboard {
 		t.Fatalf("Modal.Kind = %v, want ModalRenamingPinboard", state.Modal.Kind)
@@ -437,13 +437,13 @@ func TestPinboardManagementContextMenuCreationDeletionAndReorder(t *testing.T) {
 		t.Fatalf("RightClick Work pinboard tab for delete: %v", err)
 	}
 	actions = nil
-	if err := tester.ChooseMenuItem("Delete Pinboard"); err != nil {
-		t.Fatalf("ChooseMenuItem Delete Pinboard: %v", err)
+	if err := tester.ChooseMenuItem("Delete Collection"); err != nil {
+		t.Fatalf("ChooseMenuItem Delete Collection: %v", err)
 	}
 	if len(actions) != 1 || !reflect.DeepEqual(actions[0], domain.ActionBeginDeletePinboard{ID: "pb-work"}) {
-		t.Fatalf("Delete Pinboard actions = %#v", actions)
+		t.Fatalf("Delete Collection actions = %#v", actions)
 	}
-	if state.Modal.Kind != domain.ModalConfirmDeletePinboard || !tester.HasText("Delete Pinboard?") {
+	if state.Modal.Kind != domain.ModalConfirmDeletePinboard || !tester.HasText("Delete Collection?") {
 		t.Fatalf("expected ModalConfirmDeletePinboard, modal=%+v texts=%v", state.Modal, tester.Texts())
 	}
 
@@ -463,8 +463,8 @@ func TestPinboardManagementContextMenuCreationDeletionAndReorder(t *testing.T) {
 
 	actions = nil
 	effects = nil
-	if err := tester.Click("New Pinboard"); err != nil {
-		t.Fatalf("click New Pinboard button: %v", err)
+	if err := tester.Click("New Collection"); err != nil {
+		t.Fatalf("click New Collection button: %v", err)
 	}
 	if state.Modal.Kind != domain.ModalCreatingPinboard {
 		t.Fatalf("Modal.Kind = %v, want ModalCreatingPinboard", state.Modal.Kind)
