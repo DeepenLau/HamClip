@@ -358,7 +358,7 @@ func TestShortcutsGoBackToDefaultAndPauseToNone(t *testing.T) {
 
 const (
 	captionIdle    = "Point at a setting to see what it does above."
-	captionSound   = "A soft sound when you copy or paste."
+	captionSound   = "A soft sound when you paste or copy from OpenPaste."
 	captionMenuBar = "The icon sits at the right of the menu bar. Open it to pause capture."
 )
 
@@ -397,7 +397,7 @@ func TestPreviewFollowsTheKeyboardAtOnce(t *testing.T) {
 	}
 	w.wantText(captionSound)
 	w.Key(0, mygoui.KeySpace)
-	w.wantText("No sound when you copy or paste.")
+	w.wantText("No sound when you paste or copy from OpenPaste.")
 }
 
 func TestPreviewScene(t *testing.T) {
