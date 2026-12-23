@@ -53,6 +53,7 @@ type openPasteApp struct {
 	panel         *mygo.Window
 	settingsWin   *mygo.Window
 	onboardingWin *mygo.Window
+	previewWin    *mygo.Window
 	closed        bool
 
 	stopClipboard        func()
@@ -68,6 +69,12 @@ type openPasteApp struct {
 	settingsState      settingsViewState
 	onboardingState    onboardingViewState
 	panelHeight        int
+	panelWidth         int
+	panelFocused       bool
+	previewClosing     bool
+	focusedCardID      domain.ClipItemID
+	focusedCardRect    mygoui.Rect
+	appliedAnchor      mygo.Rectangle
 	lastWorkArea       domain.Rect
 	resizing           bool
 	resizeStartCursorY int
@@ -611,6 +618,9 @@ func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
 		if panel := a.window(); panel != nil {
 			panel.SetContentProtection(!next.ShowDuringScreenSharing)
 		}
+		if preview := a.previewWindow(); preview != nil {
+			preview.SetContentProtection(!next.ShowDuringScreenSharing)
+		}
 	}
 	if next.OpenAtLogin != prev.OpenAtLogin {
 		if err := mygo.App.SetOpenAtLogin(next.OpenAtLogin); err != nil {
@@ -650,6 +660,7 @@ func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
 }
 
 func (a *openPasteApp) openSettings() {
+	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
 	a.settingsState.syncShortcutDrafts(a.settings.Get())
@@ -687,6 +698,7 @@ func (a *openPasteApp) openSettings() {
 }
 
 func (a *openPasteApp) openOnboarding(resetStep bool) {
+	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
 	if resetStep {
@@ -872,7 +884,12 @@ func (a *openPasteApp) cleanup() {
 		a.panel = nil
 		a.settingsWin = nil
 		a.onboardingWin = nil
+		preview := a.previewWin
+		a.previewWin = nil
 		a.panelMu.Unlock()
+		if preview != nil {
+			preview.Close()
+		}
 
 		if a.bgCancel != nil {
 			a.bgCancel()
@@ -942,6 +959,9 @@ func (a *openPasteApp) invalidateAllWindows() {
 	if w := a.onboardingWindow(); w != nil {
 		w.Invalidate()
 	}
+	if w := a.previewWindow(); w != nil {
+		w.Invalidate()
+	}
 }
 
 func (a *openPasteApp) panelConfig() domain.PanelConfig {
@@ -960,6 +980,7 @@ func (a *openPasteApp) reduceAndApply(action domain.PanelAction) []domain.PanelE
 	next, effects := domain.ReducePanel(a.state, action, a.panelConfig(), time.Now().UnixMilli())
 	a.state = next
 	a.applyEffects(effects)
+	a.syncPreviewWindow()
 	if a.hasMoreClips && !a.loadingMoreClips && len(a.state.Items) > 0 && a.state.FocusedIndex >= len(a.state.Items)-autoLoadTailThreshold {
 		a.loadMoreClipsAsync()
 	}
@@ -1074,6 +1095,12 @@ func (a *openPasteApp) applyEffects(effects []domain.PanelEffect) {
 
 		case domain.EffectCreateTextItem:
 			a.handleCreateTextItemEffect(e)
+
+		case domain.EffectLoadPreview:
+			a.handleLoadPreviewEffect(e)
+
+		case domain.EffectUpdateClipText:
+			a.handleUpdateClipTextEffect(e)
 		}
 	}
 }
@@ -1440,6 +1467,7 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		HasMoreClips:         a.hasMoreClips,
 		LoadingMoreClips:     a.loadingMoreClips,
 		MoreMenuOpen:         &a.moreMenuOpen,
+		OnFocusedCardBounds:  a.noteFocusedCardBounds,
 		OnAction:             a.dispatch,
 		OnLoadMore:           a.loadMoreClipsAsync,
 		OnTogglePause:        a.togglePaused,

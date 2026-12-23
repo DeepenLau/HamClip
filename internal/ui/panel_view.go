@@ -39,6 +39,7 @@ type panelViewHooks struct {
 	HasMoreClips         bool
 	LoadingMoreClips     bool
 	MoreMenuOpen         *bool
+	OnFocusedCardBounds  func(domain.ClipItemID, mygoui.Rect)
 	OnAction             func(domain.PanelAction)
 	OnLoadMore           func()
 	OnTogglePause        func()
@@ -174,7 +175,7 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 		})
 	})
 
-	if state.Modal.Active() {
+	if state.Modal.Active() && !state.Modal.ShowsPreview() {
 		renderModalOverlay(c, lang, state.Modal, dispatch)
 	}
 
@@ -295,6 +296,9 @@ func handleBrowsingShortcuts(
 
 	if c.Shortcut(mygoui.Cmd, mygoui.KeyA) {
 		dispatch(domain.ActionSelectAll{})
+	}
+	if c.Shortcut(0, mygoui.KeySpace) {
+		dispatch(domain.ActionBeginPreview{})
 	}
 	if c.Shortcut(0, mygoui.KeyEnter) {
 		dispatch(domain.ActionPasteSelected{PlainTextModifier: false})
@@ -1266,6 +1270,8 @@ func renderPanelBody(
 							Selected:         state.IsSelected(item.ID),
 							Focused:          i == state.FocusedIndex,
 							ScrollIntoView:   scrollFocusedCard && i == state.FocusedIndex,
+							ReportBounds:     i == state.FocusedIndex,
+							OnBounds:         hooks.OnFocusedCardBounds,
 							NowMs:            nowMs,
 							Lang:             lang,
 							Store:            hooks.Store,

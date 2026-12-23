@@ -37,6 +37,7 @@ type cardRenderOptions struct {
 	Selected         bool
 	Focused          bool
 	ScrollIntoView   bool
+	ReportBounds     bool
 	NowMs            int64
 	Lang             i18n.Lang
 	Store            *storage.Store
@@ -50,6 +51,7 @@ type cardRenderOptions struct {
 	OnSelect         func(index int, toggleMod bool, rangeShift bool)
 	OnActivate       func(index int)
 	OnRename         func(index int, id domain.ClipItemID)
+	OnBounds         func(id domain.ClipItemID, rect mygoui.Rect)
 }
 
 func effectiveCardLang(lang i18n.Lang) i18n.Lang {
@@ -122,6 +124,10 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 
 	if opts.ScrollIntoView {
 		card.ScrollIntoView()
+	}
+
+	if opts.ReportBounds && opts.OnBounds != nil {
+		opts.OnBounds(item.ID, card.Bounds())
 	}
 
 	var titleClicked bool
@@ -216,6 +222,11 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 				ItemID:     item.ID,
 			})
 		}
+	}
+
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuPreview)).Chosen() {
+		dispatch(domain.ActionSelectIndex{Index: opts.Index})
+		dispatch(domain.ActionBeginPreview{ClipID: item.ID})
 	}
 
 	if m.Item(i18n.T(lang, i18n.KeyCardMenuRename)).Chosen() {

@@ -1,0 +1,251 @@
+package ui
+
+import (
+	"context"
+	"log"
+	"math"
+	"strings"
+
+	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/egoist/mygo"
+	mygoui "github.com/egoist/mygo/ui"
+)
+
+const previewEdgeMargin = 24
+
+func (a *openPasteApp) previewWindow() *mygo.Window {
+	a.panelMu.RLock()
+	defer a.panelMu.RUnlock()
+	if a.closed {
+		return nil
+	}
+	return a.previewWin
+}
+
+func (a *openPasteApp) previewTargetItem() (domain.ClipCardSummary, bool) {
+	id := a.state.Modal.TargetClipID
+	for _, item := range a.state.Items {
+		if item.ID == id {
+			return item, true
+		}
+	}
+	return domain.ClipCardSummary{}, false
+}
+
+func (a *openPasteApp) previewView(c *mygoui.Context) {
+	item, _ := a.previewTargetItem()
+	var blobs *storage.BlobStore
+	if a.store != nil {
+		blobs = a.store.Blobs()
+	}
+	renderPreviewView(c, previewViewHooks{
+		Modal:    a.state.Modal,
+		Item:     item,
+		Settings: a.settings.Get(),
+		Blobs:    blobs,
+		Bitmaps:  a.bitmaps,
+		OnAction: a.dispatch,
+	})
+}
+
+// syncPreviewWindow opens, moves or closes the popover to match the modal
+// state. It is the single place either happens.
+func (a *openPasteApp) syncPreviewWindow() {
+	if !a.state.Modal.ShowsPreview() {
+		a.closePreviewWindow()
+		return
+	}
+	panel := a.window()
+	if panel == nil {
+		return
+	}
+	if win := a.previewWindow(); win != nil {
+		a.applyPreviewAnchor(win)
+		win.Invalidate()
+		return
+	}
+
+	width, height := a.previewSize()
+	a.appliedAnchor = a.previewAnchor()
+	win := mygo.NewFlyout(mygo.FlyoutOptions{
+		Parent:    panel,
+		Anchor:    a.appliedAnchor,
+		Placement: mygo.PlacementTop,
+		Popover:   true,
+		Focusable: true,
+		Width:     width,
+		Height:    height,
+		Content:   mygoui.View(a.previewView),
+	})
+	win.SetContentProtection(!a.settings.Get().ShowDuringScreenSharing)
+	win.OnClose(func(*mygo.CloseEvent) {
+		a.onPreviewWindowClosed()
+	})
+
+	a.panelMu.Lock()
+	a.previewWin = win
+	a.panelMu.Unlock()
+}
+
+func (a *openPasteApp) closePreviewWindow() {
+	win := a.previewWindow()
+	if win == nil {
+		return
+	}
+	a.panelMu.Lock()
+	a.previewWin = nil
+	a.panelMu.Unlock()
+	a.previewClosing = true
+	win.Close()
+	a.previewClosing = false
+}
+
+// onPreviewWindowClosed runs when the popover closes on its own: an outside
+// click, the app deactivating, or the parent going away. It never prevents
+// the close, because refusing AppKit's popoverShouldClose breaks
+// outside-click dismissal permanently.
+func (a *openPasteApp) onPreviewWindowClosed() {
+	if a.previewClosing {
+		return
+	}
+	a.previewClosing = true
+	a.panelMu.Lock()
+	a.previewWin = nil
+	a.panelMu.Unlock()
+	a.dispatch(domain.ActionPreviewWindowClosed{})
+	a.previewClosing = false
+
+	panel := a.window()
+	if panel == nil {
+		return
+	}
+	panel.Update(func() {
+		if !a.state.Visible || a.state.Modal.Active() || a.panelFocused {
+			return
+		}
+		a.dispatch(domain.ActionHide{})
+	})
+}
+
+func (a *openPasteApp) previewSize() (int, int) {
+	width := previewWidth
+	height := previewHeight
+	if a.panelWidth > 0 {
+		width = min(width, max(240, a.panelWidth-2*previewEdgeMargin))
+	}
+	if a.lastWorkArea.Height > 0 {
+		height = min(height, max(180, a.lastWorkArea.Height-a.panelHeight-2*previewEdgeMargin))
+	}
+	return width, height
+}
+
+// previewAnchor is the target card's box in the panel's content area,
+// clamped to the panel so a card scrolled half out of view still anchors
+// the popover inside it.
+func (a *openPasteApp) previewAnchor() mygo.Rectangle {
+	rect := a.focusedCardRect
+	if a.focusedCardID != a.state.Modal.TargetClipID || rect.W <= 0 {
+		return mygo.Rectangle{
+			X:      max(0, a.panelWidth/2-1),
+			Y:      0,
+			Width:  1,
+			Height: 1,
+		}
+	}
+
+	x := int(math.Round(float64(rect.X)))
+	w := int(math.Round(float64(rect.W)))
+	if x < 0 {
+		w += x
+		x = 0
+	}
+	if a.panelWidth > 0 && x+w > a.panelWidth {
+		w = a.panelWidth - x
+	}
+	if w < 1 {
+		w = 1
+	}
+	return mygo.Rectangle{
+		X:      x,
+		Y:      int(math.Round(float64(rect.Y))),
+		Width:  w,
+		Height: max(1, int(math.Round(float64(rect.H)))),
+	}
+}
+
+func (a *openPasteApp) applyPreviewAnchor(win *mygo.Window) {
+	anchor := a.previewAnchor()
+	if anchor == a.appliedAnchor {
+		return
+	}
+	a.appliedAnchor = anchor
+	win.SetAnchor(anchor)
+}
+
+// noteFocusedCardBounds keeps the popover's arrow on its card as the strip
+// scrolls or a new capture shifts the cards.
+func (a *openPasteApp) noteFocusedCardBounds(id domain.ClipItemID, rect mygoui.Rect) {
+	if a.focusedCardID == id && a.focusedCardRect == rect {
+		return
+	}
+	a.focusedCardID = id
+	a.focusedCardRect = rect
+	if win := a.previewWindow(); win != nil && a.state.Modal.TargetClipID == id {
+		a.applyPreviewAnchor(win)
+	}
+}
+
+func (a *openPasteApp) handleLoadPreviewEffect(e domain.EffectLoadPreview) {
+	if a.store == nil {
+		return
+	}
+	itemID := e.ItemID
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
+		item, err := a.store.GetClipItem(ctx, itemID)
+		cancel()
+		if err != nil && a.bgCtx.Err() == nil {
+			log.Printf("openpaste: load preview for %s failed: %v", itemID, err)
+		}
+
+		win := a.window()
+		if win == nil {
+			return
+		}
+		win.Update(func() {
+			if err != nil {
+				a.dispatch(domain.ActionPreviewFailed{ItemID: itemID})
+				return
+			}
+			a.dispatch(domain.ActionPreviewLoaded{ItemID: itemID, Text: previewTextForItem(item)})
+		})
+	}()
+}
+
+func previewTextForItem(item domain.ClipItem) string {
+	if item.PlainText != "" {
+		return item.PlainText
+	}
+	if item.Metadata.Link != nil && item.Metadata.Link.URL != "" {
+		return item.Metadata.Link.URL
+	}
+	if item.Metadata.Color != nil && item.Metadata.Color.Hex != "" {
+		return item.Metadata.Color.Hex
+	}
+	if item.Metadata.File != nil && len(item.Metadata.File.Paths) > 0 {
+		return strings.Join(item.Metadata.File.Paths, "\n")
+	}
+	return item.PreviewText
+}
+
+func (a *openPasteApp) handleUpdateClipTextEffect(e domain.EffectUpdateClipText) {
+	if a.pasteService == nil {
+		return
+	}
+	itemID := e.ItemID
+	text := e.Text
+	a.runStoreMutation("update clip text", func(ctx context.Context) error {
+		return a.pasteService.UpdateTextItem(ctx, itemID, text)
+	}, true, false)
+}

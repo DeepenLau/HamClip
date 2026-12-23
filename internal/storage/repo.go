@@ -252,31 +252,6 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		return UpsertClipResult{}, err
 	}
 
-	reps := make([]domain.Representation, 0, len(in.Representations))
-	allRefs := make([]BlobRefEntry, 0, len(extraRefs)+len(in.Representations))
-	allRefs = append(allRefs, extraRefs...)
-
-	for i, raw := range in.Representations {
-		if len(raw.Data) > domain.InlineThresholdBytes {
-			hash, err := s.blobs.PutBlob(raw.Data)
-			if err != nil {
-				return UpsertClipResult{}, err
-			}
-			rep, err := domain.NewBlobRepresentation(raw.Format, hash, len(raw.Data), i)
-			if err != nil {
-				return UpsertClipResult{}, err
-			}
-			reps = append(reps, rep)
-			allRefs = append(allRefs, BlobRefEntry{Hash: hash, Kind: domain.BlobRefRep})
-		} else {
-			rep, err := domain.NewInlineRepresentation(raw.Format, raw.Data, i)
-			if err != nil {
-				return UpsertClipResult{}, err
-			}
-			reps = append(reps, rep)
-		}
-	}
-
 	metadataBytes, err := json.Marshal(in.Metadata)
 	if err != nil {
 		return UpsertClipResult{}, err
@@ -311,28 +286,11 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		return UpsertClipResult{}, err
 	}
 
-	for _, rep := range reps {
-		var inlineArg any
-		var blobHashArg sql.NullString
-		if rep.Storage == domain.StorageBlob {
-			blobHashArg = sql.NullString{String: rep.BlobHash.String(), Valid: true}
-		} else {
-			inlineArg = rep.InlineData
-		}
-		if _, err := tx.ExecContext(
-			ctx,
-			`INSERT INTO clip_representations (item_id, format, inline_data, blob_hash, byte_size, sort_order)
-			 VALUES (?, ?, ?, ?, ?, ?)`,
-			itemID.String(),
-			rep.Format,
-			inlineArg,
-			blobHashArg,
-			rep.ByteSize,
-			rep.SortOrder,
-		); err != nil {
-			return UpsertClipResult{}, err
-		}
+	repRefs, err := s.writeRepresentations(ctx, tx, itemID, in.Representations)
+	if err != nil {
+		return UpsertClipResult{}, err
 	}
+	allRefs := append(extraRefs, repRefs...)
 
 	for _, ref := range allRefs {
 		if _, err := tx.ExecContext(
@@ -368,6 +326,186 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		ID:           itemID,
 		Deduplicated: false,
 	}, nil
+}
+
+// writeRepresentations stores an item's representations, moving anything
+// over the inline threshold into the blob store, and returns the blob refs
+// those blobs need.
+func (s *Store) writeRepresentations(
+	ctx context.Context,
+	tx *sql.Tx,
+	itemID domain.ClipItemID,
+	raws []RawRepresentation,
+) ([]BlobRefEntry, error) {
+	refs := make([]BlobRefEntry, 0, len(raws))
+	for i, raw := range raws {
+		var rep domain.Representation
+		var err error
+		if len(raw.Data) > domain.InlineThresholdBytes {
+			var hash domain.BlobHash
+			hash, err = s.blobs.PutBlob(raw.Data)
+			if err != nil {
+				return nil, err
+			}
+			rep, err = domain.NewBlobRepresentation(raw.Format, hash, len(raw.Data), i)
+			if err == nil {
+				refs = append(refs, BlobRefEntry{Hash: hash, Kind: domain.BlobRefRep})
+			}
+		} else {
+			rep, err = domain.NewInlineRepresentation(raw.Format, raw.Data, i)
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		var inlineArg any
+		var blobHashArg sql.NullString
+		if rep.Storage == domain.StorageBlob {
+			blobHashArg = sql.NullString{String: rep.BlobHash.String(), Valid: true}
+		} else {
+			inlineArg = rep.InlineData
+		}
+		if _, err := tx.ExecContext(
+			ctx,
+			`INSERT INTO clip_representations (item_id, format, inline_data, blob_hash, byte_size, sort_order)
+			 VALUES (?, ?, ?, ?, ?, ?)`,
+			itemID.String(),
+			rep.Format,
+			inlineArg,
+			blobHashArg,
+			rep.ByteSize,
+			rep.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+	}
+	return refs, nil
+}
+
+type ReplaceClipContentInput struct {
+	ContentHash     domain.BlobHash
+	Kind            domain.ClipKind
+	PlainText       string
+	Metadata        domain.ClipMetadata
+	Representations []RawRepresentation
+	ExtraBlobRefs   []BlobRefEntry
+}
+
+// ReplaceClipItemContent swaps an item's content in one transaction. The
+// row keeps its id, custom title, source app, pinboard membership and both
+// timestamps, so the card neither moves nor loses what the user put on it.
+func (s *Store) ReplaceClipItemContent(ctx context.Context, id domain.ClipItemID, in ReplaceClipContentInput) error {
+	parsedID, err := domain.ParseClipItemID(string(id))
+	if err != nil {
+		return ErrInvalidInput
+	}
+	contentHash, err := domain.ParseBlobHash(string(in.ContentHash))
+	if err != nil {
+		return ErrInvalidInput
+	}
+	if !in.Kind.Valid() {
+		return ErrInvalidInput
+	}
+	for _, raw := range in.Representations {
+		if strings.TrimSpace(raw.Format) == "" {
+			return ErrInvalidInput
+		}
+	}
+	extraRefs, err := collectBlobRefs(in.ExtraBlobRefs, in.Metadata)
+	if err != nil {
+		return ErrInvalidInput
+	}
+	metadataBytes, err := json.Marshal(in.Metadata)
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var exists int
+	if err := tx.QueryRowContext(
+		ctx,
+		`SELECT 1 FROM clip_items WHERE id = ? AND deleted_at IS NULL`,
+		parsedID.String(),
+	).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+
+	var droppedBlobs int
+	if err := tx.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM blob_refs WHERE item_id = ?`,
+		parsedID.String(),
+	).Scan(&droppedBlobs); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM clip_representations WHERE item_id = ?`, parsedID.String()); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM blob_refs WHERE item_id = ?`, parsedID.String()); err != nil {
+		return err
+	}
+
+	repRefs, err := s.writeRepresentations(ctx, tx, parsedID, in.Representations)
+	if err != nil {
+		return err
+	}
+	for _, ref := range append(extraRefs, repRefs...) {
+		if _, err := tx.ExecContext(
+			ctx,
+			`INSERT OR IGNORE INTO blob_refs (blob_hash, item_id, kind) VALUES (?, ?, ?)`,
+			ref.Hash.String(),
+			parsedID.String(),
+			string(ref.Kind),
+		); err != nil {
+			return err
+		}
+	}
+
+	if _, err := tx.ExecContext(
+		ctx,
+		`UPDATE clip_items
+		 SET content_hash = ?, kind = ?, plain_text = ?, preview_text = ?, metadata_json = ?
+		 WHERE id = ? AND deleted_at IS NULL`,
+		contentHash.String(),
+		string(in.Kind),
+		nullString(in.PlainText),
+		domain.TruncatePreview(in.PlainText, domain.PreviewMaxRunes),
+		string(metadataBytes),
+		parsedID.String(),
+	); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(
+		ctx,
+		`UPDATE clip_items_fts SET plain_text = ?, link_meta = ?, file_names = ? WHERE item_id = ?`,
+		domain.IndexText(in.PlainText),
+		domain.IndexText(in.Metadata.LinkSearchText()),
+		domain.IndexText(in.Metadata.FileNamesSearchText()),
+		parsedID.String(),
+	); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	if droppedBlobs > 0 {
+		if _, err := s.GCOrphanBlobs(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) GetClipItem(ctx context.Context, id domain.ClipItemID) (domain.ClipItem, error) {

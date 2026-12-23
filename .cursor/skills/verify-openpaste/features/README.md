@@ -41,4 +41,5 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Panel summon and dismiss](./panel-summon-dismiss.md) covers opening the bottom non-activating panel without stealing focus, rendering on the active display, and dismissing with `Escape`.
 - [Cross-platform zero-CGO build](./cross-platform-build.md) covers pure-Go unit tests, static vetting, and macOS plus Windows `amd64` compilation without CGO.
 - [Clipboard capture and privacy](./clipboard-capture-and-privacy.md) covers background clipboard recording, 6-kind card rendering, and ignoring confidential password-manager items.
+- [Clip preview and in-place edit](./clip-preview-and-edit.md) covers the `Space` popover above the focused card, `←` / `→` stepping, `CmdOrCtrl+E` editing with save-on-exit, and read-only image and file previews.
 - [Paste, Pinboards, filters, and settings](./paste-pinboards-and-settings.md) covers delete/undo, `CmdOrCtrl+C` copy with self-write loop prevention, Pinboard creation and Clear History survival, multi-dimensional filters, zh-Hans/en localization, and first-run onboarding persistence.

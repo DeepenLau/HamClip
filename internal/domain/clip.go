@@ -44,6 +44,31 @@ func (k ClipKind) Valid() bool {
 	}
 }
 
+// Editable reports whether a clip's content can be replaced by editing its
+// text. Images and files are preview only.
+func (k ClipKind) Editable() bool {
+	switch k {
+	case KindText, KindRichText, KindLink, KindColor:
+		return true
+	default:
+		return false
+	}
+}
+
+type TextStats struct {
+	Chars int
+	Words int
+	Lines int
+}
+
+func CountTextStats(s string) TextStats {
+	return TextStats{
+		Chars: utf8.RuneCountInString(s),
+		Words: len(strings.Fields(s)),
+		Lines: countLines(s),
+	}
+}
+
 type BlobRefKind string
 
 const (

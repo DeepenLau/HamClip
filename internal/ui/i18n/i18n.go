@@ -89,7 +89,16 @@ const (
 	KeyCardMenuNewPinboard  Key = "card.menu.new_pinboard"
 	KeyCardMenuUnpin        Key = "card.menu.unpin"
 	KeyCardMenuRename       Key = "card.menu.rename"
+	KeyCardMenuPreview      Key = "card.menu.preview"
 	KeyCardMenuDelete       Key = "card.menu.delete"
+
+	KeyPreviewClose    Key = "preview.close"
+	KeyPreviewEdit     Key = "preview.edit"
+	KeyPreviewLoading  Key = "preview.loading"
+	KeyPreviewEmpty    Key = "preview.empty"
+	KeyPreviewFailed   Key = "preview.failed"
+	KeyPreviewStats    Key = "preview.stats"
+	KeyPreviewRichHint Key = "preview.rich_hint"
 
 	KeyModalClearHistoryTitle   Key = "modal.clear_history.title"
 	KeyModalClearHistoryBody    Key = "modal.clear_history.body"
@@ -310,7 +319,16 @@ var catalog = map[Lang]map[Key]string{
 		KeyCardMenuNewPinboard:  "New Pinboard...",
 		KeyCardMenuUnpin:        "Remove from Pinboard",
 		KeyCardMenuRename:       "Rename",
+		KeyCardMenuPreview:      "Preview",
 		KeyCardMenuDelete:       "Delete",
+
+		KeyPreviewClose:    "Close preview",
+		KeyPreviewEdit:     "Edit",
+		KeyPreviewLoading:  "Loading…",
+		KeyPreviewEmpty:    "No content to preview",
+		KeyPreviewFailed:   "Couldn't load this clip",
+		KeyPreviewStats:    "%d characters · %d words · %d lines",
+		KeyPreviewRichHint: "Saving replaces the formatting with plain text.",
 
 		KeyModalClearHistoryTitle:   "Clear Clipboard History?",
 		KeyModalClearHistoryBody:    "Unpinned history items will be removed. Items saved in Pinboards are kept.",
@@ -530,7 +548,16 @@ var catalog = map[Lang]map[Key]string{
 		KeyCardMenuNewPinboard:  "新建 Pinboard…",
 		KeyCardMenuUnpin:        "从 Pinboard 移除",
 		KeyCardMenuRename:       "重命名",
+		KeyCardMenuPreview:      "预览",
 		KeyCardMenuDelete:       "删除",
+
+		KeyPreviewClose:    "关闭预览",
+		KeyPreviewEdit:     "编辑",
+		KeyPreviewLoading:  "载入中…",
+		KeyPreviewEmpty:    "没有可预览的内容",
+		KeyPreviewFailed:   "无法载入该条目",
+		KeyPreviewStats:    "%d 个字符 · %d 单词 · %d 行",
+		KeyPreviewRichHint: "保存后将丢弃原有格式，转为纯文本。",
 
 		KeyModalClearHistoryTitle:   "清空剪贴板历史？",
 		KeyModalClearHistoryBody:    "将移除所有未固定的历史条目，Pinboard 中保存的内容不受影响。",

@@ -24,6 +24,16 @@ const (
 	ModalConfirmDeletePinboard
 	ModalCreatingPinboard
 	ModalRenamingPinboard
+	ModalPreviewing
+	ModalEditing
+)
+
+type PreviewStatus int
+
+const (
+	PreviewLoading PreviewStatus = iota
+	PreviewReady
+	PreviewFailed
 )
 
 type ModalState struct {
@@ -31,12 +41,23 @@ type ModalState struct {
 	TargetClipID     ClipItemID
 	TargetPinboardID *PinboardID
 	TargetName       string
+	TargetKind       ClipKind
+	PreviewText      string
+	PreviewStatus    PreviewStatus
 	DraftText        string
 	DraftColor       ColorHex
 }
 
 func (m ModalState) Active() bool {
 	return m.Kind != ModalNone
+}
+
+func (m ModalState) ShowsPreview() bool {
+	return m.Kind == ModalPreviewing || m.Kind == ModalEditing
+}
+
+func (m ModalState) CanEdit() bool {
+	return m.Kind == ModalPreviewing && m.PreviewStatus == PreviewReady && m.TargetKind.Editable()
 }
 
 type DateRangeFilter string
@@ -265,6 +286,26 @@ type ActionBeginRenamePinboard struct {
 	ID PinboardID
 }
 
+type ActionBeginPreview struct {
+	ClipID ClipItemID
+}
+
+type ActionPreviewLoaded struct {
+	ItemID ClipItemID
+	Text   string
+}
+
+type ActionPreviewFailed struct {
+	ItemID ClipItemID
+}
+
+type ActionStepPreview struct {
+	Delta int
+}
+
+type ActionBeginEdit struct{}
+type ActionPreviewWindowClosed struct{}
+
 type ActionUpdateModalDraft struct {
 	Text  string
 	Color ColorHex
@@ -332,6 +373,12 @@ func (ActionBeginClearHistory) isPanelAction()     {}
 func (ActionBeginDeletePinboard) isPanelAction()   {}
 func (ActionBeginCreatePinboard) isPanelAction()   {}
 func (ActionBeginRenamePinboard) isPanelAction()   {}
+func (ActionBeginPreview) isPanelAction()          {}
+func (ActionPreviewLoaded) isPanelAction()         {}
+func (ActionPreviewFailed) isPanelAction()         {}
+func (ActionStepPreview) isPanelAction()           {}
+func (ActionBeginEdit) isPanelAction()             {}
+func (ActionPreviewWindowClosed) isPanelAction()   {}
 func (ActionUpdateModalDraft) isPanelAction()      {}
 func (ActionConfirmModal) isPanelAction()          {}
 func (ActionEscape) isPanelAction()                {}
@@ -367,6 +414,15 @@ type EffectRenameItem struct {
 type EffectCreateTextItem struct {
 	Text       string
 	PinboardID *PinboardID
+}
+
+type EffectLoadPreview struct {
+	ItemID ClipItemID
+}
+
+type EffectUpdateClipText struct {
+	ItemID ClipItemID
+	Text   string
 }
 
 type EffectSoftDeleteItems struct {
@@ -421,6 +477,8 @@ func (EffectPaste) isPanelEffect()                {}
 func (EffectOpenItem) isPanelEffect()             {}
 func (EffectRenameItem) isPanelEffect()           {}
 func (EffectCreateTextItem) isPanelEffect()       {}
+func (EffectLoadPreview) isPanelEffect()          {}
+func (EffectUpdateClipText) isPanelEffect()       {}
 func (EffectSoftDeleteItems) isPanelEffect()      {}
 func (EffectRestoreItems) isPanelEffect()         {}
 func (EffectClearHistory) isPanelEffect()         {}
@@ -446,13 +504,13 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 		return reduceToggle(state, cfg)
 
 	case ActionWindowCloseRequested:
+		state, effects := closeModalSaving(state)
 		state.Visible = false
-		state.Modal = ModalState{}
 		state.SearchFocused = false
 		if state.Quitting {
-			return state, []PanelEffect{EffectAllowClose{}}
+			return state, append(effects, EffectAllowClose{})
 		}
-		return state, []PanelEffect{EffectHidePanel{}}
+		return state, append(effects, EffectHidePanel{})
 
 	case ActionBeforeQuit:
 		state.Quitting = true
@@ -463,7 +521,13 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 		return state, nil
 
 	case ActionItemsLoaded:
-		return reduceItemsLoaded(state, a.Items)
+		next, effects := reduceItemsLoaded(state, a.Items)
+		if next.Modal.ShowsPreview() && !containsClipItem(next.Items, next.Modal.TargetClipID) {
+			var exit []PanelEffect
+			next, exit = closeModalSaving(next)
+			effects = append(effects, exit...)
+		}
+		return next, effects
 
 	case ActionItemsAppended:
 		return reduceItemsAppended(state, a.Items)
@@ -488,6 +552,27 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 
 	case ActionConfirmModal:
 		return reduceConfirmModal(state)
+
+	case ActionPreviewLoaded:
+		return reducePreviewLoaded(state, a)
+
+	case ActionPreviewFailed:
+		if state.Modal.Kind == ModalPreviewing && state.Modal.TargetClipID == a.ItemID {
+			state.Modal.PreviewStatus = PreviewFailed
+		}
+		return state, nil
+
+	case ActionStepPreview:
+		return reduceStepPreview(state, a.Delta)
+
+	case ActionBeginEdit:
+		return reduceBeginEdit(state)
+
+	case ActionPreviewWindowClosed:
+		if !state.Modal.ShowsPreview() {
+			return state, nil
+		}
+		return closeModalSaving(state)
 	}
 
 	if state.Modal.Active() {
@@ -588,6 +673,9 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 	case ActionBeginRename:
 		return reduceBeginRename(state, a.ClipID)
 
+	case ActionBeginPreview:
+		return reduceBeginPreview(state, a.ClipID)
+
 	case ActionBeginCreateText:
 		state.Modal = ModalState{
 			Kind:             ModalCreatingText,
@@ -679,8 +767,8 @@ func reduceSummon(state PanelState) (PanelState, []PanelEffect) {
 		return state, nil
 	}
 	wasVisible := state.Visible
+	state, effects := closeModalSaving(state)
 	state.Visible = true
-	state.Modal = ModalState{}
 	state.SearchFocused = false
 	if !wasVisible {
 		if len(state.Items) > 0 {
@@ -693,17 +781,17 @@ func reduceSummon(state PanelState) (PanelState, []PanelEffect) {
 			state.SelectedIDs = nil
 		}
 	}
-	return state, []PanelEffect{EffectShowPanel{}, EffectQueryClips{}}
+	return state, append(effects, EffectShowPanel{}, EffectQueryClips{})
 }
 
 func reduceHide(state PanelState) (PanelState, []PanelEffect) {
 	if !state.Visible {
 		return state, nil
 	}
+	state, effects := closeModalSaving(state)
 	state.Visible = false
-	state.Modal = ModalState{}
 	state.SearchFocused = false
-	return state, []PanelEffect{EffectHidePanel{}}
+	return state, append(effects, EffectHidePanel{})
 }
 
 func reduceToggle(state PanelState, cfg PanelConfig) (PanelState, []PanelEffect) {
@@ -714,10 +802,10 @@ func reduceToggle(state PanelState, cfg PanelConfig) (PanelState, []PanelEffect)
 		return reduceSummon(state)
 	}
 	if cfg.ReopenCyclesPinboard {
-		state.Modal = ModalState{}
+		state, effects := closeModalSaving(state)
 		state.SearchFocused = false
 		state.ActivePinboardID = nextPinboardTab(state.Pinboards, state.ActivePinboardID, 1)
-		return state, []PanelEffect{EffectQueryClips{}}
+		return state, append(effects, EffectQueryClips{})
 	}
 	return reduceHide(state)
 }
@@ -843,6 +931,11 @@ func reduceEscape(state PanelState) (PanelState, []PanelEffect) {
 	if !state.Visible {
 		return state, nil
 	}
+	if state.Modal.Kind == ModalEditing {
+		state.Modal.Kind = ModalPreviewing
+		state.Modal.DraftText = ""
+		return state, nil
+	}
 	if state.Modal.Active() {
 		state.Modal = ModalState{}
 		return state, nil
@@ -864,7 +957,7 @@ func reduceEscape(state PanelState) (PanelState, []PanelEffect) {
 
 func reduceUpdateModalDraft(state PanelState, a ActionUpdateModalDraft) (PanelState, []PanelEffect) {
 	switch state.Modal.Kind {
-	case ModalRenaming, ModalCreatingText:
+	case ModalRenaming, ModalCreatingText, ModalEditing:
 		state.Modal.DraftText = a.Text
 		return state, nil
 	case ModalCreatingPinboard, ModalRenamingPinboard:
@@ -921,6 +1014,23 @@ func reduceConfirmModal(state PanelState) (PanelState, []PanelEffect) {
 		return state, []PanelEffect{EffectCreateTextItem{
 			Text:       modal.DraftText,
 			PinboardID: clonePinboardIDPtr(modal.TargetPinboardID),
+		}}
+
+	case ModalEditing:
+		draft := modal.DraftText
+		if strings.TrimSpace(draft) == "" {
+			return state, nil
+		}
+		state.Modal.Kind = ModalPreviewing
+		state.Modal.DraftText = ""
+		if draft == modal.PreviewText {
+			return state, nil
+		}
+		state.Modal.PreviewText = draft
+		state.Items = applyEditedText(state.Items, modal.TargetClipID, draft)
+		return state, []PanelEffect{EffectUpdateClipText{
+			ItemID: modal.TargetClipID,
+			Text:   draft,
 		}}
 
 	case ModalConfirmClearHistory:
@@ -1244,6 +1354,103 @@ func reduceBeginRename(state PanelState, explicitID ClipItemID) (PanelState, []P
 	}
 	state.SearchFocused = false
 	return state, nil
+}
+
+func reduceBeginPreview(state PanelState, explicitID ClipItemID) (PanelState, []PanelEffect) {
+	item, ok := targetClipItem(state, explicitID)
+	if !ok {
+		return state, nil
+	}
+	state.Modal = ModalState{
+		Kind:         ModalPreviewing,
+		TargetClipID: item.ID,
+		TargetKind:   item.Kind,
+	}
+	state.SearchFocused = false
+	return state, []PanelEffect{EffectLoadPreview{ItemID: item.ID}}
+}
+
+func reducePreviewLoaded(state PanelState, a ActionPreviewLoaded) (PanelState, []PanelEffect) {
+	if state.Modal.Kind != ModalPreviewing || state.Modal.TargetClipID != a.ItemID {
+		return state, nil
+	}
+	state.Modal.PreviewText = a.Text
+	state.Modal.PreviewStatus = PreviewReady
+	return state, nil
+}
+
+func reduceStepPreview(state PanelState, delta int) (PanelState, []PanelEffect) {
+	if state.Modal.Kind != ModalPreviewing || len(state.Items) == 0 || delta == 0 {
+		return state, nil
+	}
+	next := clampIndex(effectiveFocus(state)+delta, len(state.Items))
+	item := state.Items[next]
+	if item.ID == state.Modal.TargetClipID {
+		return state, nil
+	}
+	state.FocusedIndex = next
+	state.AnchorIndex = next
+	state.SelectedIDs = []ClipItemID{item.ID}
+	state.Modal = ModalState{
+		Kind:         ModalPreviewing,
+		TargetClipID: item.ID,
+		TargetKind:   item.Kind,
+	}
+	return state, []PanelEffect{EffectLoadPreview{ItemID: item.ID}}
+}
+
+func reduceBeginEdit(state PanelState) (PanelState, []PanelEffect) {
+	if !state.Modal.CanEdit() {
+		return state, nil
+	}
+	state.Modal.Kind = ModalEditing
+	state.Modal.DraftText = state.Modal.PreviewText
+	return state, nil
+}
+
+// closeModalSaving dismisses any modal. Leaving ModalEditing by any route
+// other than an explicit discard (Escape or Cancel) keeps a changed,
+// non-blank draft, because AppKit's popovers cannot refuse an outside click
+// without breaking outside-click dismissal for good.
+func closeModalSaving(state PanelState) (PanelState, []PanelEffect) {
+	modal := state.Modal
+	state.Modal = ModalState{}
+	if modal.Kind != ModalEditing {
+		return state, nil
+	}
+	draft := modal.DraftText
+	if strings.TrimSpace(draft) == "" || draft == modal.PreviewText {
+		return state, nil
+	}
+	state.Items = applyEditedText(state.Items, modal.TargetClipID, draft)
+	return state, []PanelEffect{EffectUpdateClipText{
+		ItemID: modal.TargetClipID,
+		Text:   draft,
+	}}
+}
+
+func applyEditedText(items []ClipCardSummary, id ClipItemID, text string) []ClipCardSummary {
+	idx := slices.IndexFunc(items, func(item ClipCardSummary) bool { return item.ID == id })
+	if idx < 0 {
+		return items
+	}
+	stats := CountTextStats(text)
+	out := cloneSlice(items)
+	out[idx].PreviewText = TruncatePreview(text, PreviewMaxRunes)
+	if out[idx].Metadata.Text != nil {
+		out[idx].Metadata.Text = &TextMeta{CharCount: stats.Chars, LineCount: stats.Lines}
+	}
+	if out[idx].Metadata.RichText != nil {
+		rich := *out[idx].Metadata.RichText
+		rich.CharCount = stats.Chars
+		rich.LineCount = stats.Lines
+		out[idx].Metadata.RichText = &rich
+	}
+	return out
+}
+
+func containsClipItem(items []ClipCardSummary, id ClipItemID) bool {
+	return slices.ContainsFunc(items, func(item ClipCardSummary) bool { return item.ID == id })
 }
 
 func reducePinItems(state PanelState, a ActionPinItemsToPinboard) (PanelState, []PanelEffect) {

@@ -323,6 +323,36 @@ func (s *PasteService) CreateTextItem(ctx context.Context, text string, pinboard
 	return res.ID, nil
 }
 
+// UpdateTextItem replaces an item's content with edited text. The text is
+// reclassified, so a link edited to another valid link stays a link and a
+// color stays a color; rich text loses its formatting and becomes plain text.
+func (s *PasteService) UpdateTextItem(ctx context.Context, id domain.ClipItemID, text string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if strings.TrimSpace(text) == "" {
+		return ErrEmptyTextItem
+	}
+
+	classified := domain.Classify(domain.ClipboardProbe{Text: text})
+	if !classified.Valid {
+		return ErrEmptyTextItem
+	}
+
+	return s.store.ReplaceClipItemContent(ctx, id, storage.ReplaceClipContentInput{
+		ContentHash: classified.ContentHash,
+		Kind:        classified.Kind,
+		PlainText:   classified.PlainText,
+		Metadata:    classified.Metadata,
+		Representations: []storage.RawRepresentation{
+			{
+				Format: string(transfer.Text),
+				Data:   []byte(text),
+			},
+		},
+	})
+}
+
 func (s *PasteService) playSound() {
 	if s.sound == nil {
 		return

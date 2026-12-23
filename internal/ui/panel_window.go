@@ -43,7 +43,12 @@ func (a *openPasteApp) initPanel(settings app.Settings) {
 		}
 	})
 
+	panel.OnFocus(func() {
+		a.panelFocused = true
+	})
+
 	panel.OnBlur(func() {
+		a.panelFocused = false
 		if a.resizing || a.moreMenuOpen || a.state.Modal.Active() {
 			return
 		}
@@ -67,8 +72,10 @@ func (a *openPasteApp) showPanel() {
 
 	bounds := domain.ComputeBottomPanelBounds(workArea, a.panelHeight)
 	a.panelHeight = bounds.Height
+	a.panelWidth = bounds.Width
 	panel.SetBounds(myGoRectFromDomain(bounds))
 	panel.Show()
+	a.panelFocused = true
 }
 
 func (a *openPasteApp) hidePanel() {
@@ -107,6 +114,7 @@ func (a *openPasteApp) updateResize(localDY float32) {
 		return
 	}
 	a.panelHeight = bounds.Height
+	a.panelWidth = bounds.Width
 	if panel != nil {
 		panel.SetBounds(myGoRectFromDomain(bounds))
 	}
