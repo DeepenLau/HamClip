@@ -7,6 +7,9 @@ const (
 	DefaultPanelHeight  = 340
 	MinPanelHeight      = 260
 	MaxPanelHeightRatio = 0.65
+	// PanelEdgeInset is the gap the floating panel keeps from the work
+	// area's left, right and bottom edges.
+	PanelEdgeInset = 8
 )
 
 var DefaultToggleShortcut = defaultToggleShortcut(runtime.GOOS)
@@ -27,8 +30,13 @@ type Rect struct {
 }
 
 func ComputeBottomPanelBounds(workArea Rect, desiredHeight int) Rect {
-	width := workArea.Width
-	if width <= 0 {
+	inset := PanelEdgeInset
+	if workArea.Width <= 4*inset || workArea.Height <= 4*inset {
+		inset = 0
+	}
+
+	width := workArea.Width - 2*inset
+	if workArea.Width <= 0 {
 		width = DefaultPanelWidth
 	}
 
@@ -42,19 +50,19 @@ func ComputeBottomPanelBounds(workArea Rect, desiredHeight int) Rect {
 		if height > maxHeight {
 			height = maxHeight
 		}
-		if height > workArea.Height {
-			height = workArea.Height
+		if height > workArea.Height-inset {
+			height = workArea.Height - inset
 		}
 		return Rect{
-			X:      workArea.X,
-			Y:      workArea.Y + workArea.Height - height,
+			X:      workArea.X + inset,
+			Y:      workArea.Y + workArea.Height - height - inset,
 			Width:  width,
 			Height: height,
 		}
 	}
 
 	return Rect{
-		X:      workArea.X,
+		X:      workArea.X + inset,
 		Y:      workArea.Y,
 		Width:  width,
 		Height: height,
