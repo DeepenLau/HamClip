@@ -30,7 +30,7 @@ func (a *openPasteApp) initPanel(settings app.Settings) {
 		Frameless:    true,
 		Transparent:  true,
 		Vibrancy:     mygo.VibrancyGlass,
-		CornerRadius: 16,
+		CornerRadius: 30,
 		Width:        domain.DefaultPanelWidth,
 		Height:       a.panelHeight,
 		Content:      mygoui.View(a.view),
@@ -75,6 +75,7 @@ func (a *openPasteApp) showPanel() {
 	workArea := rectFromMyGo(display.WorkArea)
 	a.lastWorkArea = workArea
 	a.pasteTarget = a.frontmostAppName()
+	a.uiState.HoverLive, a.uiState.HasPointer = false, false
 
 	bounds := domain.ComputeBottomPanelBounds(workArea, a.panelHeight)
 	a.panelHeight = bounds.Height

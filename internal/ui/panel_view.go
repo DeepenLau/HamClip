@@ -16,6 +16,33 @@ import (
 
 const maxPanelCards = 200
 
+// The panel's vertical budget: at 340 DIPs high it is 10 top padding +
+// 44 bar + 6 + 10 + 256 card + 14.
+const (
+	panelCornerRadius float32 = 30
+	panelTopPadding   float32 = 10
+	panelBarHeight    float32 = 44
+	panelBarGap       float32 = 6
+	panelCapsuleGap   float32 = 10
+	panelSidePadding  float32 = 16
+	stripPadTop       float32 = 10
+	stripPadBottom    float32 = 14
+	stripPadSide      float32 = 20
+	cardGap           float32 = 14
+	minCardSide       float32 = 120
+	focusRingWidth    float32 = 3
+	hoverRingWidth    float32 = 1.5
+
+	searchRestWidth float32 = 230
+	searchWideWidth float32 = 560
+
+	filterRowHeight   float32 = 26
+	filterRowGap      float32 = 5
+	extraRowPadBottom float32 = 6
+	suggestRowHeight  float32 = 24
+	noticeRowHeight   float32 = 30
+)
+
 type panelUIState struct {
 	SearchHandle           mygoui.Handle
 	CardStripHandle        mygoui.Handle
@@ -25,6 +52,25 @@ type panelUIState struct {
 	HasLastFocused         bool
 	LastFocusedIndex       int
 	LastFocusedID          domain.ClipItemID
+	// HoverLive turns the hover looks on, and only once the pointer has
+	// really moved: keyboard browsing never lights the card a resting
+	// pointer happens to sit on. Any key press turns it off again.
+	HoverLive  bool
+	HasPointer bool
+	PointerX   float32
+	PointerY   float32
+}
+
+// notePointer turns hover looks on once the pointer actually moves.
+func (s *panelUIState) notePointer(x, y float32, over bool) {
+	if !over {
+		s.HasPointer = false
+		return
+	}
+	if s.HasPointer && (x != s.PointerX || y != s.PointerY) {
+		s.HoverLive = true
+	}
+	s.HasPointer, s.PointerX, s.PointerY = true, x, y
 }
 
 type panelViewHooks struct {
@@ -90,11 +136,12 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 	applyAppearanceTheme(c, hooks.Settings.Appearance)
 	lang := resolveViewLang(c, hooks.Settings.Locale)
 	theme := c.Theme()
-	if c.Vibrancy() {
-		c.Root().Background(mygoui.Transparent)
-	} else {
-		c.Root().Background(theme.Background)
+	root := c.Root().Radius(panelCornerRadius).Background(panelSlabColor(c, theme.Dark))
+	pointerX, pointerY, pointerOver := root.PointerPosition()
+	if hooks.UIState != nil {
+		hooks.UIState.notePointer(pointerX, pointerY, pointerOver)
 	}
+	hoverLive := hooks.UIState != nil && hooks.UIState.HoverLive
 
 	nowMs := hooks.NowMs
 	if nowMs <= 0 {
@@ -127,8 +174,11 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 
 	focusTakesText := c.FocusTakesText()
 
-	rootCol := mygoui.Column(c).Key("panel-root").Fill()
+	rootCol := mygoui.Column(c).Key("panel-root").Fill().Padding(panelTopPadding, 0, 0, 0)
 	rootCol.ObserveInput(func(ev mygoui.InputEvent) {
+		if ev.Kind == mygoui.InputKeyDown && hooks.UIState != nil {
+			hooks.UIState.HoverLive = false
+		}
 		if ev.Kind != mygoui.InputText {
 			return
 		}
@@ -149,12 +199,16 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 		}
 	})
 
+	_, panelHeight := c.Size()
+	cardSide := max(minCardSide, panelHeight-panelTopPadding-panelBarHeight-panelBarGap-
+		stripPadTop-stripPadBottom-panelExtrasHeight(lang, state, hooks))
+
 	rootCol.Children(func() {
 		renderResizeHandle(c, hooks)
-		searchFocused, searchSubmitted = renderTopBar(c, lang, state, hooks, dispatch)
+		searchFocused, searchSubmitted = renderTopBar(c, lang, state, hooks, hoverLive, dispatch)
 
 		if state.FilterOpen {
-			renderFilterStrip(c, lang, state, hooks.SourceApps, dispatch)
+			renderFilterStrip(c, lang, state, hooks.SourceApps, hoverLive, dispatch)
 		} else if strings.TrimSpace(state.SearchText) != "" {
 			renderFilterSuggestions(c, lang, state, hooks.SourceApps, dispatch)
 		}
@@ -173,7 +227,7 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 			bodyWrap.Bind(&hooks.UIState.CardStripHandle)
 		}
 		bodyWrap.Children(func() {
-			renderPanelBody(c, lang, state, hooks, nowMs, dispatch)
+			renderPanelBody(c, lang, state, hooks, nowMs, cardSide, hoverLive, dispatch)
 		})
 	})
 
@@ -368,14 +422,109 @@ func syncPanelFocus(c *mygoui.Context, state domain.PanelState, searchFocused bo
 	}
 }
 
+func panelSlabColor(c *mygoui.Context, dark bool) mygoui.Color {
+	if c.Vibrancy() {
+		if dark {
+			return mygoui.Hex("#12161cd4")
+		}
+		return mygoui.Hex("#eef3f88f")
+	}
+	if dark {
+		return mygoui.Hex("#171b21")
+	}
+	return mygoui.Hex("#e6ebf1")
+}
+
+// panelInk returns the panel chrome's strong and muted text colours.
+func panelInk(dark bool) (strong, muted mygoui.Color) {
+	if dark {
+		return mygoui.Hex("#f7f9fb"), mygoui.Hex("#dbe1e8")
+	}
+	return mygoui.Hex("#0f1318"), mygoui.Hex("#2f3740")
+}
+
+func panelHoverFill(dark bool) mygoui.Color {
+	if dark {
+		return mygoui.Hex("#ffffff1a")
+	}
+	return mygoui.Hex("#0f13180f")
+}
+
+func panelActiveFill(dark bool) mygoui.Color {
+	if dark {
+		return mygoui.Hex("#ffffff29")
+	}
+	return mygoui.Hex("#ffffffc7")
+}
+
+func searchHoverFill(dark bool) mygoui.Color {
+	if dark {
+		return mygoui.Hex("#ffffff26")
+	}
+	return mygoui.Hex("#ffffffc9")
+}
+
+// glassCapsule is one of the three rounded groups of the top bar.
+func glassCapsule(c *mygoui.Context, key string) mygoui.Element {
+	fill, rim := mygoui.Hex("#ffffff9e"), mygoui.Hex("#ffffff80")
+	if c.Theme().Dark {
+		fill, rim = mygoui.Hex("#ffffff17"), mygoui.Hex("#ffffff2e")
+	}
+	return mygoui.Row(c).
+		Key(key).
+		Height(panelBarHeight).
+		Shrink(0).
+		Radius(panelBarHeight/2).
+		Background(fill).
+		Border(0.5, rim).
+		AlignItems(mygoui.Center)
+}
+
+func filterStripHeight(hasApps bool) float32 {
+	rows := float32(1)
+	if hasApps {
+		rows = 2
+	}
+	return rows*filterRowHeight + (rows-1)*filterRowGap + extraRowPadBottom
+}
+
+// panelExtrasHeight is what the filter strip, the suggestion row and the
+// notice take from the card strip, so cards stay square without a frame
+// at the wrong size.
+func panelExtrasHeight(lang i18n.Lang, state domain.PanelState, hooks panelViewHooks) float32 {
+	var h float32
+	if state.FilterOpen {
+		h += filterStripHeight(len(hooks.SourceApps) > 0)
+	} else if strings.TrimSpace(state.SearchText) != "" {
+		if len(computeFilterSuggestions(state.SearchText, lang, state, hooks.SourceApps)) > 0 {
+			h += suggestRowHeight + extraRowPadBottom
+		}
+	}
+	if strings.TrimSpace(state.Notice) != "" {
+		h += noticeRowHeight + extraRowPadBottom
+	}
+	return h
+}
+
+func searchExpanded(c *mygoui.Context, state domain.PanelState, hooks panelViewHooks) bool {
+	if strings.TrimSpace(state.SearchText) != "" || state.HasActiveFilters() {
+		return true
+	}
+	return hooks.UIState != nil && hooks.UIState.SearchHandle.Focused(c)
+}
+
+// renderResizeHandle sits in the panel's top padding and takes no layout
+// height of its own.
 func renderResizeHandle(c *mygoui.Context, hooks panelViewHooks) {
 	theme := c.Theme()
 
 	handle := mygoui.Row(c).
 		Key("resize-handle").
-		FillWidth().
-		Height(6).
-		Shrink(0).
+		Absolute().
+		Top(0).
+		Left(0).
+		Right(0).
+		Height(panelTopPadding).
 		Center().
 		Cursor(mygoui.CursorResizeNS)
 
@@ -412,28 +561,183 @@ func renderTopBar(
 	lang i18n.Lang,
 	state domain.PanelState,
 	hooks panelViewHooks,
+	hoverLive bool,
 	dispatch func(domain.PanelAction),
 ) (bool, bool) {
-	theme := c.Theme()
 	var searchFocused bool
 	var searchSubmitted bool
 
 	mygoui.Row(c).
+		Key("panel-bar").
 		FillWidth().
+		Height(panelBarHeight).
+		Margin(0, 0, panelBarGap, 0).
 		Shrink(0).
-		Padding(4, 16, 8, 16).
-		Gap(10).
+		Padding(0, panelSidePadding).
+		Gap(panelCapsuleGap).
+		Justify(mygoui.Center).
 		AlignItems(mygoui.Center).
 		Children(func() {
-			mygoui.Spacer(c)
-			searchFocused, searchSubmitted = renderSearchInput(c, lang, state, hooks, dispatch)
+			searchFocused, searchSubmitted = renderSearchCapsule(c, lang, state, hooks, hoverLive, dispatch)
+			renderTabsCapsule(c, lang, state, hoverLive, dispatch)
+			if state.Paused {
+				renderPausedBadge(c, lang, hooks)
+			}
+			renderButtonsCapsule(c, lang, state, hooks, hoverLive, dispatch)
+		})
 
-			mygoui.ScrollHorizontal(c).Shrink(1).Children(func() {
-				mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Padding(0, 2).Children(func() {
+	return searchFocused, searchSubmitted
+}
+
+func renderSearchCapsule(
+	c *mygoui.Context,
+	lang i18n.Lang,
+	state domain.PanelState,
+	hooks panelViewHooks,
+	hoverLive bool,
+	dispatch func(domain.PanelAction),
+) (focused bool, submitted bool) {
+	theme := c.Theme()
+	_, muted := panelInk(theme.Dark)
+	searchDraft := state.SearchText
+
+	expanded := searchExpanded(c, state, hooks)
+	target := searchRestWidth
+	if expanded {
+		target = searchWideWidth
+	}
+
+	box := glassCapsule(c, "search-box").
+		Shrink(1).
+		MinWidth(44).
+		Padding(0, 14, 0, 15).
+		Gap(9).
+		ClipX().
+		Cursor(mygoui.CursorText)
+	box.Width(box.Spring("search-width", target, mygoui.SpringOptions{
+		Duration: 420 * time.Millisecond,
+		Bounce:   0.18,
+	}))
+	if hoverLive && box.Hovered() {
+		box.Background(searchHoverFill(theme.Dark))
+	}
+
+	var in mygoui.Element
+	box.Children(func() {
+		mygoui.Icon(c, searchIcon).Size(17, 17).Shrink(0).TextColor(muted)
+		in = mygoui.TextInputBase(c.Key("search-input"), &searchDraft).
+			Grow(1).
+			Shrink(1).
+			FontSize(15).
+			TextColor(theme.Text).
+			PlaceholderColor(muted).
+			Placeholder(i18n.T(lang, i18n.KeySearchPlaceholder)).
+			Label(i18n.T(lang, i18n.KeySearchLabel))
+
+		if hooks.UIState != nil {
+			in.Bind(&hooks.UIState.SearchHandle)
+			if hooks.UIState.MoveSearchCaretToEnd {
+				hooks.UIState.MoveSearchCaretToEnd = false
+				end := utf8.RuneCountInString(searchDraft)
+				in.SetTextSelection(end, end)
+			}
+		}
+
+		// The type chips live here while the full filter strip is closed,
+		// so they never show in both places at once.
+		if expanded && !state.FilterOpen {
+			mygoui.Row(c).Key("search-kinds").Shrink(0).AlignItems(mygoui.Center).Gap(1).Children(func() {
+				for _, kind := range allFilterKinds {
+					k := kind
+					chip := renderKindChip(c, cardKindLabelLocalized(lang, k), slices.Contains(state.FilterKinds, k), hoverLive)
+					if chip.Clicked() {
+						dispatch(domain.ActionToggleKindFilter{Kind: k})
+					}
+				}
+			})
+		}
+
+		if searchDraft != "" {
+			clearBtn := mygoui.ButtonBase(c).
+				Key("search-clear").
+				Size(18, 18).
+				Radius(9).
+				Shrink(0).
+				Center().
+				Background(muted.Alpha(0.18)).
+				Cursor(mygoui.CursorPointer).
+				Label(i18n.T(lang, i18n.KeySearchClear)).
+				Children(func() {
+					mygoui.Text(c, "×").FontSize(12).TextColor(muted)
+				})
+			if clearBtn.Clicked() {
+				dispatch(domain.ActionSetSearchText{Text: ""})
+			}
+		}
+
+		renderFilterToggle(c, lang, state, hoverLive, dispatch)
+	})
+
+	if box.Clicked() && !in.Focused() {
+		in.Focus()
+	}
+	if in.Changed() {
+		dispatch(domain.ActionSetSearchText{Text: searchDraft})
+	}
+	return in.Focused(), in.Submitted()
+}
+
+func renderKindChip(c *mygoui.Context, label string, selected bool, hoverLive bool) mygoui.Element {
+	theme := c.Theme()
+	strong, muted := panelInk(theme.Dark)
+
+	chip := mygoui.ButtonBase(c).
+		Key("search-kind-"+label).
+		Height(28).
+		Padding(0, 9).
+		Radius(14).
+		Shrink(0).
+		Cursor(mygoui.CursorPointer).
+		Label(label).
+		Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
+	fg := muted
+	if selected {
+		chip.Background(panelActiveFill(theme.Dark))
+		fg = strong
+	} else if hoverLive && chip.Hovered() {
+		chip.Background(panelHoverFill(theme.Dark))
+	}
+	chip.Children(func() {
+		t := mygoui.Text(c, label).FontSize(13).TextColor(fg).SingleLine()
+		if selected {
+			t.FontWeight(600)
+		}
+	})
+	return chip
+}
+
+type tabPillMatch struct{}
+
+var tabPillSpring = mygoui.Animation{Spring: mygoui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.14}}
+
+func renderTabsCapsule(
+	c *mygoui.Context,
+	lang i18n.Lang,
+	state domain.PanelState,
+	hoverLive bool,
+	dispatch func(domain.PanelAction),
+) {
+	glassCapsule(c, "tabs-capsule").
+		Shrink(1).
+		Padding(4).
+		Children(func() {
+			mygoui.ScrollHorizontal(c).Key("tabs-scroll").Grow(1).Shrink(1).FillHeight().Children(func() {
+				mygoui.Row(c).Key("tabs-row").FillHeight().AlignItems(mygoui.Center).Children(func() {
 					renderTabButton(c, tabButtonSpec{
-						Key:    "tab-history",
-						Label:  i18n.T(lang, i18n.KeyClipboardHistory),
-						Active: state.ActivePinboardID == nil,
+						Key:       "tab-history",
+						Label:     i18n.T(lang, i18n.KeyClipboardHistory),
+						Active:    state.ActivePinboardID == nil,
+						HoverLive: hoverLive,
 						OnClick: func() {
 							dispatch(domain.ActionSelectPinboard{ID: nil})
 						},
@@ -449,6 +753,7 @@ func renderTopBar(
 							DotColor:   mygoui.Hex(string(pinboard.ColorHex)),
 							HasDot:     true,
 							Active:     active,
+							HoverLive:  hoverLive,
 							PinboardID: pinboard.ID,
 							OnClick: func() {
 								dispatch(domain.ActionSelectPinboard{ID: &idCopy})
@@ -477,208 +782,136 @@ func renderTopBar(
 					}
 				})
 			})
-
-			mygoui.Spacer(c)
-			mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Shrink(0).Children(func() {
-				if state.Paused {
-					pausedBadge := mygoui.ButtonBase(c).
-						Key("paused-badge").
-						Height(26).
-						Padding(0, 9).
-						Radius(13).
-						Background(theme.Warning.Alpha(0.18)).
-						Border(1, theme.Warning.Alpha(0.5)).
-						Cursor(mygoui.CursorPointer).
-						Label(i18n.T(lang, i18n.KeyResumeCaptureLabel)).
-						Children(func() {
-							mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
-								mygoui.Box(c).Size(6, 6).Radius(3).Background(theme.Warning)
-								mygoui.Text(c, i18n.T(lang, i18n.KeyPaused)).FontSize(11.5).Bold().TextColor(theme.Warning)
-							})
-						})
-					if pausedBadge.Clicked() && hooks.OnTogglePause != nil {
-						hooks.OnTogglePause()
-					}
-				}
-
-				newPB := mygoui.ButtonBase(c).
-					Key("new-pinboard-btn").
-					Size(28, 28).
-					Radius(7).
-					Background(theme.Surface.Alpha(0.75)).
-					Border(1, theme.Border).
-					Cursor(mygoui.CursorPointer).
-					Label(i18n.T(lang, i18n.KeyNewPinboard)).
-					Tooltip(i18n.T(lang, i18n.KeyNewPinboard)).
-					Children(func() {
-						mygoui.Text(c, "+").FontSize(15).Bold().TextColor(theme.Text)
-					})
-				if newPB.Clicked() {
-					dispatch(domain.ActionBeginCreatePinboard{})
-				}
-
-				moreBtn := mygoui.ButtonBase(c).
-					Key("more-menu-btn").
-					Size(28, 28).
-					Radius(7).
-					Background(theme.Surface.Alpha(0.75)).
-					Border(1, theme.Border).
-					Cursor(mygoui.CursorPointer).
-					Label(i18n.T(lang, i18n.KeyMoreOptions)).
-					Tooltip(i18n.T(lang, i18n.KeyMoreOptions)).
-					Children(func() {
-						mygoui.Text(c, "…").FontSize(15).Bold().TextColor(theme.Text)
-					})
-
-				menuOpts := mygoui.PopoverMenuButtonOptions{
-					At:   mygoui.AnchorBottomEnd,
-					Self: mygoui.AnchorTopEnd,
-					Open: hooks.MoreMenuOpen,
-				}
-				moreBtn.PopoverMenuButton(func(m *mygoui.Menu) {
-					if m.Item(i18n.T(lang, i18n.KeyMenuSettings)).ID("more-menu-settings").Chosen() && hooks.OnOpenSettings != nil {
-						hooks.OnOpenSettings()
-					}
-					pauseLabel := i18n.T(lang, i18n.KeyMenuPauseCapture)
-					if state.Paused {
-						pauseLabel = i18n.T(lang, i18n.KeyMenuResumeCapture)
-					}
-					if m.Item(pauseLabel).Chosen() && hooks.OnTogglePause != nil {
-						hooks.OnTogglePause()
-					}
-					m.Separator()
-					if m.Item(i18n.T(lang, i18n.KeyMenuClearHistory)).Danger().Chosen() {
-						dispatch(domain.ActionBeginClearHistory{})
-					}
-					m.Separator()
-					if m.Item(i18n.T(lang, i18n.KeyMenuQuit)).Chosen() && hooks.OnQuit != nil {
-						hooks.OnQuit()
-					}
-				}, menuOpts)
-			})
 		})
-
-	return searchFocused, searchSubmitted
 }
 
-func renderSearchInput(
+func renderPausedBadge(c *mygoui.Context, lang i18n.Lang, hooks panelViewHooks) {
+	theme := c.Theme()
+	badge := mygoui.ButtonBase(c).
+		Key("paused-badge").
+		Height(28).
+		Shrink(0).
+		Padding(0, 10).
+		Radius(14).
+		Background(theme.Warning.Alpha(0.18)).
+		Border(1, theme.Warning.Alpha(0.5)).
+		Cursor(mygoui.CursorPointer).
+		Label(i18n.T(lang, i18n.KeyResumeCaptureLabel)).
+		Children(func() {
+			mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
+				mygoui.Box(c).Size(6, 6).Radius(3).Background(theme.Warning)
+				mygoui.Text(c, i18n.T(lang, i18n.KeyPaused)).FontSize(12).Bold().TextColor(theme.Warning)
+			})
+		})
+	if badge.Clicked() && hooks.OnTogglePause != nil {
+		hooks.OnTogglePause()
+	}
+}
+
+func renderButtonsCapsule(
 	c *mygoui.Context,
 	lang i18n.Lang,
 	state domain.PanelState,
 	hooks panelViewHooks,
+	hoverLive bool,
 	dispatch func(domain.PanelAction),
-) (focused bool, submitted bool) {
+) {
 	theme := c.Theme()
-	searchDraft := state.SearchText
+	strong, _ := panelInk(theme.Dark)
 
-	panelWidth, _ := c.Size()
-
-	borderWidth, borderColor := float32(1), theme.Border
-	if hooks.UIState != nil && hooks.UIState.SearchHandle.Focused(c) {
-		borderWidth, borderColor = 2, theme.Accent
-	}
-
-	box := mygoui.Row(c).
-		Key("search-box").
-		Width(searchBoxWidth(panelWidth)).
-		Height(32).
-		Shrink(0).
-		Padding(0, 6, 0, 12).
-		Gap(8).
-		Radius(16).
-		AlignItems(mygoui.Center).
-		Background(theme.Surface.Alpha(0.85)).
-		Border(borderWidth, borderColor).
-		Cursor(mygoui.CursorText)
-
-	var in mygoui.Element
-	box.Children(func() {
-		mygoui.Icon(c, searchIcon).Size(15, 15).Shrink(0).TextColor(theme.TextMuted)
-		in = mygoui.TextInputBase(c.Key("search-input"), &searchDraft).
-			Grow(1).
-			Shrink(1).
-			FontSize(13.5).
-			Placeholder(i18n.T(lang, i18n.KeySearchPlaceholder)).
-			Label(i18n.T(lang, i18n.KeySearchLabel))
-
-		if hooks.UIState != nil {
-			in.Bind(&hooks.UIState.SearchHandle)
-			if hooks.UIState.MoveSearchCaretToEnd {
-				hooks.UIState.MoveSearchCaretToEnd = false
-				end := utf8.RuneCountInString(searchDraft)
-				in.SetTextSelection(end, end)
-			}
+	barButton := func(key string, icon *mygoui.SVG, label string) mygoui.Element {
+		btn := mygoui.ButtonBase(c).
+			Key(key).
+			Size(38, 36).
+			Radius(18).
+			Shrink(0).
+			Cursor(mygoui.CursorPointer).
+			Label(label).
+			Tooltip(label).
+			Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
+		if hoverLive && btn.Hovered() {
+			btn.Background(panelHoverFill(theme.Dark))
 		}
+		btn.Children(func() {
+			mygoui.Icon(c, icon).Size(18, 18).TextColor(strong)
+		})
+		return btn
+	}
 
-		if searchDraft != "" {
-			clearBtn := mygoui.Row(c).
-				Key("search-clear").
-				Size(16, 16).
-				Radius(8).
-				Center().
-				Background(theme.TextMuted.Alpha(0.2)).
-				Cursor(mygoui.CursorPointer).
-				Label(i18n.T(lang, i18n.KeySearchClear)).
-				Children(func() {
-					mygoui.Text(c, "×").FontSize(11).TextColor(theme.TextMuted)
-				})
-			if clearBtn.Clicked() {
-				dispatch(domain.ActionSetSearchText{Text: ""})
+	glassCapsule(c, "bar-buttons").
+		Padding(0, 4).
+		Gap(2).
+		Children(func() {
+			if barButton("new-pinboard-btn", plusIcon, i18n.T(lang, i18n.KeyNewPinboard)).Clicked() {
+				dispatch(domain.ActionBeginCreatePinboard{})
 			}
-		}
 
-		renderFilterToggle(c, lang, state, dispatch)
-	})
-
-	if box.Clicked() && !in.Focused() {
-		in.Focus()
-	}
-	if in.Changed() {
-		dispatch(domain.ActionSetSearchText{Text: searchDraft})
-	}
-	return in.Focused(), in.Submitted()
-}
-
-func searchBoxWidth(panelWidth float32) float32 {
-	return min(640, max(280, panelWidth*0.5))
+			moreBtn := barButton("more-menu-btn", moreIcon, i18n.T(lang, i18n.KeyMoreOptions))
+			moreBtn.PopoverMenuButton(func(m *mygoui.Menu) {
+				if m.Item(i18n.T(lang, i18n.KeyMenuSettings)).ID("more-menu-settings").Chosen() && hooks.OnOpenSettings != nil {
+					hooks.OnOpenSettings()
+				}
+				pauseLabel := i18n.T(lang, i18n.KeyMenuPauseCapture)
+				if state.Paused {
+					pauseLabel = i18n.T(lang, i18n.KeyMenuResumeCapture)
+				}
+				if m.Item(pauseLabel).Chosen() && hooks.OnTogglePause != nil {
+					hooks.OnTogglePause()
+				}
+				m.Separator()
+				if m.Item(i18n.T(lang, i18n.KeyMenuClearHistory)).Danger().Chosen() {
+					dispatch(domain.ActionBeginClearHistory{})
+				}
+				m.Separator()
+				if m.Item(i18n.T(lang, i18n.KeyMenuQuit)).Chosen() && hooks.OnQuit != nil {
+					hooks.OnQuit()
+				}
+			}, mygoui.PopoverMenuButtonOptions{
+				At:   mygoui.AnchorBottomEnd,
+				Self: mygoui.AnchorTopEnd,
+				Open: hooks.MoreMenuOpen,
+			})
+		})
 }
 
 func renderFilterToggle(
 	c *mygoui.Context,
 	lang i18n.Lang,
 	state domain.PanelState,
+	hoverLive bool,
 	dispatch func(domain.PanelAction),
 ) {
 	theme := c.Theme()
+	strong, muted := panelInk(theme.Dark)
 	filterCount := len(state.FilterKinds) + len(state.FilterSourceAppIDs)
 	if state.FilterDateRange != domain.DateRangeAny {
 		filterCount++
 	}
 
-	bg, fg := mygoui.Transparent, theme.TextMuted
-	if state.FilterOpen || filterCount > 0 {
-		bg, fg = theme.Accent.Alpha(0.18), theme.Accent
-	}
-
 	btn := mygoui.ButtonBase(c).
 		Key("filter-toggle").
-		Height(22).
-		MinWidth(26).
-		Padding(0, 6).
-		Radius(11).
+		Height(28).
+		MinWidth(28).
+		Padding(0, 7).
+		Radius(14).
 		Shrink(0).
-		Background(bg).
 		Cursor(mygoui.CursorPointer).
 		Label(i18n.T(lang, i18n.KeyFilterToggleLabel)).
-		Tooltip(i18n.T(lang, i18n.KeyFilterToggleLabel))
-	if btn.Hovered() && bg == mygoui.Transparent {
-		btn.Background(theme.SurfaceHover)
+		Tooltip(i18n.T(lang, i18n.KeyFilterToggleLabel)).
+		Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
+
+	fg := muted
+	if state.FilterOpen || filterCount > 0 {
+		btn.Background(panelActiveFill(theme.Dark))
+		fg = strong
+	} else if hoverLive && btn.Hovered() {
+		btn.Background(panelHoverFill(theme.Dark))
 	}
 	btn.Children(func() {
 		mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
 			mygoui.Icon(c, filterIcon).Size(14, 14).TextColor(fg)
 			if filterCount > 0 {
-				mygoui.Text(c, i18n.Tf(lang, i18n.KeyFilterCount, filterCount)).FontSize(11.5).Bold().TextColor(fg)
+				mygoui.Text(c, i18n.Tf(lang, i18n.KeyFilterCount, filterCount)).FontSize(12).Bold().TextColor(fg)
 			}
 		})
 	})
@@ -693,57 +926,75 @@ type tabButtonSpec struct {
 	HasDot     bool
 	DotColor   mygoui.Color
 	Active     bool
+	HoverLive  bool
 	PinboardID domain.PinboardID
 	OnClick    func()
 }
 
 func renderTabButton(c *mygoui.Context, spec tabButtonSpec) mygoui.Element {
 	theme := c.Theme()
-	bg := mygoui.Transparent
-	fg := theme.TextMuted
-	border := mygoui.Transparent
-	if spec.Active {
-		bg = theme.Accent
-		fg = mygoui.RGB(255, 255, 255)
-		border = theme.Accent
-	}
+	strong, muted := panelInk(theme.Dark)
 
 	btn := mygoui.ButtonBase(c).
 		Key(spec.Key).
-		Height(28).
-		Padding(0, 11).
-		Radius(7).
+		Height(36).
+		Padding(0, 15).
+		Radius(18).
 		Shrink(0).
-		Background(bg).
-		Border(1, border).
 		Cursor(mygoui.CursorPointer).
-		Label(spec.Label)
+		Label(spec.Label).
+		Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 
 	if spec.PinboardID != "" {
 		btn.Drag(spec.PinboardID)
 	}
 
-	if !spec.Active && btn.Hovered() {
-		btn.Background(theme.SurfaceHover.Alpha(0.6))
-		fg = theme.Text
+	fg := muted
+	if spec.Active {
+		fg = strong
+	} else if spec.HoverLive && btn.Hovered() {
+		btn.Background(panelHoverFill(theme.Dark))
+		fg = strong
 	}
 	if spec.PinboardID != "" {
 		if _, draggingClip := mygoui.DragOver[domain.ClipItemID](btn); draggingClip {
-			btn.Background(theme.Accent.Alpha(0.28)).Border(1, theme.Accent)
+			btn.Background(theme.Accent.Alpha(0.28))
 		}
 		if draggedPB, draggingPB := mygoui.DragOver[domain.PinboardID](btn); draggingPB && draggedPB != spec.PinboardID {
-			btn.Background(theme.Accent.Alpha(0.22)).Border(2, theme.Accent)
+			btn.Background(theme.Accent.Alpha(0.22))
 		}
 	}
 
 	btn.Children(func() {
-		mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Children(func() {
+		if spec.Active {
+			// The pill slides from the tab that had it: one element with
+			// the same Match at a time.
+			mygoui.Box(c).
+				Key("tab-pill").
+				Absolute().
+				Top(0).
+				Left(0).
+				Right(0).
+				Bottom(0).
+				Radius(18).
+				Background(panelActiveFill(theme.Dark)).
+				Shadow(0, 1, 4, 0, mygoui.RGBA(0, 0, 0, 0.12)).
+				ZIndex(-1).
+				IgnoreInput(true).
+				Transition(mygoui.ElementTransition{
+					Match:     tabPillMatch{},
+					Animation: &tabPillSpring,
+				})
+		}
+		mygoui.Row(c).AlignItems(mygoui.Center).Gap(7).Children(func() {
 			if spec.HasDot {
 				mygoui.Box(c).Size(8, 8).Radius(4).Background(spec.DotColor)
 			}
-			t := mygoui.Text(c, spec.Label).FontSize(12.5).TextColor(fg).SingleLine()
+			t := mygoui.Text(c, spec.Label).FontSize(14).TextColor(fg).SingleLine()
 			if spec.Active {
-				t.Bold()
+				t.FontWeight(600)
+			} else {
+				t.FontWeight(500)
 			}
 		})
 	})
@@ -874,39 +1125,46 @@ func renderFilterStrip(
 	lang i18n.Lang,
 	state domain.PanelState,
 	sourceApps []domain.SourceApp,
+	hoverLive bool,
 	dispatch func(domain.PanelAction),
 ) {
 	theme := c.Theme()
+	_, muted := panelInk(theme.Dark)
+	hasApps := len(sourceApps) > 0
+
 	mygoui.Column(c).
 		Key("filter-strip").
 		FillWidth().
 		MaxWidth(900).
 		AlignSelf(mygoui.Center).
+		Height(filterStripHeight(hasApps)).
 		Shrink(0).
-		Padding(0, 16, 6, 16).
-		Gap(5).
+		Padding(0, panelSidePadding, extraRowPadBottom, panelSidePadding).
+		Gap(filterRowGap).
 		Children(func() {
 			mygoui.Row(c).
+				Key("filter-kinds-row").
 				FillWidth().
+				Height(filterRowHeight).
 				Gap(6).
 				AlignItems(mygoui.Center).
 				Children(func() {
-					mygoui.Text(c, i18n.T(lang, i18n.KeyFilterTypeLabel)).FontSize(11.5).TextColor(theme.TextMuted)
+					mygoui.Text(c, i18n.T(lang, i18n.KeyFilterTypeLabel)).FontSize(12).TextColor(muted)
 					for _, kind := range allFilterKinds {
 						k := kind
 						selected := slices.Contains(state.FilterKinds, k)
-						pill := renderFilterChip(c, "filter-kind-"+string(k), cardKindLabelLocalized(lang, k), selected, false, mygoui.Transparent)
+						pill := renderFilterChip(c, "filter-kind-"+string(k), cardKindLabelLocalized(lang, k), selected, hoverLive, false, mygoui.Transparent)
 						if pill.Clicked() {
 							dispatch(domain.ActionToggleKindFilter{Kind: k})
 						}
 					}
 
-					mygoui.Box(c).Width(1).Height(16).Margin(0, 4).Background(theme.Border)
-					mygoui.Text(c, i18n.T(lang, i18n.KeyFilterDateLabel)).FontSize(11.5).TextColor(theme.TextMuted)
+					mygoui.Box(c).Width(1).Height(16).Margin(0, 4).Background(muted.Alpha(0.3))
+					mygoui.Text(c, i18n.T(lang, i18n.KeyFilterDateLabel)).FontSize(12).TextColor(muted)
 					for _, dr := range allDateRangeFilters {
 						r := dr
 						selected := state.FilterDateRange == r
-						pill := renderFilterChip(c, "filter-date-"+dateRangeKeySuffix(r), dateRangeLabel(lang, r), selected, false, mygoui.Transparent)
+						pill := renderFilterChip(c, "filter-date-"+dateRangeKeySuffix(r), dateRangeLabel(lang, r), selected, hoverLive, false, mygoui.Transparent)
 						if pill.Clicked() {
 							nextRange := r
 							if r != domain.DateRangeAny && selected {
@@ -921,26 +1179,31 @@ func renderFilterStrip(
 						clearBtn := mygoui.ButtonBase(c).
 							Key("filter-clear").
 							Height(24).
-							Padding(0, 8).
-							Radius(6).
+							Padding(0, 9).
+							Radius(12).
+							Shrink(0).
 							Cursor(mygoui.CursorPointer).
 							Children(func() {
-								mygoui.Text(c, i18n.T(lang, i18n.KeyFilterClear)).FontSize(11.5).TextColor(theme.Accent)
+								mygoui.Text(c, i18n.T(lang, i18n.KeyFilterClear)).FontSize(12).TextColor(theme.Accent)
 							})
+						if hoverLive && clearBtn.Hovered() {
+							clearBtn.Background(panelHoverFill(theme.Dark))
+						}
 						if clearBtn.Clicked() {
 							dispatch(domain.ActionClearSearchAndFilters{})
 						}
 					}
 				})
 
-			if len(sourceApps) > 0 {
+			if hasApps {
 				mygoui.Row(c).
 					Key("filter-apps-row").
 					FillWidth().
+					Height(filterRowHeight).
 					Gap(6).
 					AlignItems(mygoui.Center).
 					Children(func() {
-						mygoui.Text(c, i18n.T(lang, i18n.KeyFilterAppLabel)).FontSize(11.5).TextColor(theme.TextMuted).Shrink(0)
+						mygoui.Text(c, i18n.T(lang, i18n.KeyFilterAppLabel)).FontSize(12).TextColor(muted).Shrink(0)
 						mygoui.ScrollHorizontal(c).Grow(1).Shrink(1).Children(func() {
 							mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Children(func() {
 								for _, sa := range sourceApps {
@@ -955,7 +1218,7 @@ func renderFilterStrip(
 									if hasDot {
 										dotColor = mygoui.Hex(string(appItem.AccentHex))
 									}
-									pill := renderFilterChip(c, "filter-app-"+string(appItem.AppID), label, selected, hasDot, dotColor)
+									pill := renderFilterChip(c, "filter-app-"+string(appItem.AppID), label, selected, hoverLive, hasDot, dotColor)
 									if pill.Clicked() {
 										dispatch(domain.ActionToggleSourceAppFilter{AppID: appItem.AppID})
 									}
@@ -972,36 +1235,42 @@ func renderFilterChip(
 	key string,
 	label string,
 	selected bool,
+	hoverLive bool,
 	hasDot bool,
 	dotColor mygoui.Color,
 ) mygoui.Element {
 	theme := c.Theme()
-	bg := theme.Surface.Alpha(0.65)
-	fg := theme.TextMuted
-	border := theme.Border
-	if selected {
-		bg = theme.Accent.Alpha(0.2)
-		fg = theme.Accent
-		border = theme.Accent.Alpha(0.6)
-	}
-	return mygoui.ButtonBase(c).
+	strong, muted := panelInk(theme.Dark)
+
+	chip := mygoui.ButtonBase(c).
 		Key(key).
 		Height(24).
 		Padding(0, 9).
 		Radius(12).
 		Shrink(0).
-		Background(bg).
-		Border(1, border).
 		Cursor(mygoui.CursorPointer).
 		Label(label).
-		Children(func() {
-			mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
-				if hasDot {
-					mygoui.Box(c).Size(7, 7).Radius(4).Background(dotColor)
-				}
-				mygoui.Text(c, label).FontSize(11.5).TextColor(fg).SingleLine()
-			})
+		Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
+
+	fg := muted
+	if selected {
+		chip.Background(panelActiveFill(theme.Dark))
+		fg = strong
+	} else if hoverLive && chip.Hovered() {
+		chip.Background(panelHoverFill(theme.Dark))
+	}
+	chip.Children(func() {
+		mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
+			if hasDot {
+				mygoui.Box(c).Size(7, 7).Radius(4).Background(dotColor)
+			}
+			t := mygoui.Text(c, label).FontSize(12.5).TextColor(fg).SingleLine()
+			if selected {
+				t.FontWeight(600)
+			}
 		})
+	})
+	return chip
 }
 
 type filterSuggestion struct {
@@ -1128,29 +1397,32 @@ func renderFilterSuggestions(
 		return
 	}
 	theme := c.Theme()
+	_, muted := panelInk(theme.Dark)
 	mygoui.Row(c).
 		Key("filter-suggestions").
 		FillWidth().
+		Height(suggestRowHeight+extraRowPadBottom).
 		Justify(mygoui.Center).
 		Shrink(0).
-		Padding(0, 16, 6, 16).
+		Padding(0, panelSidePadding, extraRowPadBottom, panelSidePadding).
 		Gap(6).
 		AlignItems(mygoui.Center).
 		Children(func() {
-			mygoui.Text(c, i18n.T(lang, i18n.KeyFilterSuggestLabel)).FontSize(11.5).TextColor(theme.TextMuted)
+			mygoui.Text(c, i18n.T(lang, i18n.KeyFilterSuggestLabel)).FontSize(12).TextColor(muted)
 			for _, s := range suggestions {
 				sug := s
 				chip := mygoui.ButtonBase(c).
 					Key(sug.Key).
-					Height(23).
+					Height(24).
 					Padding(0, 9).
 					Radius(12).
+					Shrink(0).
 					Background(theme.Accent.Alpha(0.12)).
 					Border(1, theme.Accent.Alpha(0.35)).
 					Cursor(mygoui.CursorPointer).
 					Label(sug.Label).
 					Children(func() {
-						mygoui.Text(c, "+ "+sug.Label).FontSize(11.5).TextColor(theme.Accent)
+						mygoui.Text(c, "+ "+sug.Label).FontSize(12).TextColor(theme.Accent).SingleLine()
 					})
 				if chip.Clicked() {
 					dispatch(sug.Action)
@@ -1169,14 +1441,17 @@ func renderNoticeBanner(
 ) {
 	theme := c.Theme()
 	mygoui.Row(c).
+		Key("notice-banner").
 		FillWidth().
+		Height(noticeRowHeight+extraRowPadBottom).
 		Shrink(0).
-		Padding(0, 16, 6, 16).
+		Padding(0, panelSidePadding, extraRowPadBottom, panelSidePadding).
 		Children(func() {
 			mygoui.Row(c).
 				FillWidth().
-				Padding(6, 12).
-				Radius(8).
+				FillHeight().
+				Padding(0, 12).
+				Radius(noticeRowHeight/2).
 				Background(theme.Accent.Alpha(0.14)).
 				Border(1, theme.Accent.Alpha(0.35)).
 				AlignItems(mygoui.Center).
@@ -1191,8 +1466,9 @@ func renderNoticeBanner(
 					if showAccessibilityCTA {
 						cta := mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyGrantAccessibility)).
 							Key("grant-accessibility-btn").
-							Height(24).
+							Height(22).
 							Padding(0, 10).
+							Radius(11).
 							FontSize(11.5).
 							Shrink(0)
 						if cta.Clicked() && onGuideAccessibility != nil {
@@ -1202,7 +1478,9 @@ func renderNoticeBanner(
 					dismiss := mygoui.ButtonBase(c).
 						Key("notice-dismiss").
 						Size(20, 20).
-						Radius(4).
+						Radius(10).
+						Shrink(0).
+						Center().
 						Cursor(mygoui.CursorPointer).
 						Label(i18n.T(lang, i18n.KeyDismissNotice)).
 						Children(func() {
@@ -1215,45 +1493,65 @@ func renderNoticeBanner(
 		})
 }
 
+var focusRingSpring = mygoui.Animation{Spring: mygoui.SpringOptions{Duration: 380 * time.Millisecond, Bounce: 0.16}}
+
+// cardGroupKey identifies the list the cards come from. The focus ring is
+// keyed by it so that it appears in place after a search or a tab change
+// instead of flying in from the first card.
+func cardGroupKey(state domain.PanelState) string {
+	var b strings.Builder
+	b.WriteString(state.SearchText)
+	b.WriteByte('|')
+	if state.ActivePinboardID != nil {
+		b.WriteString(string(*state.ActivePinboardID))
+	}
+	b.WriteByte('|')
+	b.WriteString(string(state.FilterDateRange))
+	for _, k := range state.FilterKinds {
+		b.WriteByte('|')
+		b.WriteString(string(k))
+	}
+	for _, a := range state.FilterSourceAppIDs {
+		b.WriteByte('|')
+		b.WriteString(string(a))
+	}
+	return b.String()
+}
+
+// renderFocusRing draws the focused card's ring outside the card, behind
+// it and inside the scrolled content, so the card never moves and the
+// ring never lags behind a scroll.
+func renderFocusRing(c *mygoui.Context, state domain.PanelState, cardSide float32, dark bool) {
+	tones := cardToneSet(headerAccentHex(state.Items[state.FocusedIndex]), dark)
+	left := stripPadSide + float32(state.FocusedIndex)*(cardSide+cardGap) - focusRingWidth
+	mygoui.Box(c).
+		Key("focus-ring-"+cardGroupKey(state)).
+		Absolute().
+		Left(left).
+		Top(stripPadTop-focusRingWidth).
+		Size(cardSide+2*focusRingWidth, cardSide+2*focusRingWidth).
+		Radius(cardCornerRadius+focusRingWidth).
+		Background(tones.Ring).
+		Shadow(0, 10, 26, 0, mygoui.RGBA(0, 0, 0, 0.24)).
+		ZIndex(-1).
+		IgnoreInput(true).
+		Transition(mygoui.ElementTransition{Position: true, Colors: true, Animation: &focusRingSpring})
+}
+
 func renderPanelBody(
 	c *mygoui.Context,
 	lang i18n.Lang,
 	state domain.PanelState,
 	hooks panelViewHooks,
 	nowMs int64,
+	cardSide float32,
+	hoverLive bool,
 	dispatch func(domain.PanelAction),
 ) {
 	theme := c.Theme()
 
 	if len(state.Items) == 0 {
-		title, subtitle := emptyStateCopy(lang, state)
-		mygoui.Column(c).
-			Grow(1).
-			FillWidth().
-			Center().
-			Gap(6).
-			Padding(16).
-			Children(func() {
-				mygoui.Text(c, title).FontSize(14).Bold().TextColor(theme.Text)
-				mygoui.Text(c, subtitle).FontSize(12).TextColor(theme.TextMuted)
-				if state.SearchText != "" || state.HasActiveFilters() {
-					resetBtn := mygoui.ButtonBase(c).
-						Key("empty-clear-filters").
-						Margin(6, 0, 0, 0).
-						Height(28).
-						Padding(0, 12).
-						Radius(7).
-						Background(theme.Accent.Alpha(0.16)).
-						Border(1, theme.Accent.Alpha(0.45)).
-						Cursor(mygoui.CursorPointer).
-						Children(func() {
-							mygoui.Text(c, i18n.T(lang, i18n.KeyFilterClearAll)).FontSize(12).Bold().TextColor(theme.Accent)
-						})
-					if resetBtn.Clicked() {
-						dispatch(domain.ActionClearSearchAndFilters{})
-					}
-				}
-			})
+		renderEmptyStateCard(c, lang, state, cardSide, dispatch)
 		return
 	}
 
@@ -1283,20 +1581,29 @@ func renderPanelBody(
 
 	mygoui.ScrollHorizontal(c).
 		Key("card-stream").
+		Scrollbars(false).
 		Grow(1).
 		FillWidth().
 		Children(func() {
 			mygoui.Row(c).
+				Key("card-strip").
 				FillHeight().
-				Gap(12).
-				Padding(4, 16, 14, 16).
-				AlignItems(mygoui.Stretch).
+				Gap(cardGap).
+				Padding(stripPadTop, stripPadSide, stripPadBottom, stripPadSide).
+				AlignItems(mygoui.Start).
 				Children(func() {
+					if state.FocusedIndex >= 0 && state.FocusedIndex < len(state.Items) {
+						renderFocusRing(c, state, cardSide, theme.Dark)
+					}
+
 					for i, item := range state.Items {
 						renderClipCard(c, item, cardRenderOptions{
 							Index:            i,
+							Side:             cardSide,
 							Selected:         state.IsSelected(item.ID),
 							Focused:          i == state.FocusedIndex,
+							HoverLive:        hoverLive,
+							SelectedCount:    len(state.SelectedIDs),
 							ScrollIntoView:   scrollFocusedCard && i == state.FocusedIndex,
 							ReportBounds:     i == state.FocusedIndex,
 							OnBounds:         hooks.OnFocusedCardBounds,
@@ -1310,6 +1617,7 @@ func renderPanelBody(
 							SelectedIDs:      state.SelectedIDs,
 							AllItemIDs:       allItemIDs,
 							PasteTarget:      hooks.PasteTarget,
+							QuickPasteMod:    hooks.Settings.QuickPasteModifier,
 							PlainMod:         modifierFromChoice(hooks.Settings.PlainTextModifier, mygoui.Shift),
 							AlwaysPlain:      hooks.Settings.AlwaysPastePlainText,
 							ShareServices:    hooks.ShareServices,
@@ -1333,47 +1641,93 @@ func renderPanelBody(
 					}
 
 					if hooks.HasMoreClips {
-						renderLoadMoreCard(c, lang, hooks.LoadingMoreClips, hooks.OnLoadMore)
+						renderLoadMoreCard(c, lang, cardSide, hoverLive, hooks.LoadingMoreClips, hooks.OnLoadMore)
 					}
 				})
 		})
 }
 
-func renderLoadMoreCard(c *mygoui.Context, lang i18n.Lang, loading bool, onLoadMore func()) {
+func renderEmptyStateCard(
+	c *mygoui.Context,
+	lang i18n.Lang,
+	state domain.PanelState,
+	cardSide float32,
+	dispatch func(domain.PanelAction),
+) {
+	theme := c.Theme()
+	title, subtitle := emptyStateCopy(lang, state)
+
+	mygoui.Row(c).
+		Key("empty-state-strip").
+		Grow(1).
+		FillWidth().
+		Justify(mygoui.Center).
+		Padding(stripPadTop, stripPadSide, stripPadBottom, stripPadSide).
+		Children(func() {
+			card := mygoui.Column(c).
+				Key("empty-state-card").
+				Width(340).
+				MaxWidthPercent(100).
+				Height(cardSide).
+				Shrink(1).
+				Radius(cardCornerRadius).
+				Background(cardSurfaceColor(c, false)).
+				Center().
+				Gap(6).
+				Padding(16)
+			applyCardShadow(card)
+			card.Children(func() {
+				mygoui.Text(c, title).FontSize(17).FontWeight(600).TextColor(theme.Text).SingleLine()
+				mygoui.Text(c, subtitle).FontSize(13).TextColor(theme.TextMuted).TextAlign(mygoui.Center)
+				if state.SearchText != "" || state.HasActiveFilters() {
+					resetBtn := mygoui.ButtonBase(c).
+						Key("empty-clear-filters").
+						Margin(6, 0, 0, 0).
+						Height(28).
+						Padding(0, 12).
+						Radius(14).
+						Background(theme.Accent.Alpha(0.16)).
+						Cursor(mygoui.CursorPointer).
+						Children(func() {
+							mygoui.Text(c, i18n.T(lang, i18n.KeyFilterClearAll)).FontSize(12.5).FontWeight(600).TextColor(theme.Accent)
+						})
+					if resetBtn.Clicked() {
+						dispatch(domain.ActionClearSearchAndFilters{})
+					}
+				}
+			})
+		})
+}
+
+func renderLoadMoreCard(
+	c *mygoui.Context,
+	lang i18n.Lang,
+	cardSide float32,
+	hoverLive bool,
+	loading bool,
+	onLoadMore func(),
+) {
 	theme := c.Theme()
 	label := i18n.T(lang, i18n.KeyLoadMore)
 	if loading {
 		label = i18n.T(lang, i18n.KeyLoadingMore)
 	}
 
-	cardBG := theme.Surface
-	if c.Vibrancy() {
-		if theme.Dark {
-			cardBG = mygoui.RGB(30, 32, 38)
-		} else {
-			cardBG = mygoui.RGB(255, 255, 255)
-		}
-	}
-
 	btn := mygoui.ButtonBase(c).
 		Key("load-more-btn").
-		Width(140).
+		Size(cardSide, cardSide).
 		Shrink(0).
-		FillHeight().
 		Radius(cardCornerRadius).
-		Background(cardBG).
-		Border(1, theme.Border).
 		Cursor(mygoui.CursorPointer).
 		Label(label)
-	if btn.Hovered() && !loading {
-		btn.Background(theme.SurfaceHover).Border(1, theme.Accent.Alpha(0.6))
-	}
+	btn.Background(cardSurfaceColor(c, hoverLive && !loading && btn.Hovered()))
+	applyCardShadow(btn)
 	btn.Children(func() {
-		mygoui.Column(c).Fill().Center().Gap(6).Padding(12).Children(func() {
+		mygoui.Column(c).Fill().Center().Gap(8).Padding(12).Children(func() {
 			if !loading {
-				mygoui.Text(c, "+").FontSize(22).Bold().TextColor(theme.Accent)
+				mygoui.Text(c, "+").FontSize(26).FontWeight(600).TextColor(theme.Accent)
 			}
-			mygoui.Text(c, label).FontSize(12.5).Bold().TextColor(theme.TextMuted)
+			mygoui.Text(c, label).FontSize(13).FontWeight(600).TextColor(theme.TextMuted)
 		})
 	})
 	if btn.Clicked() && !loading && onLoadMore != nil {
