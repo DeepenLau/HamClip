@@ -14,10 +14,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// DBFileName is the SQLite database at the root of the data directory. It
+// is what tells a real data directory from an empty one.
+const DBFileName = "openpaste.sqlite"
+
 const (
-	sqliteFileName = "openpaste.sqlite"
-	writerPragmas  = "_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"
-	readerPragmas  = "_pragma=query_only(1)&_pragma=busy_timeout(5000)"
+	writerPragmas = "_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"
+	readerPragmas = "_pragma=query_only(1)&_pragma=busy_timeout(5000)"
 )
 
 type Store struct {
@@ -129,7 +132,7 @@ func Open(ctx context.Context, dataDir string) (*Store, error) {
 		return nil, err
 	}
 
-	dbPath := filepath.Join(trimmedDir, sqliteFileName)
+	dbPath := filepath.Join(trimmedDir, DBFileName)
 	writerDSN, err := buildSQLiteDSN(dbPath, writerPragmas)
 	if err != nil {
 		return nil, err

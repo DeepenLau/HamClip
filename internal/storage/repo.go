@@ -141,7 +141,7 @@ func (s *Store) ListSourceApps(ctx context.Context) ([]domain.SourceApp, error) 
 			DisplayName: displayName,
 			AppPath:     appPath,
 			AccentHex:   domain.ColorHex(accentHex),
-			IconPath:    iconPath,
+			IconPath:    s.blobs.AppIconPath(iconPath),
 			UpdatedAtMs: updatedAt,
 		})
 	}
@@ -761,7 +761,7 @@ func (s *Store) SearchClips(ctx context.Context, query domain.SearchQuery) ([]do
 				DisplayName: saName.String,
 				AppPath:     saPath.String,
 				AccentHex:   domain.ColorHex(saAccent.String),
-				IconPath:    saIcon.String,
+				IconPath:    s.blobs.AppIconPath(saIcon.String),
 				UpdatedAtMs: saUpdated.Int64,
 			}
 		}

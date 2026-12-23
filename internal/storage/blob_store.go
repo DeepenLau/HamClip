@@ -91,6 +91,17 @@ func (bs *BlobStore) HasThumb(hash domain.BlobHash) bool {
 	return err == nil && !info.IsDir()
 }
 
+// AppIconPath rebuilds a stored icon path under this store's icon directory.
+// The database keeps absolute paths, which stop resolving once the data
+// directory moves, so every read goes through here.
+func (bs *BlobStore) AppIconPath(stored string) string {
+	trimmed := strings.TrimSpace(stored)
+	if trimmed == "" {
+		return ""
+	}
+	return filepath.Join(bs.appIconsDir, filepath.Base(trimmed))
+}
+
 func (bs *BlobStore) PutAppIcon(key string, pngData []byte) (string, error) {
 	trimmed := strings.TrimSpace(key)
 	if trimmed == "" {
