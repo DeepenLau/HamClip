@@ -233,7 +233,7 @@ func TestRecordingShortcut(t *testing.T) {
 		w := record(t)
 		w.Key(mygoui.Super|mygoui.Shift, mygoui.KeyB)
 		w.wantRegistered("Cmd+Shift+B")
-		w.wantText("⇧⌘B opens panel")
+		w.wantText("⇧⌘B to open")
 	})
 	t.Run("Option with a letter records the letter", func(t *testing.T) {
 		w := record(t)

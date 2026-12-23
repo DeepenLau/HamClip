@@ -1,7 +1,5 @@
 package domain
 
-import "runtime"
-
 const (
 	DefaultPanelWidth   = 1280
 	DefaultPanelHeight  = 340
@@ -10,17 +8,9 @@ const (
 	// PanelEdgeInset is the gap the floating panel keeps from the work
 	// area's left, right and bottom edges.
 	PanelEdgeInset = 8
+
+	DefaultToggleShortcut = "CmdOrCtrl+Shift+V"
 )
-
-var DefaultToggleShortcut = defaultToggleShortcut(runtime.GOOS)
-
-// TODO(release): restore "CmdOrCtrl+Shift+V" on macOS.
-func defaultToggleShortcut(goos string) string {
-	if goos == "darwin" {
-		return "Cmd+Ctrl+V"
-	}
-	return "CmdOrCtrl+Shift+V"
-}
 
 type Rect struct {
 	X      int
@@ -149,7 +139,7 @@ func ReduceShell(state ShellState, event ShellEvent) ShellDecision {
 
 func ShortcutDisplayLabel(goos string) string {
 	if goos == "darwin" {
-		return "⌃⌘V"
+		return "⇧⌘V"
 	}
 	return "Ctrl+Shift+V"
 }
