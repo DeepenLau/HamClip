@@ -132,3 +132,63 @@ func TestShareItemsExportsImagesAndKeepsTextAndLinks(t *testing.T) {
 		t.Fatalf("exported image differs from the stored one (err %v)", err)
 	}
 }
+
+func TestShareItemsUsesTheStoredImageWhenItsFileCannotBeRead(t *testing.T) {
+	ctx := context.Background()
+	stored := []byte("\x89PNG stored copy")
+	for _, tc := range []struct {
+		name     string
+		file     string
+		mode     os.FileMode
+		wantCopy bool
+	}{
+		{"unreadable image", "shot.png", 0o000, true},
+		{"readable image", "shot.png", 0o600, false},
+		{"unreadable document", "report.pdf", 0o000, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, store := newUpdateTestService(t)
+			path := filepath.Join(t.TempDir(), tc.file)
+			if err := os.WriteFile(path, []byte("on disk"), tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			if f, err := os.Open(path); err == nil {
+				f.Close()
+				if tc.mode == 0 {
+					t.Skip("file modes do not restrict this user")
+				}
+			}
+			c := domain.Classify(domain.ClipboardProbe{Files: []string{path}})
+			res, err := store.UpsertClipItem(ctx, storage.UpsertClipInput{
+				ContentHash:     c.ContentHash,
+				Kind:            c.Kind,
+				PlainText:       c.PlainText,
+				Metadata:        c.Metadata,
+				CreatedAtMs:     1000,
+				Representations: []storage.RawRepresentation{{Format: "image/png", Data: stored}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			items, err := svc.ShareItems(ctx, []domain.ClipItemID{res.ID}, filepath.Join(t.TempDir(), "share"))
+			switch {
+			case tc.wantCopy:
+				if err != nil || len(items) != 1 {
+					t.Fatalf("items = %+v, err = %v", items, err)
+				}
+				if got, err := os.ReadFile(items[0].File); err != nil || !bytes.Equal(got, stored) || filepath.Base(items[0].File) != tc.file {
+					t.Fatalf("shared %q (read err %v), want the stored copy named %s", items[0].File, err, tc.file)
+				}
+			case tc.mode == 0:
+				if err == nil {
+					t.Fatalf("shared %+v, want an error", items)
+				}
+			default:
+				if err != nil || len(items) != 1 || items[0].File != path {
+					t.Fatalf("items = %+v, err = %v, want the file itself", items, err)
+				}
+			}
+		})
+	}
+}
