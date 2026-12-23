@@ -220,7 +220,9 @@ mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
 
 build_ldflags() {
   local arch="$1"
-  local flags="-s -w -X 'github.com/egoist/mygo.packageVersion=${VERSION}' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=${VERSION}'"
+  # Without production=1 mygo treats the build as a development one, and its
+  # updater stays off whatever the feed.
+  local flags="-s -w -X 'github.com/egoist/mygo.production=1' -X 'github.com/egoist/mygo.packageVersion=${VERSION}' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=${VERSION}'"
   if [[ -n "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ]]; then
     local arch_feed="${UPDATE_FEED//\{arch\}/${arch}}"
     flags+=" -X 'github.com/egoist/mygo.packageUpdateFeed=${arch_feed}' -X 'github.com/egoist/mygo.packageUpdateKey=${UPDATE_PUBLIC_KEY}'"

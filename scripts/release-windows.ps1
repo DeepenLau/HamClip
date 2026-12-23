@@ -122,7 +122,9 @@ try {
             New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
             $exePath = Join-Path $stageDir "OpenPaste.exe"
 
-            $ldflags = "-s -w -H=windowsgui -X 'github.com/egoist/mygo.packageVersion=$Version' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=$Version'"
+            # Without production=1 mygo treats the build as a development one, and its
+            # updater stays off whatever the feed.
+            $ldflags = "-s -w -H=windowsgui -X 'github.com/egoist/mygo.production=1' -X 'github.com/egoist/mygo.packageVersion=$Version' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=$Version'"
             if ($hasFeed -and $hasKey) {
                 $archFeed = $UpdateFeed.Replace("{arch}", $arch)
                 $ldflags += " -X 'github.com/egoist/mygo.packageUpdateFeed=$archFeed' -X 'github.com/egoist/mygo.packageUpdateKey=$UpdatePublicKey'"
