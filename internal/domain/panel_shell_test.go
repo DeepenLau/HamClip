@@ -108,10 +108,19 @@ func TestReduceShell(t *testing.T) {
 }
 
 func TestShortcutDisplayLabel(t *testing.T) {
-	if got := ShortcutDisplayLabel("darwin"); got != "⇧⌘V" {
-		t.Fatalf("ShortcutDisplayLabel(darwin) = %q, want %q", got, "⇧⌘V")
+	if got := ShortcutDisplayLabel("darwin"); got != "⌃⌘V" {
+		t.Fatalf("ShortcutDisplayLabel(darwin) = %q, want %q", got, "⌃⌘V")
 	}
 	if got := ShortcutDisplayLabel("windows"); got != "Ctrl+Shift+V" {
 		t.Fatalf("ShortcutDisplayLabel(windows) = %q, want %q", got, "Ctrl+Shift+V")
+	}
+}
+
+func TestDefaultToggleShortcut(t *testing.T) {
+	if got := defaultToggleShortcut("darwin"); got != "Cmd+Ctrl+V" {
+		t.Fatalf("darwin = %q", got)
+	}
+	if got := defaultToggleShortcut("windows"); got != "CmdOrCtrl+Shift+V" {
+		t.Fatalf("windows = %q", got)
 	}
 }

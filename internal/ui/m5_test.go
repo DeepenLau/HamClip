@@ -388,7 +388,7 @@ func TestOnboardingMacOSThreeStepsWindowsTwoStepsAndSkip(t *testing.T) {
 			})
 		}, 560, 440)
 
-		if !tester.HasText("Step 1 of 3") || !tester.HasText("⇧⌘V") {
+		if !tester.HasText("Step 1 of 3") || !tester.HasText("⌃⌘V") {
 			t.Fatalf("macOS step 1 missing expected text: %v", tester.Texts())
 		}
 
