@@ -1,23 +1,147 @@
+<div align="center">
+
 # OpenPaste
 
-Open-source cross-platform desktop clipboard manager (macOS and Windows).
+**An open-source clipboard manager for macOS and Windows. Everything you copy, one shortcut away, and it never leaves your computer.**
 
-## Highlights (Planned)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8.svg)](go.mod)
+![Platforms: macOS 14+ and Windows 10/11](https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Windows%2010%2F11-lightgrey.svg)
 
-- **Fast cross-platform native UI**: Built in pure Go (`CGO_ENABLED=0`) with [MyGo](https://github.com/egoist/mygo) (`package ui` GPU renderer on Metal and Direct3D 11), targeting macOS 14+ and Windows 10/11.
-- **Bottom card strip**: Summon with `⇧⌘V` (`Ctrl+Shift+V` on Windows) without stealing focus from the active app, browse horizontally, and paste directly back to the cursor.
-- **Fast local search**: Local SQLite (`modernc.org/sqlite`) + CJK-aware FTS5 full-text search with filters by content type, source app, date, and Pinboard.
-- **Pinboards**: Permanently organize frequently used snippets, links, images, files, and colors.
-- **Privacy-first and offline-ready**: Local-only storage, respects `nspasteboard.org` (macOS) and Windows clipboard privacy markers, app ignore list, screen-sharing content protection, zero telemetry.
-- **Direct distribution**: Signed and notarized macOS DMG and Windows installer via GitHub Releases with built-in signed auto-updates.
+[Features](#features) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Development](#development) · [Contributing](#contributing)
 
-## Documentation
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+  <img alt="The OpenPaste panel: a row of cards with copied text, code, an image, a link and a color" src="docs/images/panel-light.png">
+</picture>
 
-- [P0 Technical Design](docs/tech-design-p0.md)
+</div>
 
-## Status
+OpenPaste records what you copy and shows it as a strip of cards at the bottom of the screen. Pick a card and it is pasted into the app you were using, which keeps its focus the whole time.
 
-Currently in planning / pre-M0 development. The repository will be made public once P0 is complete.
+> [!NOTE]
+> OpenPaste is in active development and has no published release yet. The macOS version works. The Windows version compiles, but has not been tested on a real machine.
+
+## Features
+
+- **History for every kind of content**: text, rich text, links, images, files and colors, kept for a month by default or for as long as you choose.
+- **Direct paste**: press `Return` to paste into the current app, with or without formatting, or paste any of the first nine cards by number.
+- **Fast search**: full-text search that handles Chinese, Japanese and Korean, with filters for type, source app, date and Pinboard.
+- **Pinboards**: keep snippets you reuse in named boards. They stay when history is cleared or expires.
+- **Preview and edit**: press `Space` to look at a clip, edit its text or rotate an image.
+- **Drag, rename and share**: drag cards out to other apps, give them titles, or send them through the macOS share menu.
+- **Made to fit in**: light and dark appearance, English and Simplified Chinese, customizable shortcuts.
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+  <img alt="The settings window, with a live preview above the options" src="docs/images/settings-light.png" width="720">
+</picture>
+</div>
+
+## Install
+
+There are no prebuilt downloads yet. Once released, they will be on the [Releases](https://github.com/DeepenLau/OpenPaste/releases) page. Until then, build from source with [Go](https://go.dev/dl/) 1.27.3 or later. No C compiler is needed.
+
+### macOS 14 or later
+
+```bash
+git clone https://github.com/DeepenLau/OpenPaste.git
+cd OpenPaste
+./scripts/release-macos.sh --unsigned
+open dist/macos
+```
+
+Drag `OpenPaste.app` to Applications and open it. macOS asks for **Accessibility** permission, which OpenPaste needs to paste into other apps. Without it, choosing a card only copies it to the clipboard.
+
+macOS ties that permission to the app's signature, so an unsigned build has to be granted it again after each rebuild.
+
+### Windows 10 or 11
+
+```powershell
+git clone https://github.com/DeepenLau/OpenPaste.git
+cd OpenPaste
+$env:CGO_ENABLED = "0"
+go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
+.\OpenPaste.exe
+```
+
+## Keyboard shortcuts
+
+| Action | macOS | Windows |
+|---|---|---|
+| Show or hide the panel \* | `⇧⌘V` | `Ctrl+Shift+V` |
+| Paste the selected card | `Return` | `Enter` |
+| Paste as plain text \* | `⇧Return` | `Shift+Enter` |
+| Paste one of the first nine cards \* | `⌘1` – `⌘9` | `Ctrl+1` – `Ctrl+9` |
+| Copy without pasting | `⌘C` | `Ctrl+C` |
+| Previous or next Pinboard \* | `⌘←` / `⌘→` | `Ctrl+←` / `Ctrl+→` |
+| Extend the selection | `⇧←` / `⇧→` | `Shift+←` / `Shift+→` |
+| Search | `⌘F` | `Ctrl+F` |
+| Preview | `Space` | `Space` |
+| Edit | `⌘E` | `Ctrl+E` |
+| Rename | `⌘R` | `Ctrl+R` |
+| New text clip | `⌘N` | `Ctrl+N` |
+| Open a link or file | `⌘O` | `Ctrl+O` |
+| Delete, undo | `Delete`, `⌘Z` | `Delete`, `Ctrl+Z` |
+
+\* Can be changed in Settings. You can also set a shortcut there that pauses recording.
+
+## Privacy
+
+- **Local only.** No account, no sync, no telemetry. History is stored in a SQLite database on your computer. It is not encrypted.
+- **Network access is limited to two things.** Fetching titles and images for links you copy, and checking for updates. Each can be turned off in Settings.
+- **Passwords are skipped.** Content that password managers mark as confidential or temporary is not recorded by default, and you can exclude any app.
+- **Hidden from screen sharing.** The panel stays out of screenshots, recordings and shared screens unless you allow it.
+- **Protected storage on macOS.** Signed builds keep their data in an app group container, which macOS 15 and later stops other apps from reading. Unsigned builds, macOS 14 and Windows do not have this protection.
+
+## Development
+
+OpenPaste is written in pure Go without cgo. The interface is drawn on the GPU by [MyGo](https://github.com/egoist/mygo), and storage uses [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) with FTS5.
+
+```bash
+export CGO_ENABLED=0
+go run ./cmd/openpaste   # run from source
+go test ./...            # run the tests
+go vet ./...
+GOOS=windows go build -o /dev/null ./cmd/openpaste   # check the Windows build
+```
+
+Only one copy of OpenPaste can run at a time, so quit the installed one first. Set `OPENPASTE_DATA_DIR` to a scratch folder to keep your real history out of testing.
+
+| Path | Contents |
+|---|---|
+| `cmd/openpaste` | Entry point |
+| `internal/domain` | Core types and state logic, with no UI dependency |
+| `internal/storage` | SQLite, search index and file storage, with no UI dependency |
+| `internal/app` | Clipboard recording, pasting, link previews and settings |
+| `internal/platform` | macOS and Windows system calls |
+| `internal/ui` | Panel, settings, onboarding and translations |
+| `scripts` | Release, local install and benchmark scripts |
+
+The [technical design](docs/tech-design-p0.md) is written in Chinese.
+
+## Roadmap
+
+- First signed release, with automatic updates
+- Testing on real Windows hardware
+- A paste queue, for pasting several clips in order
+- Text recognition in images, so they can be searched
+- Locked Pinboards
+- macOS Shortcuts support
+
+Mobile apps and cloud sync are not planned.
+
+## Contributing
+
+Bug reports and pull requests are welcome. For larger changes, please [open an issue](https://github.com/DeepenLau/OpenPaste/issues) first so we can agree on the approach.
+
+Before sending a pull request:
+
+1. Run `go test ./...` and `go vet ./...`, and check that the Windows build compiles.
+2. Keep the code free of cgo, and keep `internal/domain` and `internal/storage` independent of the UI.
+3. Add both English and Simplified Chinese for any new interface text.
+4. Use only original icons, sounds and images, and never commit certificates or keys.
 
 ## License
 
