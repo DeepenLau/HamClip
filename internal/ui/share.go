@@ -2,11 +2,13 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
 
+	"github.com/DeepenLau/OpenPaste/internal/app"
 	"github.com/DeepenLau/OpenPaste/internal/domain"
 	"github.com/DeepenLau/OpenPaste/internal/platform"
 	"github.com/egoist/mygo"
@@ -31,7 +33,7 @@ func clearShareExports(dataDir string) {
 }
 
 func (a *openPasteApp) shareServices(ids []domain.ClipItemID) []shareMenuEntry {
-	if a.store == nil {
+	if a.store == nil || a.pasteService == nil {
 		return nil
 	}
 	var probe []platform.ShareItem
@@ -40,10 +42,20 @@ func (a *openPasteApp) shareServices(ids []domain.ClipItemID) []shareMenuEntry {
 			probe = append(probe, shareProbeItems(item, a.store.Blobs().ThumbPath)...)
 		}
 	}
-	if len(probe) == 0 {
-		return nil
-	}
 	services, err := platform.ShareServices(probe)
+	if err == nil && len(services) == 0 {
+		// The system offers nothing for a file this app cannot read, so ask
+		// again with what would really be shared.
+		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
+		probe, err = a.pasteService.ShareItems(ctx, ids, shareExportDir(a.dataDir))
+		cancel()
+		if errors.Is(err, app.ErrNothingToShare) {
+			return nil
+		}
+		if err == nil {
+			services, err = platform.ShareServices(probe)
+		}
+	}
 	if err != nil {
 		log.Printf("openpaste: list sharing services: %v", err)
 		return nil

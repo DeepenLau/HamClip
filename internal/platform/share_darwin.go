@@ -32,6 +32,9 @@ var (
 // named in the user's language. Files must exist, or AppKit offers none.
 // Call it on the main thread.
 func ShareServices(items []ShareItem) ([]ShareService, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
 	if err := initDarwinFrontApp(); err != nil {
 		return nil, err
 	}

@@ -31,17 +31,17 @@ func (s *PasteService) ShareItems(ctx context.Context, ids []domain.ClipItemID, 
 		}
 		switch item.Kind {
 		case domain.KindImage:
-			path, err := s.exportImage(item, exportDir)
+			path, err := s.exportImage(item, item.CustomTitle, exportDir)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, platform.ShareItem{File: path})
 		case domain.KindFile:
-			for _, path := range s.extractFilePaths(item) {
-				if _, err := os.Stat(path); err == nil {
-					out = append(out, platform.ShareItem{File: path})
-				}
+			files, err := s.shareFiles(item, exportDir)
+			if err != nil {
+				return nil, err
 			}
+			out = append(out, files...)
 		case domain.KindLink:
 			if url := extractLinkURL(item); url != "" {
 				out = append(out, platform.ShareItem{URL: url})
@@ -58,7 +58,44 @@ func (s *PasteService) ShareItems(ctx context.Context, ids []domain.ClipItemID, 
 	return out, nil
 }
 
-func (s *PasteService) exportImage(item domain.ClipItem, exportDir string) (string, error) {
+// shareFiles leaves out files the app cannot open. An image file may be gone
+// or belong to another app's container, which macOS lets others see but not
+// read; the copy captured with it is shared instead.
+func (s *PasteService) shareFiles(item domain.ClipItem, exportDir string) ([]platform.ShareItem, error) {
+	paths := s.extractFilePaths(item)
+	var out []platform.ShareItem
+	for _, path := range paths {
+		if f, err := os.Open(path); err == nil {
+			_ = f.Close()
+			out = append(out, platform.ShareItem{File: path})
+		}
+	}
+	if len(out) > 0 || len(paths) != 1 || !isImageFileName(paths[0]) {
+		return out, nil
+	}
+	if _, ok := ImageRepresentation(item); !ok {
+		return nil, nil
+	}
+	name := filepath.Base(paths[0])
+	path, err := s.exportImage(item, strings.TrimSuffix(name, filepath.Ext(name)), exportDir)
+	if err != nil {
+		return nil, err
+	}
+	return []platform.ShareItem{{File: path}}, nil
+}
+
+func isImageFileName(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".webp", ".bmp", ".heic":
+		return true
+	default:
+		return false
+	}
+}
+
+// exportImage names the folder by content, so asking again reuses the file
+// instead of piling up copies.
+func (s *PasteService) exportImage(item domain.ClipItem, title string, exportDir string) (string, error) {
 	rep, ok := ImageRepresentation(item)
 	if !ok {
 		return "", ErrNoImageData
@@ -67,14 +104,14 @@ func (s *PasteService) exportImage(item domain.ClipItem, exportDir string) (stri
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(exportDir, 0o700); err != nil {
+	dir := filepath.Join(exportDir, domain.HashBytes(data).String())
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp(exportDir, "image-")
-	if err != nil {
-		return "", err
+	path := filepath.Join(dir, shareFileName(title)+imageExtension(rep.Format))
+	if info, err := os.Stat(path); err == nil && info.Size() == int64(len(data)) {
+		return path, nil
 	}
-	path := filepath.Join(dir, shareFileName(item.CustomTitle)+imageExtension(rep.Format))
 	return path, os.WriteFile(path, data, 0o600)
 }
 
