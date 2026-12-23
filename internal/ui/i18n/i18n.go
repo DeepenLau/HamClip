@@ -123,11 +123,9 @@ const (
 	KeyButtonSave               Key = "button.save"
 	KeyButtonCreate             Key = "button.create"
 	KeyButtonDelete             Key = "button.delete"
-	KeyButtonApply              Key = "button.apply"
 	KeyButtonReset              Key = "button.reset"
 	KeyButtonClear              Key = "button.clear"
 	KeyButtonAdd                Key = "button.add"
-	KeyButtonRemove             Key = "button.remove"
 
 	KeyTrayShow          Key = "tray.show"
 	KeyTraySettings      Key = "tray.settings"
@@ -140,19 +138,19 @@ const (
 	KeySettingsTabShortcuts           Key = "settings.tab.shortcuts"
 	KeySettingsTabPrivacy             Key = "settings.tab.privacy"
 	KeySettingsTabData                Key = "settings.tab.data"
+	KeySettingsStateGeneral      Key = "settings.state.general"
+	KeySettingsStateAutoLanguage Key = "settings.state.auto_language"
+	KeySettingsStateShortcuts    Key = "settings.state.shortcuts"
+	KeySettingsStateIgnored      Key = "settings.state.ignored"
+	KeySettingsStateIgnoredNone  Key = "settings.state.ignored_none"
+	KeySettingsStateKeep         Key = "settings.state.keep"
+	KeySettingsStateKeepForever  Key = "settings.state.keep_forever"
+
 	KeySettingsOpenAtLogin            Key = "settings.general.open_at_login"
-	KeySettingsOpenAtLoginDesc        Key = "settings.general.open_at_login_desc"
-	KeySettingsShowTrayIcon           Key = "settings.general.show_tray_icon"
-	KeySettingsShowTrayIconDesc       Key = "settings.general.show_tray_icon_desc"
-	KeySettingsRetention              Key = "settings.general.retention"
-	KeySettingsRetentionDesc          Key = "settings.general.retention_desc"
-	KeySettingsRetention1Day          Key = "settings.general.retention.1_day"
-	KeySettingsRetention1Week         Key = "settings.general.retention.1_week"
-	KeySettingsRetention1Month        Key = "settings.general.retention.1_month"
-	KeySettingsRetention1Year         Key = "settings.general.retention.1_year"
-	KeySettingsRetentionForever       Key = "settings.general.retention.forever"
+	KeySettingsMenuBarIcon      Key = "settings.general.menu_bar_icon"
+	KeySettingsTaskbarIcon      Key = "settings.general.taskbar_icon"
 	KeySettingsSoundEffects           Key = "settings.general.sound"
-	KeySettingsSoundEffectsDesc       Key = "settings.general.sound_desc"
+	KeySettingsAlwaysPlainText        Key = "settings.general.always_plain"
 	KeySettingsAppearance             Key = "settings.general.appearance"
 	KeySettingsAppearanceSystem       Key = "settings.general.appearance.system"
 	KeySettingsAppearanceLight        Key = "settings.general.appearance.light"
@@ -161,55 +159,56 @@ const (
 	KeySettingsLanguageAuto           Key = "settings.general.language.auto"
 	KeySettingsLanguageZhHans         Key = "settings.general.language.zh_hans"
 	KeySettingsLanguageEn             Key = "settings.general.language.en"
-	KeySettingsAlwaysPlainText        Key = "settings.general.always_plain"
-	KeySettingsAlwaysPlainTextDesc    Key = "settings.general.always_plain_desc"
-	KeySettingsReopenBehavior         Key = "settings.general.reopen_behavior"
-	KeySettingsReopenClose            Key = "settings.general.reopen.close"
-	KeySettingsReopenNextPinboard     Key = "settings.general.reopen.next_pinboard"
 
-	KeySettingsShortcutsGlobalTitle   Key = "settings.shortcuts.global_title"
-	KeySettingsShortcutsNavTitle      Key = "settings.shortcuts.nav_title"
-	KeySettingsShortcutsModTitle      Key = "settings.shortcuts.mod_title"
 	KeySettingsToggleShortcut         Key = "settings.shortcuts.toggle"
-	KeySettingsToggleShortcutPlace    Key = "settings.shortcuts.toggle_placeholder"
-	KeySettingsPauseShortcut          Key = "settings.shortcuts.pause"
-	KeySettingsPauseShortcutPlace     Key = "settings.shortcuts.pause_placeholder"
-	KeySettingsPrevPinboardShortcut   Key = "settings.shortcuts.prev_pb"
-	KeySettingsNextPinboardShortcut   Key = "settings.shortcuts.next_pb"
+	KeySettingsReopenBehavior        Key = "settings.shortcuts.reopen"
+	KeySettingsReopenClose           Key = "settings.shortcuts.reopen.close"
+	KeySettingsReopenNextPinboard    Key = "settings.shortcuts.reopen.next_pinboard"
+	KeySettingsPinboardShortcuts     Key = "settings.shortcuts.pinboards"
 	KeySettingsPlainTextModifier      Key = "settings.shortcuts.plain_modifier"
 	KeySettingsQuickPasteModifier     Key = "settings.shortcuts.quick_modifier"
-	KeySettingsModShift               Key = "settings.shortcuts.mod.shift"
-	KeySettingsModAlt                 Key = "settings.shortcuts.mod.alt"
-	KeySettingsModCmdOrCtrl           Key = "settings.shortcuts.mod.cmd_or_ctrl"
-	KeySettingsShortcutSaved          Key = "settings.shortcuts.saved"
-	KeySettingsShortcutEmptyToggle    Key = "settings.shortcuts.error_empty_toggle"
-	KeySettingsShortcutDuplicate      Key = "settings.shortcuts.error_duplicate"
-	KeySettingsShortcutRegisterFailed Key = "settings.shortcuts.error_register"
+	KeySettingsPauseShortcut          Key = "settings.shortcuts.pause"
+	KeySettingsSlotToggle            Key = "settings.shortcuts.slot.toggle"
+	KeySettingsSlotPause             Key = "settings.shortcuts.slot.pause"
+	KeySettingsSlotPrev              Key = "settings.shortcuts.slot.prev"
+	KeySettingsSlotNext              Key = "settings.shortcuts.slot.next"
+	KeySettingsShortcutLabel         Key = "settings.shortcuts.label"
+	KeySettingsLabelled              Key = "settings.labelled"
+	KeySettingsShortcutUnset         Key = "settings.shortcuts.unset"
+	KeySettingsShortcutRecording     Key = "settings.shortcuts.recording"
+	KeySettingsShortcutNeedsModifier Key = "settings.shortcuts.error_modifier"
+	KeySettingsShortcutBadKey        Key = "settings.shortcuts.error_key"
+	KeySettingsShortcutReserved      Key = "settings.shortcuts.error_reserved"
+	KeySettingsShortcutConflict      Key = "settings.shortcuts.error_conflict"
+	KeySettingsShortcutFailed        Key = "settings.shortcuts.error_failed"
 
-	KeySettingsIgnoreConfidential     Key = "settings.privacy.ignore_confidential"
-	KeySettingsIgnoreConfidentialDesc Key = "settings.privacy.ignore_confidential_desc"
-	KeySettingsIgnoreTransient        Key = "settings.privacy.ignore_transient"
-	KeySettingsIgnoreTransientDesc    Key = "settings.privacy.ignore_transient_desc"
 	KeySettingsScreenSharing          Key = "settings.privacy.screen_sharing"
-	KeySettingsScreenSharingDesc      Key = "settings.privacy.screen_sharing_desc"
+	KeySettingsIgnoreConfidential     Key = "settings.privacy.ignore_confidential"
+	KeySettingsIgnoreTransient        Key = "settings.privacy.ignore_transient"
 	KeySettingsFetchLinkPreviews      Key = "settings.privacy.fetch_links"
-	KeySettingsFetchLinkPreviewsDesc  Key = "settings.privacy.fetch_links_desc"
-	KeySettingsIgnoredAppsTitle       Key = "settings.privacy.ignored_apps_title"
-	KeySettingsIgnoredAppsDesc        Key = "settings.privacy.ignored_apps_desc"
-	KeySettingsIgnoredAppsEmpty       Key = "settings.privacy.ignored_apps_empty"
-	KeySettingsIgnoredAppsQuickAdd    Key = "settings.privacy.ignored_apps_quick_add"
-	KeySettingsIgnoredAppsPlaceholder Key = "settings.privacy.ignored_apps_placeholder"
-	KeySettingsIgnoredAppsInvalid     Key = "settings.privacy.ignored_apps_invalid"
-	KeySettingsClearHistoryTitle      Key = "settings.privacy.clear_history_title"
-	KeySettingsClearHistoryDesc       Key = "settings.privacy.clear_history_desc"
-	KeySettingsClearHistoryBtn        Key = "settings.privacy.clear_history_btn"
-	KeySettingsClearHistoryConfirm    Key = "settings.privacy.clear_history_confirm"
+	KeySettingsIgnoredApps         Key = "settings.privacy.ignored_apps"
+	KeySettingsIgnoredAppAdd       Key = "settings.privacy.ignored_apps.add"
+	KeySettingsIgnoredAppRemove    Key = "settings.privacy.ignored_apps.remove"
+	KeySettingsIgnoredAppSearch    Key = "settings.privacy.ignored_apps.search"
+	KeySettingsIgnoredAppRecent    Key = "settings.privacy.ignored_apps.recent"
+	KeySettingsIgnoredAppInstalled Key = "settings.privacy.ignored_apps.installed"
+	KeySettingsIgnoredAppAsTyped   Key = "settings.privacy.ignored_apps.as_typed"
+	KeySettingsIgnoredAppNoMatch   Key = "settings.privacy.ignored_apps.no_match"
 
-	KeySettingsDataDirTitle           Key = "settings.data.dir_title"
-	KeySettingsDataDirDesc            Key = "settings.data.dir_desc"
+	KeySettingsRetention           Key = "settings.data.retention"
+	KeySettingsRetention1Day       Key = "settings.data.retention.1_day"
+	KeySettingsRetention1Week      Key = "settings.data.retention.1_week"
+	KeySettingsRetention1Month     Key = "settings.data.retention.1_month"
+	KeySettingsRetention1Year      Key = "settings.data.retention.1_year"
+	KeySettingsRetentionForever    Key = "settings.data.retention.forever"
+	KeySettingsClearHistory        Key = "settings.data.clear_history"
+	KeySettingsClearHistoryAsk     Key = "settings.data.clear_history.ask"
+	KeySettingsClearHistoryConfirm Key = "settings.data.clear_history.confirm"
+	KeySettingsClearHistoryDone    Key = "settings.data.clear_history.done"
+	KeySettingsDataFolder          Key = "settings.data.folder"
 	KeySettingsOpenDataFolder         Key = "settings.data.open_folder"
 	KeySettingsAutoCheckUpdates       Key = "settings.data.auto_updates"
-	KeySettingsAutoCheckUpdatesDesc   Key = "settings.data.auto_updates_desc"
+	KeySettingsVersion             Key = "settings.data.version"
 	KeySettingsCheckUpdatesBtn        Key = "settings.data.check_updates_btn"
 	KeySettingsCheckingUpdates        Key = "settings.data.checking_updates"
 	KeySettingsUpdaterDisabled        Key = "settings.data.updater_disabled"
@@ -219,9 +218,86 @@ const (
 	KeySettingsInstallUpdateBtn       Key = "settings.data.install_update_btn"
 	KeySettingsInstallingUpdate       Key = "settings.data.installing_update"
 	KeySettingsInstallFailed          Key = "settings.data.install_failed"
-	KeySettingsWelcomeGuideTitle      Key = "settings.data.welcome_guide_title"
-	KeySettingsWelcomeGuideDesc       Key = "settings.data.welcome_guide_desc"
-	KeySettingsShowWelcomeGuide       Key = "settings.data.show_welcome_guide"
+	KeySettingsWelcomeGuide        Key = "settings.data.welcome_guide"
+	KeySettingsOpenWelcomeGuide    Key = "settings.data.open_welcome_guide"
+
+	KeySettingsCapIdle             Key = "settings.cap.idle"
+	KeySettingsCapLoginOn          Key = "settings.cap.login_on"
+	KeySettingsCapLoginOff         Key = "settings.cap.login_off"
+	KeySettingsCapMenuBarOn        Key = "settings.cap.menu_bar_on"
+	KeySettingsCapMenuBarOff       Key = "settings.cap.menu_bar_off"
+	KeySettingsCapTaskbarOn        Key = "settings.cap.taskbar_on"
+	KeySettingsCapTaskbarOff       Key = "settings.cap.taskbar_off"
+	KeySettingsCapSoundOn          Key = "settings.cap.sound_on"
+	KeySettingsCapSoundOff         Key = "settings.cap.sound_off"
+	KeySettingsCapPlainOn          Key = "settings.cap.plain_on"
+	KeySettingsCapPlainOff         Key = "settings.cap.plain_off"
+	KeySettingsCapLookSystem       Key = "settings.cap.look_system"
+	KeySettingsCapLookLight        Key = "settings.cap.look_light"
+	KeySettingsCapLookDark         Key = "settings.cap.look_dark"
+	KeySettingsCapLanguage         Key = "settings.cap.language"
+	KeySettingsCapToggle           Key = "settings.cap.toggle"
+	KeySettingsCapReopenClose      Key = "settings.cap.reopen_close"
+	KeySettingsCapReopenNext       Key = "settings.cap.reopen_next"
+	KeySettingsCapPrevPinboard     Key = "settings.cap.prev_pinboard"
+	KeySettingsCapNextPinboard     Key = "settings.cap.next_pinboard"
+	KeySettingsCapPlainMod         Key = "settings.cap.plain_mod"
+	KeySettingsCapPlainModInverted Key = "settings.cap.plain_mod_inverted"
+	KeySettingsCapQuickMod         Key = "settings.cap.quick_mod"
+	KeySettingsCapPauseSet         Key = "settings.cap.pause_set"
+	KeySettingsCapPauseUnset       Key = "settings.cap.pause_unset"
+	KeySettingsCapSharingOn        Key = "settings.cap.sharing_on"
+	KeySettingsCapSharingOff       Key = "settings.cap.sharing_off"
+	KeySettingsCapConfidentialOn   Key = "settings.cap.confidential_on"
+	KeySettingsCapConfidentialOff  Key = "settings.cap.confidential_off"
+	KeySettingsCapTransientOn      Key = "settings.cap.transient_on"
+	KeySettingsCapTransientOff     Key = "settings.cap.transient_off"
+	KeySettingsCapLinksOn          Key = "settings.cap.links_on"
+	KeySettingsCapLinksOff         Key = "settings.cap.links_off"
+	KeySettingsCapAppsSome         Key = "settings.cap.apps_some"
+	KeySettingsCapAppsNone         Key = "settings.cap.apps_none"
+	KeySettingsCapKeep             Key = "settings.cap.keep"
+	KeySettingsCapKeepForever      Key = "settings.cap.keep_forever"
+	KeySettingsCapClear            Key = "settings.cap.clear"
+	KeySettingsCapClearDone        Key = "settings.cap.clear_done"
+	KeySettingsCapFolder           Key = "settings.cap.folder"
+	KeySettingsCapUpdatesOn        Key = "settings.cap.updates_on"
+	KeySettingsCapUpdatesOff       Key = "settings.cap.updates_off"
+	KeySettingsCapVersion          Key = "settings.cap.version"
+	KeySettingsCapGuide            Key = "settings.cap.guide"
+
+	KeySettingsDemoClock        Key = "settings.demo.clock"
+	KeySettingsDemoDocTitle     Key = "settings.demo.doc_title"
+	KeySettingsDemoDocBefore    Key = "settings.demo.doc_before"
+	KeySettingsDemoDocStrong    Key = "settings.demo.doc_strong"
+	KeySettingsDemoDocAfter     Key = "settings.demo.doc_after"
+	KeySettingsDemoSearch       Key = "settings.demo.search"
+	KeySettingsDemoTabHistory   Key = "settings.demo.tab_history"
+	KeySettingsDemoTabReplies   Key = "settings.demo.tab_replies"
+	KeySettingsDemoTabCommands  Key = "settings.demo.tab_commands"
+	KeySettingsDemoTabColors    Key = "settings.demo.tab_colors"
+	KeySettingsDemoAppChat      Key = "settings.demo.app_chat"
+	KeySettingsDemoAppBrowser   Key = "settings.demo.app_browser"
+	KeySettingsDemoAppImages    Key = "settings.demo.app_images"
+	KeySettingsDemoAppColor     Key = "settings.demo.app_color"
+	KeySettingsDemoAppNotes     Key = "settings.demo.app_notes"
+	KeySettingsDemoAppPasswords Key = "settings.demo.app_passwords"
+	KeySettingsDemoAppTool      Key = "settings.demo.app_tool"
+	KeySettingsDemoAge0         Key = "settings.demo.age_0"
+	KeySettingsDemoAge1         Key = "settings.demo.age_1"
+	KeySettingsDemoAge2         Key = "settings.demo.age_2"
+	KeySettingsDemoAge3         Key = "settings.demo.age_3"
+	KeySettingsDemoAge4         Key = "settings.demo.age_4"
+	KeySettingsDemoChatText     Key = "settings.demo.chat_text"
+	KeySettingsDemoLinkTitle    Key = "settings.demo.link_title"
+	KeySettingsDemoCharacters   Key = "settings.demo.characters"
+	KeySettingsDemoIgnoredText  Key = "settings.demo.ignored_text"
+	KeySettingsDemoNotRecorded  Key = "settings.demo.not_recorded"
+	KeySettingsDemoRecorded     Key = "settings.demo.recorded"
+	KeySettingsDemoNoHistory    Key = "settings.demo.no_history"
+	KeySettingsDemoSharedView   Key = "settings.demo.shared_view"
+	KeySettingsDemoPressAgain   Key = "settings.demo.press_again"
+	KeySettingsDemoPaused       Key = "settings.demo.paused"
 
 	KeyOnboardingTitle                Key = "onboarding.title"
 	KeyOnboardingStepProgress         Key = "onboarding.step_progress"
@@ -359,11 +435,9 @@ var catalog = map[Lang]map[Key]string{
 		KeyButtonSave:               "Save",
 		KeyButtonCreate:             "Create",
 		KeyButtonDelete:             "Delete",
-		KeyButtonApply:              "Apply",
-		KeyButtonReset:              "Reset",
+		KeyButtonReset:              "Reset to Default",
 		KeyButtonClear:              "Clear",
 		KeyButtonAdd:                "Add",
-		KeyButtonRemove:             "Remove",
 
 		KeyTrayShow:          "Show OpenPaste",
 		KeyTraySettings:      "Settings…",
@@ -376,19 +450,19 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsTabShortcuts:           "Shortcuts",
 		KeySettingsTabPrivacy:             "Privacy",
 		KeySettingsTabData:                "Data & Updates",
+		KeySettingsStateGeneral:      "%s, %s",
+		KeySettingsStateAutoLanguage: "auto language",
+		KeySettingsStateShortcuts:    "%s opens panel",
+		KeySettingsStateIgnored:      "Ignored apps: %d",
+		KeySettingsStateIgnoredNone:  "No ignored apps",
+		KeySettingsStateKeep:         "Keeps %s",
+		KeySettingsStateKeepForever:  "Keeps everything",
+
 		KeySettingsOpenAtLogin:            "Open at Login",
-		KeySettingsOpenAtLoginDesc:        "Automatically start OpenPaste in the background when you sign in.",
-		KeySettingsShowTrayIcon:           "Show Menu Bar / Tray Icon",
-		KeySettingsShowTrayIconDesc:       "Display quick controls in the system menu bar or notification area.",
-		KeySettingsRetention:              "History Retention",
-		KeySettingsRetentionDesc:          "Automatically prune older unpinned clips. Pinboard items are never removed.",
-		KeySettingsRetention1Day:          "1 Day",
-		KeySettingsRetention1Week:         "1 Week",
-		KeySettingsRetention1Month:        "1 Month",
-		KeySettingsRetention1Year:         "1 Year",
-		KeySettingsRetentionForever:       "Forever",
+		KeySettingsMenuBarIcon:      "Menu Bar Icon",
+		KeySettingsTaskbarIcon:      "Taskbar Icon",
 		KeySettingsSoundEffects:           "Sound Effects",
-		KeySettingsSoundEffectsDesc:       "Play subtle audio feedback when copying or pasting.",
+		KeySettingsAlwaysPlainText:        "Always Paste as Plain Text",
 		KeySettingsAppearance:             "Appearance",
 		KeySettingsAppearanceSystem:       "System",
 		KeySettingsAppearanceLight:        "Light",
@@ -397,67 +471,145 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsLanguageAuto:           "Auto",
 		KeySettingsLanguageZhHans:         "简体中文",
 		KeySettingsLanguageEn:             "English",
-		KeySettingsAlwaysPlainText:        "Always Paste as Plain Text",
-		KeySettingsAlwaysPlainTextDesc:    "Strip formatting on Return by default; hold the modifier key to keep rich formatting.",
-		KeySettingsReopenBehavior:         "Re-press Summon Hotkey",
+
+		KeySettingsToggleShortcut:        "Show or Hide Panel",
+		KeySettingsReopenBehavior:        "Press Again While Open",
 		KeySettingsReopenClose:            "Close Panel",
 		KeySettingsReopenNextPinboard:     "Next Pinboard",
+		KeySettingsPinboardShortcuts:     "Previous and Next Pinboard",
+		KeySettingsPlainTextModifier:     "Paste as Plain Text",
+		KeySettingsQuickPasteModifier:    "Quick Paste First 9",
+		KeySettingsPauseShortcut:         "Pause or Resume Capture",
+		KeySettingsSlotToggle:            "Show Panel",
+		KeySettingsSlotPause:             "Pause Capture",
+		KeySettingsSlotPrev:              "Previous Pinboard",
+		KeySettingsSlotNext:              "Next Pinboard",
+		KeySettingsShortcutLabel:         "%s shortcut: %s",
+		KeySettingsLabelled:              "%s: %s",
+		KeySettingsShortcutUnset:         "Click to set",
+		KeySettingsShortcutRecording:     "Press keys, Esc cancels",
+		KeySettingsShortcutNeedsModifier: "Include at least one of %s",
+		KeySettingsShortcutBadKey:        "This key cannot be used in a shortcut. Try another one.",
+		KeySettingsShortcutReserved:      "%s closes or quits apps. Try another combination.",
+		KeySettingsShortcutConflict:      "%s is already used for “%s”. Try another combination.",
+		KeySettingsShortcutFailed:        "Could not set %s: %v",
 
-		KeySettingsShortcutsGlobalTitle:   "Global Shortcuts",
-		KeySettingsShortcutsNavTitle:      "Pinboard Navigation",
-		KeySettingsShortcutsModTitle:      "Paste Modifiers",
-		KeySettingsToggleShortcut:         "Toggle Panel",
-		KeySettingsToggleShortcutPlace:    "e.g. CmdOrCtrl+Shift+V",
-		KeySettingsPauseShortcut:          "Pause / Resume Capture",
-		KeySettingsPauseShortcutPlace:     "Optional (e.g. CmdOrCtrl+Alt+P)",
-		KeySettingsPrevPinboardShortcut:   "Previous Pinboard",
-		KeySettingsNextPinboardShortcut:   "Next Pinboard",
-		KeySettingsPlainTextModifier:      "Plain Text Paste Modifier",
-		KeySettingsQuickPasteModifier:     "Quick Paste Modifier (1–9)",
-		KeySettingsModShift:               "Shift",
-		KeySettingsModAlt:                 "Alt",
-		KeySettingsModCmdOrCtrl:           "Cmd / Ctrl",
-		KeySettingsShortcutSaved:          "Shortcuts updated.",
-		KeySettingsShortcutEmptyToggle:    "Toggle Panel shortcut cannot be empty.",
-		KeySettingsShortcutDuplicate:      "Toggle Panel and Pause Capture shortcuts must be different.",
-		KeySettingsShortcutRegisterFailed: "Could not register shortcut \"%s\": %v",
-
+		KeySettingsScreenSharing:       "Show Panel While Sharing Screen",
 		KeySettingsIgnoreConfidential:     "Ignore Confidential Content",
-		KeySettingsIgnoreConfidentialDesc: "Skip password managers and concealed clipboard items automatically.",
-		KeySettingsIgnoreTransient:        "Ignore Transient & Auto-Generated Content",
-		KeySettingsIgnoreTransientDesc:    "Skip temporary clipboard entries created by background tools.",
-		KeySettingsScreenSharing:          "Show Panel During Screen Sharing & Recording",
-		KeySettingsScreenSharingDesc:      "When off, OpenPaste stays hidden from screen recordings and video calls.",
+		KeySettingsIgnoreTransient:     "Ignore Temporary Content",
 		KeySettingsFetchLinkPreviews:      "Fetch Link Previews",
-		KeySettingsFetchLinkPreviewsDesc:  "Load page titles, icons, and preview images for links. Turn off for fully offline mode with zero network requests.",
-		KeySettingsIgnoredAppsTitle:       "Ignored Applications",
-		KeySettingsIgnoredAppsDesc:        "Copies made inside these applications will not be recorded.",
-		KeySettingsIgnoredAppsEmpty:       "No ignored applications yet.",
-		KeySettingsIgnoredAppsQuickAdd:    "Quick add from recent apps:",
-		KeySettingsIgnoredAppsPlaceholder: "App ID (e.g. com.apple.keychainaccess or keepassxc.exe)",
-		KeySettingsIgnoredAppsInvalid:     "Enter a valid application identifier.",
-		KeySettingsClearHistoryTitle:      "Clear Clipboard History",
-		KeySettingsClearHistoryDesc:       "Remove all unpinned history items. Items saved in Pinboards are preserved.",
-		KeySettingsClearHistoryBtn:        "Clear Clipboard History…",
-		KeySettingsClearHistoryConfirm:    "Confirm Clear History",
+		KeySettingsIgnoredApps:         "Ignore These Apps",
+		KeySettingsIgnoredAppAdd:       "Add an app to ignore",
+		KeySettingsIgnoredAppRemove:    "Stop ignoring %s",
+		KeySettingsIgnoredAppSearch:    "Search, or type an app ID",
+		KeySettingsIgnoredAppRecent:    "Recently copied from",
+		KeySettingsIgnoredAppInstalled: "Installed apps",
+		KeySettingsIgnoredAppAsTyped:   "Ignore “%s”",
+		KeySettingsIgnoredAppNoMatch:   "No apps to add yet",
 
-		KeySettingsDataDirTitle:           "Local Data Directory",
-		KeySettingsDataDirDesc:            "All clipboard history, thumbnails, and settings stay strictly on your device.",
-		KeySettingsOpenDataFolder:         "Open Data Folder",
-		KeySettingsAutoCheckUpdates:       "Auto Check for Updates",
-		KeySettingsAutoCheckUpdatesDesc:   "Periodically check GitHub Releases for signed OpenPaste updates.",
-		KeySettingsCheckUpdatesBtn:        "Check for Updates",
+		KeySettingsRetention:           "Keep History",
+		KeySettingsRetention1Day:          "1 Day",
+		KeySettingsRetention1Week:         "1 Week",
+		KeySettingsRetention1Month:        "1 Month",
+		KeySettingsRetention1Year:         "1 Year",
+		KeySettingsRetentionForever:       "Forever",
+		KeySettingsClearHistory:        "Clear History",
+		KeySettingsClearHistoryAsk:     "Clear…",
+		KeySettingsClearHistoryConfirm: "Clear",
+		KeySettingsClearHistoryDone:    "Cleared",
+		KeySettingsDataFolder:          "Data Folder",
+		KeySettingsOpenDataFolder:      "Open Folder",
+		KeySettingsAutoCheckUpdates:    "Check for Updates Automatically",
+		KeySettingsVersion:             "Software Version",
+		KeySettingsCheckUpdatesBtn:     "Check Now",
 		KeySettingsCheckingUpdates:        "Checking for updates…",
-		KeySettingsUpdaterDisabled:        "Automatic updates are not configured in this build.",
-		KeySettingsUpToDate:               "You are running the latest version.",
-		KeySettingsUpdateAvailable:        "Update available: %s",
+		KeySettingsUpdaterDisabled:     "This build has no update source.",
+		KeySettingsUpToDate:            "You have the latest version.",
+		KeySettingsUpdateAvailable:     "New version: %s",
 		KeySettingsUpdateFailed:           "Update check failed: %v",
 		KeySettingsInstallUpdateBtn:       "Install & Relaunch",
-		KeySettingsInstallingUpdate:       "Downloading & installing update…",
+		KeySettingsInstallingUpdate:    "Installing update…",
 		KeySettingsInstallFailed:          "Update install failed: %v",
-		KeySettingsWelcomeGuideTitle:      "Welcome Guide",
-		KeySettingsWelcomeGuideDesc:       "Review the first-run setup and direct paste permissions anytime.",
-		KeySettingsShowWelcomeGuide:       "Show Welcome Guide",
+		KeySettingsWelcomeGuide:        "Welcome Guide",
+		KeySettingsOpenWelcomeGuide:    "Open Guide",
+
+		KeySettingsCapIdle:             "Point at a setting to see what it does above.",
+		KeySettingsCapLoginOn:          "Starts in the background when you sign in, without opening a window.",
+		KeySettingsCapLoginOff:         "Open OpenPaste yourself when you need it.",
+		KeySettingsCapMenuBarOn:        "The icon sits at the right of the menu bar. Open it to pause capture.",
+		KeySettingsCapMenuBarOff:       "No icon in the menu bar. The shortcut still opens the panel.",
+		KeySettingsCapTaskbarOn:        "The icon sits in the taskbar corner. Open it to pause capture.",
+		KeySettingsCapTaskbarOff:       "No icon in the taskbar corner. The shortcut still opens the panel.",
+		KeySettingsCapSoundOn:          "A soft sound when you copy or paste.",
+		KeySettingsCapSoundOff:         "No sound when you copy or paste.",
+		KeySettingsCapPlainOn:          "%s pastes without formatting. Hold %s to keep it.",
+		KeySettingsCapPlainOff:         "%s keeps the original bold and colors.",
+		KeySettingsCapLookSystem:       "Switches between light and dark with the system.",
+		KeySettingsCapLookLight:        "The panel and settings are always light.",
+		KeySettingsCapLookDark:         "The panel and settings are always dark.",
+		KeySettingsCapLanguage:         "Changes the words in the interface. Your clips stay as they are.",
+		KeySettingsCapToggle:           "Opens the panel from any app.",
+		KeySettingsCapReopenClose:      "Press the shortcut again while the panel is open to close it.",
+		KeySettingsCapReopenNext:       "Press the shortcut again while the panel is open for the next Pinboard.",
+		KeySettingsCapPrevPinboard:     "Goes to the previous Pinboard while the panel is open.",
+		KeySettingsCapNextPinboard:     "Goes to the next Pinboard while the panel is open.",
+		KeySettingsCapPlainMod:         "%s pastes the selected clip without formatting.",
+		KeySettingsCapPlainModInverted: "Always plain text is on, so %s keeps the formatting.",
+		KeySettingsCapQuickMod:         "Press %s and a number to paste that clip while the panel is open.",
+		KeySettingsCapPauseSet:         "Press once to pause capture, and again to resume.",
+		KeySettingsCapPauseUnset:       "Not set. Click on the right to record one.",
+		KeySettingsCapSharingOn:        "People you share your screen with can see your clipboard.",
+		KeySettingsCapSharingOff:       "People you share your screen with cannot see your clipboard.",
+		KeySettingsCapConfidentialOn:   "What password managers copy leaves no record.",
+		KeySettingsCapConfidentialOff:  "Passwords go into history too, where anyone at your screen can read them.",
+		KeySettingsCapTransientOn:      "What other tools write on their own leaves no record.",
+		KeySettingsCapTransientOff:     "What other tools write on their own is recorded too.",
+		KeySettingsCapLinksOn:          "Gets the page title and a preview image when you copy a link.",
+		KeySettingsCapLinksOff:         "Shows the address only and never goes online for a link.",
+		KeySettingsCapAppsSome:         "What you copy in these apps leaves no record.",
+		KeySettingsCapAppsNone:         "Copies from every app are recorded for now.",
+		KeySettingsCapKeep:             "History older than %s is cleaned up. Pinboard items stay.",
+		KeySettingsCapKeepForever:      "History stays for good and is never cleaned up.",
+		KeySettingsCapClear:            "Clearing cannot be undone. Pinboard items stay.",
+		KeySettingsCapClearDone:        "History is cleared. Pinboard items are still there.",
+		KeySettingsCapFolder:           "Everything stays on this computer: %s",
+		KeySettingsCapUpdatesOn:        "Looks for signed new versions on GitHub from time to time.",
+		KeySettingsCapUpdatesOff:       "Goes online only when you click “Check Now”.",
+		KeySettingsCapVersion:          "You can also check right now.",
+		KeySettingsCapGuide:            "Read the introduction and the paste permission again.",
+
+		KeySettingsDemoClock:        "Wed 14:50",
+		KeySettingsDemoDocTitle:     "Reply to the team",
+		KeySettingsDemoDocBefore:    "Confirm the plan ",
+		KeySettingsDemoDocStrong:    "by Friday 18:00",
+		KeySettingsDemoDocAfter:     ".",
+		KeySettingsDemoSearch:       "Search",
+		KeySettingsDemoTabHistory:   "History",
+		KeySettingsDemoTabReplies:   "Replies",
+		KeySettingsDemoTabCommands:  "Commands",
+		KeySettingsDemoTabColors:    "Colors",
+		KeySettingsDemoAppChat:      "Chat",
+		KeySettingsDemoAppBrowser:   "Browser",
+		KeySettingsDemoAppImages:    "Images",
+		KeySettingsDemoAppColor:     "Color",
+		KeySettingsDemoAppNotes:     "Notes",
+		KeySettingsDemoAppPasswords: "Passwords",
+		KeySettingsDemoAppTool:      "Utility",
+		KeySettingsDemoAge0:         "now",
+		KeySettingsDemoAge1:         "3d",
+		KeySettingsDemoAge2:         "12d",
+		KeySettingsDemoAge3:         "2mo",
+		KeySettingsDemoAge4:         "2y",
+		KeySettingsDemoChatText:     "Confirm the plan by Friday 18:00",
+		KeySettingsDemoLinkTitle:    "Coast walks",
+		KeySettingsDemoCharacters:   "%d chars",
+		KeySettingsDemoIgnoredText:  "Anything copied here",
+		KeySettingsDemoNotRecorded:  "Not recorded",
+		KeySettingsDemoRecorded:     "Recorded",
+		KeySettingsDemoNoHistory:    "No history yet",
+		KeySettingsDemoSharedView:   "What others see",
+		KeySettingsDemoPressAgain:   "press again",
+		KeySettingsDemoPaused:       "Paused",
 
 		KeyOnboardingTitle:               "Welcome to OpenPaste",
 		KeyOnboardingStepProgress:        "Step %d of %d",
@@ -594,11 +746,9 @@ var catalog = map[Lang]map[Key]string{
 		KeyButtonSave:               "保存",
 		KeyButtonCreate:             "创建",
 		KeyButtonDelete:             "删除",
-		KeyButtonApply:              "应用",
-		KeyButtonReset:              "重置",
+		KeyButtonReset:              "恢复默认",
 		KeyButtonClear:              "清除",
 		KeyButtonAdd:                "添加",
-		KeyButtonRemove:             "移除",
 
 		KeyTrayShow:          "显示 OpenPaste",
 		KeyTraySettings:      "设置…",
@@ -611,76 +761,77 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsTabShortcuts:           "快捷键",
 		KeySettingsTabPrivacy:             "隐私",
 		KeySettingsTabData:                "数据与更新",
+		KeySettingsStateGeneral:      "%s，%s",
+		KeySettingsStateAutoLanguage: "自动语言",
+		KeySettingsStateShortcuts:    "%s 呼出面板",
+		KeySettingsStateIgnored:      "忽略 %d 个应用",
+		KeySettingsStateIgnoredNone:  "没有忽略的应用",
+		KeySettingsStateKeep:         "保留 %s",
+		KeySettingsStateKeepForever:  "永久保留历史",
+
 		KeySettingsOpenAtLogin:            "开机启动",
-		KeySettingsOpenAtLoginDesc:        "登录系统后自动在后台启动 OpenPaste。",
-		KeySettingsShowTrayIcon:           "显示菜单栏 / 托盘图标",
-		KeySettingsShowTrayIconDesc:       "在系统菜单栏或任务栏托盘区域显示快捷入口。",
-		KeySettingsRetention:              "历史保留时长",
-		KeySettingsRetentionDesc:          "自动清理超期的未固定历史记录，Pinboard 中的条目不受影响。",
+		KeySettingsMenuBarIcon:      "菜单栏图标",
+		KeySettingsTaskbarIcon:      "托盘图标",
+		KeySettingsSoundEffects:     "提示音",
+		KeySettingsAlwaysPlainText:        "始终粘贴为纯文本",
+		KeySettingsAppearance:       "外观",
+		KeySettingsAppearanceSystem:       "跟随系统",
+		KeySettingsAppearanceLight:        "浅色",
+		KeySettingsAppearanceDark:         "深色",
+		KeySettingsLanguage:         "语言",
+		KeySettingsLanguageAuto:           "自动",
+		KeySettingsLanguageZhHans:         "简体中文",
+		KeySettingsLanguageEn:             "English",
+
+		KeySettingsToggleShortcut:         "呼出或隐藏面板",
+		KeySettingsReopenBehavior:        "面板打开时再按一次",
+		KeySettingsReopenClose:            "关闭面板",
+		KeySettingsReopenNextPinboard:    "换到下一个 Pinboard",
+		KeySettingsPinboardShortcuts:     "上一个和下一个 Pinboard",
+		KeySettingsPlainTextModifier:     "粘贴为纯文本",
+		KeySettingsQuickPasteModifier:    "快速粘贴前 9 条",
+		KeySettingsPauseShortcut:         "暂停或恢复记录",
+		KeySettingsSlotToggle:            "呼出面板",
+		KeySettingsSlotPause:             "暂停记录",
+		KeySettingsSlotPrev:              "上一个 Pinboard",
+		KeySettingsSlotNext:              "下一个 Pinboard",
+		KeySettingsShortcutLabel:         "%s快捷键：%s",
+		KeySettingsLabelled:              "%s：%s",
+		KeySettingsShortcutUnset:         "点按设置",
+		KeySettingsShortcutRecording:     "按下新组合，Esc 取消",
+		KeySettingsShortcutNeedsModifier: "至少要包含 %s 中的一个键",
+		KeySettingsShortcutBadKey:        "这个键不能用作快捷键，换一个试试",
+		KeySettingsShortcutReserved:      "%s 是系统用来关闭或退出应用的，换一个组合",
+		KeySettingsShortcutConflict:      "%s 已用于“%s”，换一个组合",
+		KeySettingsShortcutFailed:        "无法设置快捷键 %s：%v",
+
+		KeySettingsScreenSharing:       "录屏和共享屏幕时显示面板",
+		KeySettingsIgnoreConfidential:     "忽略机密内容",
+		KeySettingsIgnoreTransient:     "忽略临时内容",
+		KeySettingsFetchLinkPreviews:      "抓取链接预览",
+		KeySettingsIgnoredApps:         "忽略这些应用",
+		KeySettingsIgnoredAppAdd:       "添加要忽略的应用",
+		KeySettingsIgnoredAppRemove:    "不再忽略 %s",
+		KeySettingsIgnoredAppSearch:    "搜索，或输入应用标识",
+		KeySettingsIgnoredAppRecent:    "最近复制过内容的应用",
+		KeySettingsIgnoredAppInstalled: "已安装的应用",
+		KeySettingsIgnoredAppAsTyped:   "忽略“%s”",
+		KeySettingsIgnoredAppNoMatch:   "还没有可添加的应用",
+
+		KeySettingsRetention:           "保留历史",
 		KeySettingsRetention1Day:          "1 天",
 		KeySettingsRetention1Week:         "1 周",
 		KeySettingsRetention1Month:        "1 个月",
 		KeySettingsRetention1Year:         "1 年",
 		KeySettingsRetentionForever:       "永久",
-		KeySettingsSoundEffects:           "音效反馈",
-		KeySettingsSoundEffectsDesc:       "复制或粘贴时播放轻微提示音。",
-		KeySettingsAppearance:             "界面外观",
-		KeySettingsAppearanceSystem:       "跟随系统",
-		KeySettingsAppearanceLight:        "浅色",
-		KeySettingsAppearanceDark:         "深色",
-		KeySettingsLanguage:               "界面语言",
-		KeySettingsLanguageAuto:           "自动",
-		KeySettingsLanguageZhHans:         "简体中文",
-		KeySettingsLanguageEn:             "English",
-		KeySettingsAlwaysPlainText:        "始终粘贴为纯文本",
-		KeySettingsAlwaysPlainTextDesc:    "默认按 Return 去格式粘贴，按住修饰键可保留原始格式。",
-		KeySettingsReopenBehavior:         "面板已打开时再按呼出键",
-		KeySettingsReopenClose:            "关闭面板",
-		KeySettingsReopenNextPinboard:     "切换下一个 Pinboard",
-
-		KeySettingsShortcutsGlobalTitle:   "全局快捷键",
-		KeySettingsShortcutsNavTitle:      "Pinboard 切换",
-		KeySettingsShortcutsModTitle:      "粘贴修饰键",
-		KeySettingsToggleShortcut:         "呼出或隐藏面板",
-		KeySettingsToggleShortcutPlace:    "例如 CmdOrCtrl+Shift+V",
-		KeySettingsPauseShortcut:          "暂停 / 恢复采集",
-		KeySettingsPauseShortcutPlace:     "可选（例如 CmdOrCtrl+Alt+P）",
-		KeySettingsPrevPinboardShortcut:   "上一个 Pinboard",
-		KeySettingsNextPinboardShortcut:   "下一个 Pinboard",
-		KeySettingsPlainTextModifier:      "纯文本粘贴修饰键",
-		KeySettingsQuickPasteModifier:     "Quick Paste 修饰键（1–9）",
-		KeySettingsModShift:               "Shift",
-		KeySettingsModAlt:                 "Alt",
-		KeySettingsModCmdOrCtrl:           "Cmd / Ctrl",
-		KeySettingsShortcutSaved:          "快捷键已更新。",
-		KeySettingsShortcutEmptyToggle:    "呼出面板快捷键不能为空。",
-		KeySettingsShortcutDuplicate:      "呼出面板与暂停采集快捷键不能相同。",
-		KeySettingsShortcutRegisterFailed: "无法注册快捷键「%s」：%v",
-
-		KeySettingsIgnoreConfidential:     "忽略机密内容",
-		KeySettingsIgnoreConfidentialDesc: "自动跳过密码管理器及带机密标记的剪贴板写入。",
-		KeySettingsIgnoreTransient:        "忽略临时与自动生成内容",
-		KeySettingsIgnoreTransientDesc:    "自动跳过工具软件写入的临时剪贴板内容。",
-		KeySettingsScreenSharing:          "屏幕共享和录屏时显示面板",
-		KeySettingsScreenSharingDesc:      "关闭时，系统录屏与视频会议共享屏幕不会拍到剪贴板面板。",
-		KeySettingsFetchLinkPreviews:      "抓取链接预览",
-		KeySettingsFetchLinkPreviewsDesc:  "后台获取网页标题、图标与预览图；关闭后进入完全离线模式，零外网请求。",
-		KeySettingsIgnoredAppsTitle:       "忽略应用列表",
-		KeySettingsIgnoredAppsDesc:        "来自以下应用的复制内容不会被记录。",
-		KeySettingsIgnoredAppsEmpty:       "暂未添加忽略应用。",
-		KeySettingsIgnoredAppsQuickAdd:    "从最近使用的应用快捷添加：",
-		KeySettingsIgnoredAppsPlaceholder: "应用标识（例如 com.apple.keychainaccess 或 keepassxc.exe）",
-		KeySettingsIgnoredAppsInvalid:     "请输入有效的应用标识。",
-		KeySettingsClearHistoryTitle:      "清空剪贴板历史",
-		KeySettingsClearHistoryDesc:       "清除全部未固定历史记录，Pinboard 内条目会完整保留。",
-		KeySettingsClearHistoryBtn:        "清空剪贴板历史…",
-		KeySettingsClearHistoryConfirm:    "确认清空历史",
-
-		KeySettingsDataDirTitle:           "本地数据目录",
-		KeySettingsDataDirDesc:            "所有剪贴板历史、缩略图与设置均严格保存在本机。",
-		KeySettingsOpenDataFolder:         "打开数据文件夹",
+		KeySettingsClearHistory:        "清空历史",
+		KeySettingsClearHistoryAsk:     "清空…",
+		KeySettingsClearHistoryConfirm: "清空",
+		KeySettingsClearHistoryDone:    "已清空",
+		KeySettingsDataFolder:          "数据文件夹",
+		KeySettingsOpenDataFolder:      "打开文件夹",
 		KeySettingsAutoCheckUpdates:       "自动检查更新",
-		KeySettingsAutoCheckUpdatesDesc:   "定期从 GitHub Releases 检查已签名的 OpenPaste 新版本。",
+		KeySettingsVersion:             "软件版本",
 		KeySettingsCheckUpdatesBtn:        "检查更新",
 		KeySettingsCheckingUpdates:        "正在检查更新…",
 		KeySettingsUpdaterDisabled:        "当前构建未启用自动更新源。",
@@ -690,9 +841,86 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsInstallUpdateBtn:       "安装并重启",
 		KeySettingsInstallingUpdate:       "正在下载并安装更新…",
 		KeySettingsInstallFailed:          "安装更新失败：%v",
-		KeySettingsWelcomeGuideTitle:      "欢迎引导",
-		KeySettingsWelcomeGuideDesc:       "随时重新查看首次使用说明与直接粘贴权限引导。",
-		KeySettingsShowWelcomeGuide:       "显示欢迎引导",
+		KeySettingsWelcomeGuide:        "欢迎引导",
+		KeySettingsOpenWelcomeGuide:    "打开引导",
+
+		KeySettingsCapIdle:             "把指针移到一项设置上，上面会演示它的效果。",
+		KeySettingsCapLoginOn:          "登录后自动在后台启动，不弹出窗口。",
+		KeySettingsCapLoginOff:         "需要时自己打开 OpenPaste。",
+		KeySettingsCapMenuBarOn:        "图标在菜单栏右侧，点开可以暂停记录。",
+		KeySettingsCapMenuBarOff:       "菜单栏不再显示图标，仍可用快捷键呼出面板。",
+		KeySettingsCapTaskbarOn:        "图标在任务栏角落，点开可以暂停记录。",
+		KeySettingsCapTaskbarOff:       "任务栏角落不再显示图标，仍可用快捷键呼出面板。",
+		KeySettingsCapSoundOn:          "复制和粘贴时轻响一声。",
+		KeySettingsCapSoundOff:         "复制和粘贴时不出声。",
+		KeySettingsCapPlainOn:          "按 %s 贴出来不带格式，按住 %s 才保留格式。",
+		KeySettingsCapPlainOff:         "按 %s 贴出来保留原来的加粗和颜色。",
+		KeySettingsCapLookSystem:       "跟着系统切换浅色和深色。",
+		KeySettingsCapLookLight:        "面板和设置一直用浅色。",
+		KeySettingsCapLookDark:         "面板和设置一直用深色。",
+		KeySettingsCapLanguage:         "界面上的文字换成所选语言，剪贴内容不变。",
+		KeySettingsCapToggle:           "在任何应用里都能呼出面板。",
+		KeySettingsCapReopenClose:      "面板开着时再按一次呼出键，面板收起。",
+		KeySettingsCapReopenNext:       "面板开着时再按一次呼出键，换到下一个 Pinboard。",
+		KeySettingsCapPrevPinboard:     "面板打开时，往前换一个 Pinboard。",
+		KeySettingsCapNextPinboard:     "面板打开时，往后换一个 Pinboard。",
+		KeySettingsCapPlainMod:         "选中条目后按 %s，贴出来不带格式。",
+		KeySettingsCapPlainModInverted: "已设为始终纯文本，按 %s 反而保留格式。",
+		KeySettingsCapQuickMod:         "面板打开时，按 %s 加数字直接粘贴对应的条目。",
+		KeySettingsCapPauseSet:         "按一次暂停记录，再按一次恢复。",
+		KeySettingsCapPauseUnset:       "还没有设置，需要时点右侧录一个。",
+		KeySettingsCapSharingOn:        "共享屏幕时，对方能看到你的剪贴板。",
+		KeySettingsCapSharingOff:       "共享屏幕时，对方看不到你的剪贴板。",
+		KeySettingsCapConfidentialOn:   "密码管理器写入的内容不会留下记录。",
+		KeySettingsCapConfidentialOff:  "密码也会出现在历史里，看到屏幕的人都能看见。",
+		KeySettingsCapTransientOn:      "其他工具自动写入的内容不会留下记录。",
+		KeySettingsCapTransientOff:     "其他工具自动写入的内容也会记录。",
+		KeySettingsCapLinksOn:          "复制链接后获取网页标题和预览图。",
+		KeySettingsCapLinksOff:         "只显示网址，不再为链接访问网络。",
+		KeySettingsCapAppsSome:         "在这些应用里复制的内容不会留下记录。",
+		KeySettingsCapAppsNone:         "目前记录所有应用里的复制。",
+		KeySettingsCapKeep:             "超过 %s的历史会自动清理，Pinboard 里的条目不受影响。",
+		KeySettingsCapKeepForever:      "历史一直保留，不自动清理。",
+		KeySettingsCapClear:            "清空后无法恢复，Pinboard 里的条目会保留。",
+		KeySettingsCapClearDone:        "历史已清空，Pinboard 里的条目还在。",
+		KeySettingsCapFolder:           "所有内容只存在本机：%s",
+		KeySettingsCapUpdatesOn:        "定期从 GitHub 获取已签名的新版本。",
+		KeySettingsCapUpdatesOff:       "只在你点“检查更新”时联网。",
+		KeySettingsCapVersion:          "也可以现在检查一次。",
+		KeySettingsCapGuide:            "重新查看使用说明和粘贴权限。",
+
+		KeySettingsDemoClock:        "周三 14:50",
+		KeySettingsDemoDocTitle:     "写给团队的回复",
+		KeySettingsDemoDocBefore:    "请在",
+		KeySettingsDemoDocStrong:    "周五 18:00 前",
+		KeySettingsDemoDocAfter:     "确认排期",
+		KeySettingsDemoSearch:       "搜索",
+		KeySettingsDemoTabHistory:   "历史",
+		KeySettingsDemoTabReplies:   "常用回复",
+		KeySettingsDemoTabCommands:  "命令",
+		KeySettingsDemoTabColors:    "配色",
+		KeySettingsDemoAppChat:      "聊天",
+		KeySettingsDemoAppBrowser:   "浏览器",
+		KeySettingsDemoAppImages:    "图片",
+		KeySettingsDemoAppColor:     "颜色",
+		KeySettingsDemoAppNotes:     "备忘",
+		KeySettingsDemoAppPasswords: "密码",
+		KeySettingsDemoAppTool:      "小工具",
+		KeySettingsDemoAge0:         "刚刚",
+		KeySettingsDemoAge1:         "3 天前",
+		KeySettingsDemoAge2:         "12 天前",
+		KeySettingsDemoAge3:         "2 个月前",
+		KeySettingsDemoAge4:         "2 年前",
+		KeySettingsDemoChatText:     "请在周五 18:00 前确认排期",
+		KeySettingsDemoLinkTitle:    "海岸步道",
+		KeySettingsDemoCharacters:   "%d 个字符",
+		KeySettingsDemoIgnoredText:  "在这里复制的内容",
+		KeySettingsDemoNotRecorded:  "不记录",
+		KeySettingsDemoRecorded:     "已记录",
+		KeySettingsDemoNoHistory:    "还没有历史",
+		KeySettingsDemoSharedView:   "对方看到的画面",
+		KeySettingsDemoPressAgain:   "再按一次",
+		KeySettingsDemoPaused:       "已暂停",
 
 		KeyOnboardingTitle:               "欢迎使用 OpenPaste",
 		KeyOnboardingStepProgress:        "第 %d 步，共 %d 步",

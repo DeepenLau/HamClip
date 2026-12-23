@@ -244,18 +244,23 @@ func renderOnboardingWinSetupStep(c *mygoui.Context, lang i18n.Lang, hooks onboa
 		mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingWinSetupTitle)).FontSize(18).Bold().TextColor(theme.Text)
 		mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingWinSetupBody)).FontSize(13).LineHeight(1.45).TextColor(theme.TextMuted)
 
-		renderSettingsSwitchRow(
-			c,
-			"onboarding-open-at-login",
-			i18n.T(lang, i18n.KeySettingsOpenAtLogin),
-			i18n.T(lang, i18n.KeySettingsOpenAtLoginDesc),
-			hooks.Settings.OpenAtLogin,
-			func(val bool) {
-				if hooks.OnToggleOpenAtLogin != nil {
-					hooks.OnToggleOpenAtLogin(val)
-				}
-			},
-		)
+		openAtLogin := hooks.Settings.OpenAtLogin
+		mygoui.Row(c).FillWidth().AlignItems(mygoui.Center).Gap(14).Children(func() {
+			title := i18n.T(lang, i18n.KeySettingsOpenAtLogin)
+			label := mygoui.Column(c).Key("onboarding-open-at-login-label").Grow(1).Shrink(1).Gap(2).Cursor(mygoui.CursorPointer)
+			label.Children(func() {
+				mygoui.Text(c, title).FontSize(13).Bold().TextColor(theme.Text)
+				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsCapLoginOn)).FontSize(11.5).TextColor(theme.TextMuted)
+			})
+			toggle := mygoui.Switch(c.Key("onboarding-open-at-login"), &openAtLogin).Label(title)
+			if label.Clicked() {
+				openAtLogin = !openAtLogin
+				toggle.SetChanged()
+			}
+			if toggle.Changed() && hooks.OnToggleOpenAtLogin != nil {
+				hooks.OnToggleOpenAtLogin(openAtLogin)
+			}
+		})
 
 		mygoui.Box(c).
 			Padding(10, 14).

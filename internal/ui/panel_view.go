@@ -1046,60 +1046,6 @@ func reorderPinboardIDs(pinboards []domain.Pinboard, draggedID domain.PinboardID
 	return reorderComparableIDs(ids, draggedID, targetID)
 }
 
-func parsePanelShortcut(raw string, fallbackMod mygoui.Modifiers, fallbackKey mygoui.Key) (mygoui.Modifiers, mygoui.Key) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return fallbackMod, fallbackKey
-	}
-	var mods mygoui.Modifiers
-	var key mygoui.Key
-	for _, token := range strings.Split(trimmed, "+") {
-		part := strings.TrimSpace(token)
-		if part == "" {
-			continue
-		}
-		switch strings.ToLower(part) {
-		case "cmdorctrl", "cmd", "command", "super", "meta":
-			mods |= mygoui.Cmd
-		case "ctrl", "control":
-			mods |= mygoui.Ctrl
-		case "shift":
-			mods |= mygoui.Shift
-		case "alt", "option":
-			mods |= mygoui.Alt
-		case "left":
-			key = mygoui.KeyLeft
-		case "right":
-			key = mygoui.KeyRight
-		case "up":
-			key = mygoui.KeyUp
-		case "down":
-			key = mygoui.KeyDown
-		case "home":
-			key = mygoui.KeyHome
-		case "end":
-			key = mygoui.KeyEnd
-		case "tab":
-			key = mygoui.KeyTab
-		case "enter", "return":
-			key = mygoui.KeyEnter
-		default:
-			if len(part) == 1 {
-				ch := strings.ToUpper(part)[0]
-				if ch >= 'A' && ch <= 'Z' {
-					key = mygoui.KeyA + mygoui.Key(ch-'A')
-				} else if ch >= '0' && ch <= '9' {
-					key = mygoui.Key0 + mygoui.Key(ch-'0')
-				}
-			}
-		}
-	}
-	if key == 0 {
-		return fallbackMod, fallbackKey
-	}
-	return mods, key
-}
-
 func dateRangeLabel(lang i18n.Lang, r domain.DateRangeFilter) string {
 	switch r {
 	case domain.DateRangeToday:

@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/DeepenLau/OpenPaste/internal/app"
 	"github.com/DeepenLau/OpenPaste/internal/domain"
@@ -10,27 +11,51 @@ import (
 	mygoui "github.com/egoist/mygo/ui"
 )
 
-type settingsTab int
-
 const (
-	settingsTabGeneral settingsTab = iota
-	settingsTabShortcuts
-	settingsTabPrivacy
-	settingsTabData
+	settingsWindowWidth  = 884
+	settingsWindowHeight = 632
+
+	settingsSidebarWidth float32 = 208
+	settingsPageInset    float32 = 8
+	settingsPageRadius   float32 = 19
+	settingsPageWidth            = settingsWindowWidth - settingsSidebarWidth - settingsPageInset
+	settingsRowHeight    float32 = 45
+	// settingsTitleBarHeight is the strip of the sidebar that holds macOS's
+	// window buttons and drags the window.
+	settingsTitleBarHeight float32 = 56
 )
 
+// settingsHoverDwell is how long the pointer rests on a row before the
+// preview turns to it, so that passing over rows does not flicker.
+const settingsHoverDwell = 110 * time.Millisecond
+
 type settingsViewState struct {
-	ActiveTab           settingsTab
-	DraftsInitialized   bool
-	ToggleShortcutDraft string
-	PauseShortcutDraft  string
-	PrevPinboardDraft   string
-	NextPinboardDraft   string
-	ShortcutError       string
-	ShortcutSuccess     string
-	IgnoredAppInput     string
-	IgnoredAppError     string
-	ConfirmClearHistory    bool
+	Section int
+	// Focus is the setting the preview shows.
+	Focus settingID
+	// Recording is the slot that takes the next key press.
+	Recording shortcutSlot
+	// PressedAway is set while the pointer presses something other than the
+	// button that records. The release ends the recording: ending it on the
+	// press would move what is pressed from under the pointer.
+	PressedAway bool
+	// Error says why a shortcut was refused.
+	Error string
+	Clear clearState
+
+	AddingApp    bool
+	AppQuery     string
+	AppHighlight int
+	AppList      mygoui.ListState
+
+	// Hovered is the setting under the pointer since HoveredAt, and
+	// Dwelled whether it has had the preview since.
+	Hovered   settingID
+	HoveredAt time.Time
+	Dwelled   bool
+	// KeyFocused is the setting that holds the keyboard focus.
+	KeyFocused settingID
+
 	UpdateChecking         bool
 	UpdateInstalling       bool
 	UpdateAvailableVersion string
@@ -38,21 +63,41 @@ type settingsViewState struct {
 	UpdateError            string
 }
 
-func (s *settingsViewState) syncShortcutDrafts(cfg app.Settings) {
-	s.DraftsInitialized = true
-	s.ToggleShortcutDraft = cfg.ToggleShortcut
-	s.PauseShortcutDraft = cfg.PauseShortcut
-	s.PrevPinboardDraft = cfg.PrevPinboardShortcut
-	s.NextPinboardDraft = cfg.NextPinboardShortcut
+// record moves the recorder to slot, slotNone to stop. onRecording hears of
+// it only as recording begins and ends, so its calls always come in pairs.
+func (st *settingsViewState) record(slot shortcutSlot, onRecording func(active bool)) {
+	was, is := st.Recording != slotNone, slot != slotNone
+	st.Recording, st.PressedAway = slot, false
+	if was != is && onRecording != nil {
+		onRecording(is)
+	}
+}
+
+// reset leaves behind what belonged to the section or the visit before.
+func (st *settingsViewState) reset(onRecording func(active bool)) {
+	st.record(slotNone, onRecording)
+	st.Focus, st.KeyFocused, st.Hovered = settingNone, settingNone, settingNone
+	st.Error = ""
+	st.Clear = clearIdle
+	st.AddingApp = false
 }
 
 type settingsViewHooks struct {
-	Settings          app.Settings
-	SourceApps        []domain.SourceApp
-	DataDir           string
-	State             *settingsViewState
-	OnUpdateSettings  func(mutate func(*app.Settings)) error
-	OnApplyShortcuts  func(toggle, pause, prevPB, nextPB string) error
+	GOOS       string
+	Version    string
+	Settings   app.Settings
+	DataDir    string
+	SourceApps []domain.SourceApp
+	// Installed is nil where the system's apps cannot be ignored by their
+	// installed ID.
+	Installed *installedApps
+	Bitmaps   *BitmapCache
+	State     *settingsViewState
+
+	OnUpdateSettings func(mutate func(*app.Settings)) error
+	OnApplyShortcut  func(slot shortcutSlot, acc string) error
+	// OnRecording is told when the recorder starts and stops listening.
+	OnRecording       func(active bool)
 	OnClearHistory    func()
 	OnOpenDataFolder  func()
 	OnCheckForUpdates func()
@@ -60,834 +105,611 @@ type settingsViewHooks struct {
 	OnOpenOnboarding  func()
 }
 
-type segmentOption struct {
-	Key   string
-	Value string
-	Label string
+type settingsColors struct {
+	Ink, Muted, SideMuted mygoui.Color
+	Line                  mygoui.Color
+	Well, WellStrong      mygoui.Color
+	Drop, Edge            mygoui.Color
+	On, Off               mygoui.Color
+	Bad, BadInk           mygoui.Color
+	Popover               mygoui.Color
+}
+
+func settingsColorsFor(dark bool) settingsColors {
+	colors := settingsColors{Ink: cardTextColor(dark), Muted: cardMutedColor(dark), Well: panelHoverFill(dark)}
+	if dark {
+		colors.SideMuted = mygoui.Hex("#bcc4ce")
+		colors.Line = mygoui.Hex("#ffffff1a")
+		colors.WellStrong = mygoui.Hex("#ffffff20")
+		colors.Drop, colors.Edge = mygoui.Hex("#ffffff2e"), mygoui.Hex("#ffffff33")
+		colors.On, colors.Off = mygoui.Hex("#2ea87c"), mygoui.Hex("#ffffff33")
+		colors.Bad, colors.BadInk = mygoui.Hex("#ff9a92"), mygoui.Hex("#2a0805")
+		colors.Popover = mygoui.Hex("#262a31")
+		return colors
+	}
+	colors.SideMuted = mygoui.Hex("#38414b")
+	colors.Line = mygoui.Hex("#0f131817")
+	colors.WellStrong = mygoui.Hex("#0f131817")
+	colors.Drop, colors.Edge = mygoui.Hex("#ffffff"), mygoui.Hex("#0000002e")
+	colors.On, colors.Off = mygoui.Hex("#13875f"), mygoui.Hex("#0f131838")
+	colors.Bad, colors.BadInk = mygoui.Hex("#b3261e"), mygoui.Hex("#ffffff")
+	colors.Popover = mygoui.Hex("#fbfcfd")
+	return colors
+}
+
+func settingsSlabColor(c *mygoui.Context, dark bool) mygoui.Color {
+	if c.Vibrancy() && !dark {
+		return mygoui.Hex("#eef3f8c4")
+	}
+	return panelSlabColor(c, dark)
+}
+
+// settingsView is one frame of the settings window.
+type settingsView struct {
+	c        *mygoui.Context
+	hooks    settingsViewHooks
+	st       *settingsViewState
+	settings app.Settings
+	lang     i18n.Lang
+	dark     bool
+	colors   settingsColors
+
+	// hovered and focused are the settings that the frame finds under the
+	// pointer and with the keyboard focus.
+	hovered settingID
+	focused settingID
 }
 
 func renderSettingsView(c *mygoui.Context, hooks settingsViewHooks) {
 	applyAppearanceTheme(c, hooks.Settings.Appearance)
-	lang := resolveViewLang(c, hooks.Settings.Locale)
-	theme := c.Theme()
-	c.Root().Background(theme.Background)
-
-	st := hooks.State
-	if st == nil {
-		st = &settingsViewState{}
+	dark := c.Theme().Dark
+	v := &settingsView{
+		c: c, hooks: hooks, st: hooks.State, settings: hooks.Settings,
+		lang: resolveViewLang(c, hooks.Settings.Locale), dark: dark, colors: settingsColorsFor(dark),
 	}
-	if !st.DraftsInitialized {
-		st.syncShortcutDrafts(hooks.Settings)
-	}
+	c.Root().Background(settingsSlabColor(c, dark))
+	mygoui.Row(c).Key("settings-root").Fill().AlignItems(mygoui.Stretch).ObserveInput(v.watchPress).Children(func() {
+		v.sidebar()
+		v.page()
+	})
+}
 
-	updateSetting := func(mutate func(*app.Settings)) {
-		if hooks.OnUpdateSettings != nil {
-			_ = hooks.OnUpdateSettings(mutate)
+func (v *settingsView) watchPress(ev mygoui.InputEvent) {
+	switch {
+	case ev.Kind == mygoui.InputPointerDown:
+		v.st.PressedAway = v.st.Recording != slotNone
+	case ev.Kind == mygoui.InputPointerUp && v.st.PressedAway:
+		v.st.Error = ""
+		v.stopRecording()
+	}
+}
+
+func (v *settingsView) update(mutate func(*app.Settings)) {
+	// The app logs an error and puts the old value back, which the row then
+	// shows.
+	_ = v.hooks.OnUpdateSettings(mutate)
+	v.c.AnimationFrame()
+}
+
+type settingsTabMatch struct{}
+
+func (v *settingsView) sidebar() {
+	c := v.c
+	top := settingsTitleBarHeight
+	if v.hooks.GOOS != "darwin" {
+		top = 14
+	}
+	mygoui.Column(c).Key("settings-sidebar").Width(settingsSidebarWidth).FillHeight().Shrink(0).Padding(top, 4, 14, 10).Children(func() {
+		if v.hooks.GOOS == "darwin" {
+			mygoui.Box(c).Key("settings-drag").Absolute().Top(0).Left(0).Right(0).Height(settingsTitleBarHeight).DragWindow()
 		}
+		tabs := mygoui.TabsBase(c, &v.st.Section, len(settingsSections))
+		tabs.List.Column().Vertical().Gap(3).FillWidth().Label(i18n.T(v.lang, i18n.KeySettingsTitle)).Children(func() {
+			for i, section := range settingsSections {
+				v.sidebarTab(tabs.Tab(i), section, i == v.st.Section)
+			}
+		})
+		if tabs.List.Changed() {
+			v.st.reset(v.hooks.OnRecording)
+			c.AnimationFrame()
+		}
+	})
+}
+
+func (v *settingsView) sidebarTab(tab mygoui.Element, section settingsSection, active bool) {
+	c := v.c
+	title, state := i18n.T(v.lang, section.Title), section.State(v.settings, v.lang, v.hooks.GOOS)
+	tab.FillWidth().Height(54).Padding(0, 12, 0, 11).Gap(11).Radius(15).AlignItems(mygoui.Center).
+		Label(title).Description(state).FocusRingColor(v.colors.On)
+	if !active && tab.Hovered() {
+		tab.Background(v.colors.Well)
 	}
-
-	mygoui.Column(c).Key("settings-root").Fill().Children(func() {
-		renderSettingsTabBar(c, lang, st)
-
-		mygoui.Scroll(c).Key("settings-scroll").Grow(1).FillWidth().Children(func() {
-			mygoui.Column(c).FillWidth().Padding(18, 22, 24, 22).Gap(14).Children(func() {
-				switch st.ActiveTab {
-				case settingsTabGeneral:
-					renderSettingsGeneralTab(c, lang, hooks.Settings, updateSetting)
-				case settingsTabShortcuts:
-					renderSettingsShortcutsTab(c, lang, hooks.Settings, st, hooks.OnApplyShortcuts, updateSetting)
-				case settingsTabPrivacy:
-					renderSettingsPrivacyTab(c, lang, hooks, st, updateSetting)
-				case settingsTabData:
-					renderSettingsDataTab(c, lang, hooks, st, updateSetting)
-				}
-			})
+	tab.Children(func() {
+		iconColor, weight := v.colors.SideMuted, 500
+		if active {
+			iconColor, weight = v.colors.Ink, 600
+			renderSlidingPill(c, settingsTabMatch{}, 15, panelActiveFill(v.dark))
+		}
+		mygoui.Icon(c, section.Icon).Size(19, 19).Shrink(0).TextColor(iconColor)
+		mygoui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+			mygoui.Text(c, title).FontSize(14).FixedLineHeight(19).FontWeight(weight).TextColor(v.colors.Ink).SingleLine()
+			mygoui.Text(c, state).FontSize(12).FixedLineHeight(16).TextColor(v.colors.SideMuted).SingleLine()
 		})
 	})
 }
 
-func renderSettingsTabBar(c *mygoui.Context, lang i18n.Lang, st *settingsViewState) {
-	theme := c.Theme()
-	tabs := []struct {
-		tab   settingsTab
-		key   string
-		label string
-	}{
-		{tab: settingsTabGeneral, key: "settings-tab-general", label: i18n.T(lang, i18n.KeySettingsTabGeneral)},
-		{tab: settingsTabShortcuts, key: "settings-tab-shortcuts", label: i18n.T(lang, i18n.KeySettingsTabShortcuts)},
-		{tab: settingsTabPrivacy, key: "settings-tab-privacy", label: i18n.T(lang, i18n.KeySettingsTabPrivacy)},
-		{tab: settingsTabData, key: "settings-tab-data", label: i18n.T(lang, i18n.KeySettingsTabData)},
+func (v *settingsView) page() {
+	c := v.c
+	edge := mygoui.RGBA(0, 0, 0, 0.12)
+	if v.dark {
+		edge = mygoui.RGBA(1, 1, 1, 0.14)
 	}
-
-	mygoui.Row(c).
-		Key("settings-tab-bar").
-		FillWidth().
-		Shrink(0).
-		Padding(12, 22).
-		Gap(8).
-		Background(theme.Surface).
-		BorderWidth(0, 0, 1, 0).
-		BorderColor(theme.Border).
-		AlignItems(mygoui.Center).
+	mygoui.Column(c).Key("settings-page").Grow(1).Shrink(1).Margin(settingsPageInset, settingsPageInset, settingsPageInset, 0).
+		Radius(settingsPageRadius).Clip().Background(cardSurfaceColor(c, false)).
+		Shadow(0, 2, 10, 0, mygoui.RGBA(0, 0, 0, 0.08)).Shadow(0, 0, 0, 0.5, edge).
 		Children(func() {
-			for _, item := range tabs {
-				t := item
-				active := st.ActiveTab == t.tab
-				bg := mygoui.Transparent
-				fg := theme.TextMuted
-				border := mygoui.Transparent
-				if active {
-					bg = theme.Accent.Alpha(0.16)
-					fg = theme.Accent
-					border = theme.Accent.Alpha(0.45)
-				}
+			scene := buildPreviewScene(v.previewInput())
+			renderPreview(c, scene, v.lang, settingsPageWidth)
+			v.caption(scene.Caption)
 
-				btn := mygoui.ButtonBase(c).
-					Key(t.key).
-					Height(30).
-					Padding(0, 14).
-					Radius(8).
-					Background(bg).
-					Border(1, border).
-					Cursor(mygoui.CursorPointer).
-					Label(t.label).
-					Children(func() {
-						txt := mygoui.Text(c, t.label).FontSize(13).TextColor(fg)
-						if active {
-							txt.Bold()
-						}
-					})
-				if btn.Clicked() {
-					st.ActiveTab = t.tab
-				}
-			}
-		})
-}
-
-func renderSettingsGeneralTab(
-	c *mygoui.Context,
-	lang i18n.Lang,
-	cfg app.Settings,
-	update func(func(*app.Settings)),
-) {
-	renderSettingsCard(c, func() {
-		renderSettingsSwitchRow(
-			c,
-			"switch-open-at-login",
-			i18n.T(lang, i18n.KeySettingsOpenAtLogin),
-			i18n.T(lang, i18n.KeySettingsOpenAtLoginDesc),
-			cfg.OpenAtLogin,
-			func(val bool) {
-				update(func(s *app.Settings) { s.OpenAtLogin = val })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSwitchRow(
-			c,
-			"switch-show-tray",
-			i18n.T(lang, i18n.KeySettingsShowTrayIcon),
-			i18n.T(lang, i18n.KeySettingsShowTrayIconDesc),
-			cfg.ShowTrayIcon,
-			func(val bool) {
-				update(func(s *app.Settings) { s.ShowTrayIcon = val })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSwitchRow(
-			c,
-			"switch-sound",
-			i18n.T(lang, i18n.KeySettingsSoundEffects),
-			i18n.T(lang, i18n.KeySettingsSoundEffectsDesc),
-			cfg.SoundEnabled,
-			func(val bool) {
-				update(func(s *app.Settings) { s.SoundEnabled = val })
-			},
-		)
-	})
-
-	renderSettingsCard(c, func() {
-		renderSettingsSegmentRow(
-			c,
-			i18n.T(lang, i18n.KeySettingsRetention),
-			i18n.T(lang, i18n.KeySettingsRetentionDesc),
-			[]segmentOption{
-				{Key: "retention-1_day", Value: string(app.Retention1Day), Label: i18n.T(lang, i18n.KeySettingsRetention1Day)},
-				{Key: "retention-1_week", Value: string(app.Retention1Week), Label: i18n.T(lang, i18n.KeySettingsRetention1Week)},
-				{Key: "retention-1_month", Value: string(app.Retention1Month), Label: i18n.T(lang, i18n.KeySettingsRetention1Month)},
-				{Key: "retention-1_year", Value: string(app.Retention1Year), Label: i18n.T(lang, i18n.KeySettingsRetention1Year)},
-				{Key: "retention-forever", Value: string(app.RetentionForever), Label: i18n.T(lang, i18n.KeySettingsRetentionForever)},
-			},
-			string(cfg.Retention),
-			func(v string) {
-				update(func(s *app.Settings) { s.Retention = app.RetentionPolicy(v) })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSegmentRow(
-			c,
-			i18n.T(lang, i18n.KeySettingsAppearance),
-			"",
-			[]segmentOption{
-				{Key: "appearance-system", Value: string(app.AppearanceSystem), Label: i18n.T(lang, i18n.KeySettingsAppearanceSystem)},
-				{Key: "appearance-light", Value: string(app.AppearanceLight), Label: i18n.T(lang, i18n.KeySettingsAppearanceLight)},
-				{Key: "appearance-dark", Value: string(app.AppearanceDark), Label: i18n.T(lang, i18n.KeySettingsAppearanceDark)},
-			},
-			string(cfg.Appearance),
-			func(v string) {
-				update(func(s *app.Settings) { s.Appearance = app.AppearanceMode(v) })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSegmentRow(
-			c,
-			i18n.T(lang, i18n.KeySettingsLanguage),
-			"",
-			[]segmentOption{
-				{Key: "locale-auto", Value: string(app.LocaleAuto), Label: i18n.T(lang, i18n.KeySettingsLanguageAuto)},
-				{Key: "locale-zh-Hans", Value: string(app.LocaleZhHans), Label: i18n.T(lang, i18n.KeySettingsLanguageZhHans)},
-				{Key: "locale-en", Value: string(app.LocaleEn), Label: i18n.T(lang, i18n.KeySettingsLanguageEn)},
-			},
-			string(cfg.Locale),
-			func(v string) {
-				update(func(s *app.Settings) { s.Locale = app.LocaleChoice(v) })
-			},
-		)
-	})
-
-	renderSettingsCard(c, func() {
-		renderSettingsSwitchRow(
-			c,
-			"switch-always-plain",
-			i18n.T(lang, i18n.KeySettingsAlwaysPlainText),
-			i18n.T(lang, i18n.KeySettingsAlwaysPlainTextDesc),
-			cfg.AlwaysPastePlainText,
-			func(val bool) {
-				update(func(s *app.Settings) { s.AlwaysPastePlainText = val })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSegmentRow(
-			c,
-			i18n.T(lang, i18n.KeySettingsReopenBehavior),
-			"",
-			[]segmentOption{
-				{Key: "reopen-close", Value: string(app.ReopenClose), Label: i18n.T(lang, i18n.KeySettingsReopenClose)},
-				{Key: "reopen-next_pinboard", Value: string(app.ReopenNextPinboard), Label: i18n.T(lang, i18n.KeySettingsReopenNextPinboard)},
-			},
-			string(cfg.ReopenBehavior),
-			func(v string) {
-				update(func(s *app.Settings) { s.ReopenBehavior = app.ReopenAction(v) })
-			},
-		)
-	})
-}
-
-func renderSettingsShortcutsTab(
-	c *mygoui.Context,
-	lang i18n.Lang,
-	cfg app.Settings,
-	st *settingsViewState,
-	onApplyShortcuts func(toggle, pause, prevPB, nextPB string) error,
-	update func(func(*app.Settings)),
-) {
-	theme := c.Theme()
-
-	applyShortcuts := func(toggle, pause, prevPB, nextPB string) {
-		toggle = strings.TrimSpace(toggle)
-		pause = strings.TrimSpace(pause)
-		prevPB = strings.TrimSpace(prevPB)
-		nextPB = strings.TrimSpace(nextPB)
-
-		if toggle == "" {
-			st.ShortcutError = i18n.T(lang, i18n.KeySettingsShortcutEmptyToggle)
-			st.ShortcutSuccess = ""
-			return
-		}
-		if pause != "" && strings.EqualFold(toggle, pause) {
-			st.ShortcutError = i18n.T(lang, i18n.KeySettingsShortcutDuplicate)
-			st.ShortcutSuccess = ""
-			return
-		}
-		if prevPB == "" {
-			prevPB = app.DefaultPrevPinboardShortcut
-		}
-		if nextPB == "" {
-			nextPB = app.DefaultNextPinboardShortcut
-		}
-
-		var err error
-		if onApplyShortcuts != nil {
-			err = onApplyShortcuts(toggle, pause, prevPB, nextPB)
-		} else {
-			update(func(s *app.Settings) {
-				s.ToggleShortcut = toggle
-				s.PauseShortcut = pause
-				s.PrevPinboardShortcut = prevPB
-				s.NextPinboardShortcut = nextPB
-			})
-		}
-		if err != nil {
-			st.ShortcutError = err.Error()
-			st.ShortcutSuccess = ""
-			return
-		}
-
-		st.ToggleShortcutDraft = toggle
-		st.PauseShortcutDraft = pause
-		st.PrevPinboardDraft = prevPB
-		st.NextPinboardDraft = nextPB
-		st.ShortcutError = ""
-		st.ShortcutSuccess = i18n.T(lang, i18n.KeySettingsShortcutSaved)
-	}
-
-	if st.ShortcutError != "" {
-		mygoui.Box(c).
-			Key("shortcut-error-banner").
-			FillWidth().
-			Padding(8, 12).
-			Radius(8).
-			Background(mygoui.Hex("#DC2626").Alpha(0.14)).
-			Border(1, mygoui.Hex("#DC2626").Alpha(0.45)).
-			Children(func() {
-				mygoui.Text(c, st.ShortcutError).FontSize(12).TextColor(mygoui.Hex("#DC2626"))
-			})
-	} else if st.ShortcutSuccess != "" {
-		mygoui.Box(c).
-			Key("shortcut-success-banner").
-			FillWidth().
-			Padding(8, 12).
-			Radius(8).
-			Background(theme.Accent.Alpha(0.12)).
-			Border(1, theme.Accent.Alpha(0.35)).
-			Children(func() {
-				mygoui.Text(c, st.ShortcutSuccess).FontSize(12).TextColor(theme.Accent)
-			})
-	}
-
-	renderSettingsCard(c, func() {
-		mygoui.Text(c, i18n.T(lang, i18n.KeySettingsShortcutsGlobalTitle)).FontSize(12).Bold().TextColor(theme.TextMuted)
-
-		mygoui.Column(c).FillWidth().Gap(6).Children(func() {
-			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsToggleShortcut)).FontSize(13).Bold().TextColor(theme.Text)
-			mygoui.Row(c).FillWidth().Gap(8).AlignItems(mygoui.Center).Children(func() {
-				inp := mygoui.TextInput(c.Key("shortcut-toggle-input"), &st.ToggleShortcutDraft).
-					Grow(1).
-					Placeholder(i18n.T(lang, i18n.KeySettingsToggleShortcutPlace)).
-					Label(i18n.T(lang, i18n.KeySettingsToggleShortcut))
-				if inp.Submitted() {
-					applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-				if mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyButtonApply)).
-					Key("shortcut-toggle-apply").
-					Label(i18n.T(lang, i18n.KeySettingsToggleShortcut) + " " + i18n.T(lang, i18n.KeyButtonApply)).
-					Clicked() {
-					applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-				if mygoui.Button(c, i18n.T(lang, i18n.KeyButtonReset)).
-					Key("shortcut-toggle-reset").
-					Label(i18n.T(lang, i18n.KeySettingsToggleShortcut) + " " + i18n.T(lang, i18n.KeyButtonReset)).
-					Clicked() {
-					applyShortcuts(domain.DefaultToggleShortcut, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-			})
-		})
-
-		renderSettingsDivider(c)
-
-		mygoui.Column(c).FillWidth().Gap(6).Children(func() {
-			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsPauseShortcut)).FontSize(13).Bold().TextColor(theme.Text)
-			mygoui.Row(c).FillWidth().Gap(8).AlignItems(mygoui.Center).Children(func() {
-				inp := mygoui.TextInput(c.Key("shortcut-pause-input"), &st.PauseShortcutDraft).
-					Grow(1).
-					Placeholder(i18n.T(lang, i18n.KeySettingsPauseShortcutPlace)).
-					Label(i18n.T(lang, i18n.KeySettingsPauseShortcut))
-				if inp.Submitted() {
-					applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-				if mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyButtonApply)).
-					Key("shortcut-pause-apply").
-					Label(i18n.T(lang, i18n.KeySettingsPauseShortcut) + " " + i18n.T(lang, i18n.KeyButtonApply)).
-					Clicked() {
-					applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-				if mygoui.Button(c, i18n.T(lang, i18n.KeyButtonClear)).
-					Key("shortcut-pause-clear").
-					Label(i18n.T(lang, i18n.KeySettingsPauseShortcut) + " " + i18n.T(lang, i18n.KeyButtonClear)).
-					Clicked() {
-					applyShortcuts(st.ToggleShortcutDraft, "", st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-			})
-		})
-	})
-
-	renderSettingsCard(c, func() {
-		mygoui.Text(c, i18n.T(lang, i18n.KeySettingsShortcutsNavTitle)).FontSize(12).Bold().TextColor(theme.TextMuted)
-
-		mygoui.Row(c).FillWidth().Gap(12).AlignItems(mygoui.Center).Children(func() {
-			mygoui.Column(c).Grow(1).Gap(4).Children(func() {
-				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsPrevPinboardShortcut)).FontSize(12.5).Bold().TextColor(theme.Text)
-				inp := mygoui.TextInput(c.Key("shortcut-prev-pb-input"), &st.PrevPinboardDraft).
-					FillWidth().
-					Label(i18n.T(lang, i18n.KeySettingsPrevPinboardShortcut))
-				if inp.Submitted() {
-					applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-			})
-			mygoui.Column(c).Grow(1).Gap(4).Children(func() {
-				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsNextPinboardShortcut)).FontSize(12.5).Bold().TextColor(theme.Text)
-				inp := mygoui.TextInput(c.Key("shortcut-next-pb-input"), &st.NextPinboardDraft).
-					FillWidth().
-					Label(i18n.T(lang, i18n.KeySettingsNextPinboardShortcut))
-				if inp.Submitted() {
-					applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-				}
-			})
-		})
-
-		mygoui.Row(c).FillWidth().Justify(mygoui.End).Gap(8).Children(func() {
-			if mygoui.Button(c, i18n.T(lang, i18n.KeyButtonReset)).
-				Key("shortcut-nav-reset").
-				Label(i18n.T(lang, i18n.KeySettingsShortcutsNavTitle) + " " + i18n.T(lang, i18n.KeyButtonReset)).
-				Clicked() {
-				applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, app.DefaultPrevPinboardShortcut, app.DefaultNextPinboardShortcut)
-			}
-			if mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyButtonApply)).
-				Key("shortcut-nav-apply").
-				Label(i18n.T(lang, i18n.KeySettingsShortcutsNavTitle) + " " + i18n.T(lang, i18n.KeyButtonApply)).
-				Clicked() {
-				applyShortcuts(st.ToggleShortcutDraft, st.PauseShortcutDraft, st.PrevPinboardDraft, st.NextPinboardDraft)
-			}
-		})
-	})
-
-	renderSettingsCard(c, func() {
-		mygoui.Text(c, i18n.T(lang, i18n.KeySettingsShortcutsModTitle)).FontSize(12).Bold().TextColor(theme.TextMuted)
-
-		renderSettingsSegmentRow(
-			c,
-			i18n.T(lang, i18n.KeySettingsPlainTextModifier),
-			"",
-			[]segmentOption{
-				{Key: "plain-mod-shift", Value: string(app.ModShift), Label: i18n.T(lang, i18n.KeySettingsModShift)},
-				{Key: "plain-mod-alt", Value: string(app.ModAlt), Label: i18n.T(lang, i18n.KeySettingsModAlt)},
-				{Key: "plain-mod-cmd_or_ctrl", Value: string(app.ModCmdOrCtrl), Label: i18n.T(lang, i18n.KeySettingsModCmdOrCtrl)},
-			},
-			string(cfg.PlainTextModifier),
-			func(v string) {
-				update(func(s *app.Settings) { s.PlainTextModifier = app.ModifierChoice(v) })
-			},
-		)
-
-		renderSettingsDivider(c)
-
-		renderSettingsSegmentRow(
-			c,
-			i18n.T(lang, i18n.KeySettingsQuickPasteModifier),
-			"",
-			[]segmentOption{
-				{Key: "quick-mod-cmd_or_ctrl", Value: string(app.ModCmdOrCtrl), Label: i18n.T(lang, i18n.KeySettingsModCmdOrCtrl)},
-				{Key: "quick-mod-alt", Value: string(app.ModAlt), Label: i18n.T(lang, i18n.KeySettingsModAlt)},
-			},
-			string(cfg.QuickPasteModifier),
-			func(v string) {
-				update(func(s *app.Settings) { s.QuickPasteModifier = app.ModifierChoice(v) })
-			},
-		)
-	})
-}
-
-func renderSettingsPrivacyTab(
-	c *mygoui.Context,
-	lang i18n.Lang,
-	hooks settingsViewHooks,
-	st *settingsViewState,
-	update func(func(*app.Settings)),
-) {
-	theme := c.Theme()
-	cfg := hooks.Settings
-
-	renderSettingsCard(c, func() {
-		renderSettingsSwitchRow(
-			c,
-			"switch-ignore-confidential",
-			i18n.T(lang, i18n.KeySettingsIgnoreConfidential),
-			i18n.T(lang, i18n.KeySettingsIgnoreConfidentialDesc),
-			cfg.IgnoreConfidential,
-			func(val bool) {
-				update(func(s *app.Settings) { s.IgnoreConfidential = val })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSwitchRow(
-			c,
-			"switch-ignore-transient",
-			i18n.T(lang, i18n.KeySettingsIgnoreTransient),
-			i18n.T(lang, i18n.KeySettingsIgnoreTransientDesc),
-			cfg.IgnoreTransient,
-			func(val bool) {
-				update(func(s *app.Settings) { s.IgnoreTransient = val })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSwitchRow(
-			c,
-			"switch-screen-sharing",
-			i18n.T(lang, i18n.KeySettingsScreenSharing),
-			i18n.T(lang, i18n.KeySettingsScreenSharingDesc),
-			cfg.ShowDuringScreenSharing,
-			func(val bool) {
-				update(func(s *app.Settings) { s.ShowDuringScreenSharing = val })
-			},
-		)
-		renderSettingsDivider(c)
-		renderSettingsSwitchRow(
-			c,
-			"switch-link-previews",
-			i18n.T(lang, i18n.KeySettingsFetchLinkPreviews),
-			i18n.T(lang, i18n.KeySettingsFetchLinkPreviewsDesc),
-			cfg.FetchLinkPreviews,
-			func(val bool) {
-				update(func(s *app.Settings) { s.FetchLinkPreviews = val })
-			},
-		)
-	})
-
-	renderSettingsCard(c, func() {
-		mygoui.Text(c, i18n.T(lang, i18n.KeySettingsIgnoredAppsTitle)).FontSize(13).Bold().TextColor(theme.Text)
-		mygoui.Text(c, i18n.T(lang, i18n.KeySettingsIgnoredAppsDesc)).FontSize(11.5).TextColor(theme.TextMuted)
-
-		addIgnoredApp := func(raw string) {
-			parsed, err := domain.ParseAppID(raw)
-			if err != nil {
-				st.IgnoredAppError = i18n.T(lang, i18n.KeySettingsIgnoredAppsInvalid)
-				return
-			}
-			st.IgnoredAppError = ""
-			st.IgnoredAppInput = ""
-			update(func(s *app.Settings) {
-				s.IgnoredApps = append(s.IgnoredApps, parsed)
-			})
-		}
-
-		if len(cfg.IgnoredApps) == 0 {
-			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsIgnoredAppsEmpty)).FontSize(12).TextColor(theme.TextMuted)
-		} else {
-			mygoui.Column(c).FillWidth().Gap(6).Children(func() {
-				for _, id := range cfg.IgnoredApps {
-					appID := id
-					mygoui.Row(c).
-						Key("ignored-row-"+string(appID)).
-						FillWidth().
-						Padding(6, 10).
-						Radius(7).
-						Background(theme.Background).
-						Border(1, theme.Border).
-						AlignItems(mygoui.Center).
-						Children(func() {
-							mygoui.Text(c, string(appID)).Grow(1).FontSize(12.5).TextColor(theme.Text)
-							removeBtn := mygoui.Button(c, i18n.T(lang, i18n.KeyButtonRemove)).
-								Key("remove-ignored-" + string(appID)).
-								Label(i18n.T(lang, i18n.KeyButtonRemove) + " " + string(appID))
-							if removeBtn.Clicked() {
-								update(func(s *app.Settings) {
-									s.IgnoredApps = slices.DeleteFunc(s.IgnoredApps, func(existing domain.AppID) bool {
-										return strings.EqualFold(string(existing), string(appID))
-									})
-								})
-							}
-						})
-				}
-			})
-		}
-
-		var quickCandidates []domain.SourceApp
-		for _, sa := range hooks.SourceApps {
-			already := slices.ContainsFunc(cfg.IgnoredApps, func(existing domain.AppID) bool {
-				return strings.EqualFold(string(existing), string(sa.AppID))
-			})
-			if !already {
-				quickCandidates = append(quickCandidates, sa)
-			}
-		}
-		if len(quickCandidates) > 0 {
-			mygoui.Column(c).FillWidth().Gap(6).Children(func() {
-				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsIgnoredAppsQuickAdd)).FontSize(11.5).TextColor(theme.TextMuted)
-				mygoui.ScrollHorizontal(c).FillWidth().Children(func() {
-					mygoui.Row(c).Gap(6).AlignItems(mygoui.Center).Children(func() {
-						for _, sa := range quickCandidates {
-							cand := sa
-							name := strings.TrimSpace(cand.DisplayName)
-							if name == "" {
-								name = string(cand.AppID)
-							}
-							btn := mygoui.ButtonBase(c).
-								Key("quick-ignore-"+string(cand.AppID)).
-								Height(24).
-								Padding(0, 10).
-								Radius(12).
-								Background(theme.Background).
-								Border(1, theme.Border).
-								Cursor(mygoui.CursorPointer).
-								Label("+ "+name).
-								Children(func() {
-									mygoui.Text(c, "+ "+name).FontSize(11.5).TextColor(theme.Text)
-								})
-							if btn.Clicked() {
-								addIgnoredApp(string(cand.AppID))
-							}
+			section := settingsSections[v.st.Section]
+			mygoui.Scroll(c).Key("settings-rows-" + section.Key).Grow(1).Shrink(1).FillWidth().Scrollbars(false).
+				Role(mygoui.RoleTabPanel).Label(i18n.T(v.lang, section.Title)).
+				Children(func() {
+					mygoui.Column(c).FillWidth().Padding(5, 8).Children(func() {
+						for _, row := range section.Rows {
+							v.row(row)
 						}
 					})
 				})
-			})
-		}
-
-		mygoui.Row(c).FillWidth().Gap(8).AlignItems(mygoui.Center).Children(func() {
-			inp := mygoui.TextInput(c.Key("ignored-app-input"), &st.IgnoredAppInput).
-				Grow(1).
-				Placeholder(i18n.T(lang, i18n.KeySettingsIgnoredAppsPlaceholder)).
-				Label(i18n.T(lang, i18n.KeySettingsIgnoredAppsTitle))
-			if inp.Submitted() {
-				addIgnoredApp(st.IgnoredAppInput)
-			}
-			if mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyButtonAdd)).
-				Key("ignored-app-add").
-				Clicked() {
-				addIgnoredApp(st.IgnoredAppInput)
-			}
+			v.followFocus()
 		})
-		if st.IgnoredAppError != "" {
-			mygoui.Text(c, st.IgnoredAppError).FontSize(11.5).TextColor(mygoui.Hex("#DC2626"))
+}
+
+func (v *settingsView) previewInput() previewInput {
+	in := previewInput{
+		Settings: v.settings, Focus: v.st.Focus, Clear: v.st.Clear,
+		Lang: v.lang, GOOS: v.hooks.GOOS, DataDir: homeRelativePath(v.hooks.DataDir),
+	}
+	if n := len(v.settings.IgnoredApps); n > 0 {
+		face := v.appFace(v.settings.IgnoredApps[n-1])
+		in.Ignored = &face
+	}
+	return in
+}
+
+func (v *settingsView) caption(text string) {
+	c, color, role := v.c, v.colors.Muted, mygoui.RoleStatus
+	if v.st.Error != "" {
+		text, color, role = v.st.Error, v.colors.Bad, mygoui.RoleAlert
+	}
+	mygoui.Row(c).Key("settings-caption").FillWidth().Height(40).Shrink(0).Padding(0, 24).Center().
+		BorderWidth(0, 0, 1, 0).BorderColor(v.colors.Line).
+		Children(func() {
+			mygoui.Text(c, text).Role(role).FontSize(13).FixedLineHeight(17).TextColor(color).TextAlign(mygoui.Center).MaxLines(2)
+		})
+}
+
+// holds reports whether the row controls the setting id: one row records
+// both of the Pinboard shortcuts.
+func (r settingsRow) holds(id settingID) bool {
+	return r.ID == id || r.ID == settingNextPinboard && id == settingPrevPinboard
+}
+
+func (v *settingsView) row(row settingsRow) {
+	c, title := v.c, settingsRowTitle(row, v.lang, v.hooks.GOOS)
+	line := mygoui.Row(c).Key("setting-"+string(row.ID)).FillWidth().Shrink(0).MinHeight(settingsRowHeight).Padding(0, 14).Gap(14).Radius(12).
+		Justify(mygoui.SpaceBetween).AlignItems(mygoui.Center)
+	titleHeight := float32(20)
+	if row.ID == settingIgnoredApps {
+		line.MinHeight(2*settingsRowHeight).AlignItems(mygoui.Start).Padding(7, 14)
+		titleHeight = 32
+	}
+	if row.holds(v.st.Focus) {
+		line.Background(v.colors.Well)
+	}
+	line.Children(func() {
+		mygoui.Text(c, title).Shrink(0).FontSize(14).FixedLineHeight(titleHeight).TextColor(v.colors.Ink).SingleLine()
+		row.Control(v, row, title)
+	})
+	v.track(line, row.ID)
+}
+
+// track turns the preview to id once the user attends to e. An element
+// inside another is tracked first and wins.
+func (v *settingsView) track(e mygoui.Element, id settingID) {
+	e.ObserveInput(func(ev mygoui.InputEvent) {
+		if ev.Kind == mygoui.InputPointerDown {
+			v.attend(id)
 		}
 	})
+	if v.hovered == settingNone && e.Hovered() {
+		v.hovered = id
+	}
+	if v.focused == settingNone && e.FocusWithin() {
+		v.focused = id
+	}
+}
 
-	renderSettingsCard(c, func() {
-		mygoui.Row(c).FillWidth().AlignItems(mygoui.Center).Gap(12).Children(func() {
-			mygoui.Column(c).Grow(1).Gap(2).Children(func() {
-				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsClearHistoryTitle)).FontSize(13).Bold().TextColor(theme.Text)
-				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsClearHistoryDesc)).FontSize(11.5).TextColor(theme.TextMuted)
-			})
-			if !st.ConfirmClearHistory {
-				if mygoui.Button(c, i18n.T(lang, i18n.KeySettingsClearHistoryBtn)).
-					Key("settings-clear-history-btn").
-					Clicked() {
-					st.ConfirmClearHistory = true
-				}
-			}
+// attend is a press on a row, or the keyboard focus coming to it.
+func (v *settingsView) attend(id settingID) {
+	if id != v.st.Focus {
+		v.st.Error = ""
+	}
+	v.show(id)
+}
+
+func (v *settingsView) show(id settingID) {
+	if id == v.st.Focus {
+		return
+	}
+	v.st.Focus = id
+	if v.st.Clear == clearDone {
+		v.st.Clear = clearIdle
+	}
+	v.c.AnimationFrame()
+}
+
+// followFocus moves the preview to where the frame found the keyboard
+// focus, or to where the pointer has rested.
+func (v *settingsView) followFocus() {
+	st := v.st
+	if v.focused != st.KeyFocused {
+		st.KeyFocused = v.focused
+		if v.focused != settingNone {
+			v.attend(v.focused)
+		}
+	}
+	if v.hovered != st.Hovered {
+		st.Hovered, st.HoveredAt, st.Dwelled = v.hovered, v.c.Now(), false
+	}
+	if st.Recording != slotNone {
+		st.Dwelled = true
+	}
+	if v.hovered == settingNone || st.Dwelled {
+		return
+	}
+	if rest := settingsHoverDwell - v.c.Now().Sub(st.HoveredAt); rest > 0 {
+		v.c.After(rest)
+		return
+	}
+	st.Dwelled = true
+	v.show(v.hovered)
+}
+
+func switchControl(field func(*app.Settings) *bool) func(*settingsView, settingsRow, string) {
+	return func(v *settingsView, row settingsRow, title string) {
+		c, on := v.c, *field(&v.settings)
+		sw := mygoui.SwitchBase(c.Key("switch"), &on).Size(40, 24).Radius(12).Label(title).FocusRingColor(v.colors.On)
+		if sw.Changed() {
+			v.update(func(s *app.Settings) { *field(s) = on })
+		}
+		fill := v.colors.Off
+		if on {
+			fill = v.colors.On
+		}
+		sw.Background(sw.AnimateColor("fill", fill, mygoui.Animation{Duration: 180 * time.Millisecond}))
+		sw.Children(func() {
+			knob := mygoui.Box(c).Absolute().Top(2).Size(20, 20).Radius(10).Background(mygoui.Hex("#ffffff")).Shadow(0, 1, 3, 0, mygoui.RGBA(0, 0, 0, 0.27))
+			knob.Left(2 + 16*knob.AnimateTo("on", unit(on), tabPillSpring))
 		})
-		if st.ConfirmClearHistory {
-			mygoui.Row(c).FillWidth().Justify(mygoui.End).Gap(8).Children(func() {
-				if mygoui.Button(c, i18n.T(lang, i18n.KeyButtonCancel)).
-					Key("settings-clear-history-cancel").
-					Clicked() {
-					st.ConfirmClearHistory = false
+	}
+}
+
+type choicePillMatch struct{ Setting settingID }
+
+func choiceControl[T ~string](choices []settingChoice, field func(*app.Settings) *T) func(*settingsView, settingsRow, string) {
+	return func(v *settingsView, row settingsRow, title string) {
+		c := v.c
+		current := string(*field(&v.settings))
+		selected := slices.IndexFunc(choices, func(o settingChoice) bool { return o.Value == current })
+		segments := mygoui.SegmentedBase(c.Key("choice"), &selected, len(choices))
+		segments.Track.Height(32).Padding(3).Radius(16).Background(v.colors.Well).AlignItems(mygoui.Center).Label(title)
+		segments.Track.Children(func() {
+			for i, choice := range choices {
+				text := choice.text(v.lang, v.hooks.GOOS)
+				segment := segments.Segment(i).Height(26).Padding(0, 11).Radius(13).Label(i18n.Tf(v.lang, i18n.KeySettingsLabelled, title, text)).FocusRingColor(v.colors.On)
+				color, weight := v.colors.Muted, 400
+				if i == selected {
+					color, weight = v.colors.Ink, 600
+				} else if segment.Hovered() {
+					color = v.colors.Ink
+					segment.Background(v.colors.Well)
 				}
-				if mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeySettingsClearHistoryConfirm)).
-					Key("settings-clear-history-confirm").
-					Background(mygoui.Hex("#DC2626")).
-					Clicked() {
-					st.ConfirmClearHistory = false
-					if hooks.OnClearHistory != nil {
-						hooks.OnClearHistory()
+				segment.Children(func() {
+					if i == selected {
+						renderSlidingPill(c, choicePillMatch{row.ID}, 13, v.colors.Drop)
 					}
+					mygoui.Text(c, text).FontSize(13).FontWeight(weight).TextColor(color).SingleLine()
+				})
+			}
+		})
+		if segments.Track.Changed() {
+			v.update(func(s *app.Settings) { *field(s) = T(choices[selected].Value) })
+		}
+	}
+}
+
+func shortcutControl(slots ...shortcutSlot) func(*settingsView, settingsRow, string) {
+	return func(v *settingsView, _ settingsRow, _ string) {
+		mygoui.Row(v.c).Key("shortcuts").Shrink(0).Gap(14).MarginRight(-5).AlignItems(mygoui.Center).Children(func() {
+			for _, slot := range slots {
+				v.shortcutRecorder(slot)
+			}
+		})
+	}
+}
+
+func (v *settingsView) shortcutRecorder(slot shortcutSlot) {
+	c, spec := v.c, shortcutSlots[slot]
+	name, current := i18n.T(v.lang, spec.Name), *spec.Field(&v.settings)
+	keycaps := shortcutKeycaps(current, v.hooks.GOOS)
+	recording := v.st.Recording == slot
+
+	box := mygoui.Row(c).Key(string(spec.Setting)).Gap(2).AlignItems(mygoui.Center)
+	box.Children(func() {
+		if !recording && !slices.Equal(keycaps, shortcutKeycaps(spec.Default, v.hooks.GOOS)) {
+			icon, size, action := undoIcon, float32(14), i18n.KeyButtonReset
+			if spec.Default == "" {
+				icon, size, action = removeIcon, 10, i18n.KeyButtonClear
+			}
+			if v.miniButton("reset", icon, size, 26, i18n.Tf(v.lang, i18n.KeySettingsLabelled, name, i18n.T(v.lang, action))).Clicked() {
+				v.st.Error = ""
+				v.assignShortcut(slot, spec.Default)
+			}
+		}
+
+		text := i18n.T(v.lang, i18n.KeySettingsShortcutUnset)
+		if recording {
+			text = i18n.T(v.lang, i18n.KeySettingsShortcutRecording)
+		} else if len(keycaps) > 0 {
+			text = keycapText(keycaps, v.hooks.GOOS)
+		}
+		button := mygoui.ButtonBase(c).Key("keys").Height(32).Padding(0, 5).Radius(11).Gap(4).AlignItems(mygoui.Center).
+			Label(i18n.Tf(v.lang, i18n.KeySettingsShortcutLabel, name, text)).FocusRingColor(v.colors.On)
+		button.Children(func() {
+			if recording || len(keycaps) == 0 {
+				color := v.colors.Muted
+				if recording {
+					color = v.colors.Ink
+				}
+				mygoui.Text(c, text).FontSize(13).TextColor(color).Padding(0, 7).SingleLine()
+				return
+			}
+			for i, keycap := range keycaps {
+				renderKeycap(c.Key(i), keycap, 14, 26, 7, v.colors)
+			}
+		})
+
+		if recording {
+			button.Background(v.colors.WellStrong)
+			button.HandleInput(func(ev mygoui.InputEvent) bool { return v.recordInput(slot, ev) })
+			button.ObserveInput(func(ev mygoui.InputEvent) {
+				if ev.Kind == mygoui.InputPointerDown {
+					v.st.PressedAway = false
 				}
 			})
+			if button.Clicked() || button.FocusLeft() && !v.st.PressedAway || !c.WindowActive() {
+				v.st.Error = ""
+				v.stopRecording()
+			}
+			return
+		}
+		if button.Hovered() {
+			button.Background(v.colors.Well)
+		}
+		if button.Clicked() {
+			v.st.Error = ""
+			v.st.record(slot, v.hooks.OnRecording)
+			button.Focus()
+			c.AnimationFrame()
 		}
 	})
+	v.track(box, spec.Setting)
 }
 
-func renderSettingsDataTab(
-	c *mygoui.Context,
-	lang i18n.Lang,
-	hooks settingsViewHooks,
-	st *settingsViewState,
-	update func(func(*app.Settings)),
-) {
-	theme := c.Theme()
-	cfg := hooks.Settings
+func (v *settingsView) stopRecording() {
+	v.st.record(slotNone, v.hooks.OnRecording)
+	v.c.AnimationFrame()
+}
 
-	renderSettingsCard(c, func() {
-		mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDataDirTitle)).FontSize(13).Bold().TextColor(theme.Text)
-		mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDataDirDesc)).FontSize(11.5).TextColor(theme.TextMuted)
+var modifierCodes = []mygoui.KeyCode{
+	mygoui.CodeControlLeft, mygoui.CodeControlRight, mygoui.CodeShiftLeft, mygoui.CodeShiftRight,
+	mygoui.CodeAltLeft, mygoui.CodeAltRight, mygoui.CodeSuperLeft, mygoui.CodeSuperRight, mygoui.CodeCapsLock,
+}
 
-		dataDirText := strings.TrimSpace(hooks.DataDir)
-		if dataDirText == "" {
-			dataDirText = "—"
+// recordInput takes the keyboard's input while slot records, whatever it
+// is, so that no key does anything else.
+func (v *settingsView) recordInput(slot shortcutSlot, ev mygoui.InputEvent) bool {
+	switch ev.Kind {
+	case mygoui.InputKeyDown:
+	case mygoui.InputKeyUp, mygoui.InputText, mygoui.InputCompose, mygoui.InputCommand:
+		return true
+	default:
+		return false
+	}
+	if v.st.Recording != slot || ev.Repeat || slices.Contains(modifierCodes, ev.Code) {
+		return true
+	}
+	if ev.Key == mygoui.KeyEscape {
+		v.st.Error = ""
+		v.stopRecording()
+		return true
+	}
+	acc, ok := acceleratorFromInput(ev)
+	if !ok {
+		v.st.Error = i18n.T(v.lang, i18n.KeySettingsShortcutBadKey)
+		return true
+	}
+	if message := v.shortcutProblem(acc); message != "" {
+		v.st.Error = message
+		return true
+	}
+	v.assignShortcut(slot, acc.String())
+	return true
+}
+
+func (v *settingsView) shortcutProblem(acc domain.Accelerator) string {
+	goos := v.hooks.GOOS
+	needed := domain.PrimaryAcceleratorMod(goos) | domain.AccelCtrl | domain.AccelAlt
+	if acc.Mods&needed == 0 && !isFunctionKey(acc.Key) {
+		separator := "、"
+		if v.lang == i18n.LangEn {
+			separator = ", "
 		}
-		mygoui.Box(c).
-			Key("settings-data-dir-path").
-			FillWidth().
-			Padding(8, 10).
-			Radius(7).
-			Background(theme.Background).
-			Border(1, theme.Border).
-			Children(func() {
-				mygoui.Text(c, dataDirText).FontSize(12).TextColor(theme.Text)
-			})
+		caps := domain.Accelerator{Mods: needed}.Keycaps(goos)
+		return i18n.Tf(v.lang, i18n.KeySettingsShortcutNeedsModifier, strings.Join(caps, separator))
+	}
+	if reservedShortcut(acc, goos) {
+		return i18n.Tf(v.lang, i18n.KeySettingsShortcutReserved, keycapText(acc.Keycaps(goos), goos))
+	}
+	return ""
+}
 
-		mygoui.Row(c).FillWidth().Justify(mygoui.End).Children(func() {
-			if mygoui.Button(c, i18n.T(lang, i18n.KeySettingsOpenDataFolder)).
-				Key("open-data-folder-btn").
-				Clicked() && hooks.OnOpenDataFolder != nil {
-				hooks.OnOpenDataFolder()
-			}
+func isFunctionKey(key string) bool {
+	return len(key) > 1 && key[0] == 'F' && key[1] >= '1' && key[1] <= '9'
+}
+
+// reservedShortcut reports the combinations that close, hide or quit the
+// app in front. As a global shortcut one would take that from every app.
+func reservedShortcut(acc domain.Accelerator, goos string) bool {
+	if goos == "darwin" {
+		return acc.Mods == domain.AccelSuper && slices.Contains([]string{"Q", "W", "H", "M"}, acc.Key)
+	}
+	return acc.Mods == domain.AccelAlt && acc.Key == "F4"
+}
+
+// assignShortcut gives slot the shortcut raw, empty for none. A shortcut
+// that another slot holds is refused and leaves the recorder as it is.
+func (v *settingsView) assignShortcut(slot shortcutSlot, raw string) {
+	goos := v.hooks.GOOS
+	if acc, err := domain.ParseAccelerator(raw, goos); err == nil {
+		if other, taken := shortcutConflict(v.settings, slot, acc, goos); taken {
+			v.st.Error = i18n.Tf(v.lang, i18n.KeySettingsShortcutConflict, keycapText(acc.Keycaps(goos), goos), i18n.T(v.lang, shortcutSlots[other].Name))
+			return
+		}
+	}
+	v.st.Error = ""
+	v.stopRecording()
+	if err := v.hooks.OnApplyShortcut(slot, raw); err != nil {
+		v.st.Error = i18n.Tf(v.lang, i18n.KeySettingsShortcutFailed, shortcutText(raw, goos), err)
+	}
+}
+
+func renderKeycap(c *mygoui.Context, text string, fontSize, height, radius float32, colors settingsColors) {
+	mygoui.Box(c).Height(height).MinWidth(height).Padding(0, 7).Shrink(0).Center().Radius(radius).Background(colors.Drop).
+		Shadow(0, 1.5, 0, 0, mygoui.RGBA(0, 0, 0, 0.16)).Shadow(0, 0, 0, 0.5, colors.Edge).
+		Children(func() {
+			mygoui.Text(c, text).FontSize(fontSize).FontWeight(500).TextColor(colors.Ink).SingleLine()
 		})
-	})
+}
 
-	renderSettingsCard(c, func() {
-		renderSettingsSwitchRow(
-			c,
-			"switch-auto-updates",
-			i18n.T(lang, i18n.KeySettingsAutoCheckUpdates),
-			i18n.T(lang, i18n.KeySettingsAutoCheckUpdatesDesc),
-			cfg.AutoCheckUpdates,
-			func(val bool) {
-				update(func(s *app.Settings) { s.AutoCheckUpdates = val })
-			},
-		)
-		renderSettingsDivider(c)
-		mygoui.Row(c).FillWidth().AlignItems(mygoui.Center).Gap(10).Children(func() {
-			statusText := st.UpdateStatus
-			statusColor := theme.TextMuted
-			if st.UpdateInstalling {
-				statusText = i18n.T(lang, i18n.KeySettingsInstallingUpdate)
-			} else if st.UpdateChecking {
-				statusText = i18n.T(lang, i18n.KeySettingsCheckingUpdates)
-			} else if st.UpdateError != "" {
-				statusText = st.UpdateError
-				statusColor = mygoui.Hex("#DC2626")
-			}
-			mygoui.Text(c, statusText).Grow(1).FontSize(12).TextColor(statusColor)
+func (v *settingsView) miniButton(key string, icon *mygoui.SVG, iconSize, size float32, label string) mygoui.Element {
+	c := v.c
+	button := mygoui.ButtonBase(c).Key(key).Size(size, size).Shrink(0).Center().Radius(size / 2).Label(label).Tooltip(label).FocusRingColor(v.colors.On)
+	color := v.colors.Muted
+	if button.Hovered() {
+		color = v.colors.Ink
+		button.Background(v.colors.WellStrong)
+	}
+	return button.Children(func() { mygoui.Icon(c, icon).Size(iconSize, iconSize).TextColor(color) })
+}
 
-			busy := st.UpdateChecking || st.UpdateInstalling
-			if st.UpdateAvailableVersion != "" {
-				installBtn := mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeySettingsInstallUpdateBtn)).
-					Key("install-update-btn").
-					Disabled(busy)
-				if installBtn.Clicked() && !busy && hooks.OnInstallUpdate != nil {
-					hooks.OnInstallUpdate()
-				}
-			}
+type settingsButtonStyle uint8
 
-			btn := mygoui.Button(c, i18n.T(lang, i18n.KeySettingsCheckUpdatesBtn)).
-				Key("check-updates-btn").
-				Disabled(busy)
-			if btn.Clicked() && !busy && hooks.OnCheckForUpdates != nil {
-				hooks.OnCheckForUpdates()
-			}
-		})
-	})
+const (
+	buttonPlain settingsButtonStyle = iota
+	buttonPrimary
+	buttonDestructive
+)
 
-	renderSettingsCard(c, func() {
-		mygoui.Row(c).FillWidth().AlignItems(mygoui.Center).Gap(12).Children(func() {
-			mygoui.Column(c).Grow(1).Gap(2).Children(func() {
-				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsWelcomeGuideTitle)).FontSize(13).Bold().TextColor(theme.Text)
-				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsWelcomeGuideDesc)).FontSize(11.5).TextColor(theme.TextMuted)
-			})
-			if mygoui.Button(c, i18n.T(lang, i18n.KeySettingsShowWelcomeGuide)).
-				Key("show-welcome-guide-btn").
-				Clicked() && hooks.OnOpenOnboarding != nil {
-				hooks.OnOpenOnboarding()
-			}
-		})
+func (v *settingsView) button(key, label string, style settingsButtonStyle, disabled bool) mygoui.Element {
+	c := v.c
+	button := mygoui.ButtonBase(c).Key(key).Height(30).Padding(0, 14).Shrink(0).Center().Radius(15).Label(label).
+		Disabled(disabled).DimDisabled(false).FocusRingColor(v.colors.On)
+	fill, ink := v.colors.Well, v.colors.Ink
+	switch {
+	case disabled:
+		ink = v.colors.Muted
+	case style == buttonPrimary:
+		fill, ink = v.colors.On, mygoui.Hex("#ffffff")
+		if v.dark {
+			ink = mygoui.Hex("#03150e")
+		}
+	case style == buttonDestructive:
+		fill, ink = v.colors.Bad, v.colors.BadInk
+	case button.Hovered():
+		fill = v.colors.WellStrong
+	}
+	return button.Background(fill).Children(func() {
+		mygoui.Text(c, label).FontSize(13).FontWeight(500).TextColor(ink).SingleLine()
 	})
 }
 
-func renderSettingsCard(c *mygoui.Context, body func()) {
-	theme := c.Theme()
-	mygoui.Column(c).
-		FillWidth().
-		Padding(14, 16).
-		Gap(10).
-		Radius(10).
-		Background(theme.Surface).
-		Border(1, theme.Border).
-		Children(body)
+func buttonControl(label i18n.Key, action func(settingsViewHooks) func()) func(*settingsView, settingsRow, string) {
+	return func(v *settingsView, _ settingsRow, _ string) {
+		if v.button("button", i18n.T(v.lang, label), buttonPlain, false).Clicked() {
+			action(v.hooks)()
+		}
+	}
 }
 
-func renderSettingsDivider(c *mygoui.Context) {
-	theme := c.Theme()
-	mygoui.Box(c).FillWidth().Height(1).Background(theme.Border.Alpha(0.6))
-}
-
-func renderSettingsSwitchRow(
-	c *mygoui.Context,
-	key string,
-	title string,
-	desc string,
-	value bool,
-	onChange func(bool),
-) {
-	theme := c.Theme()
-	v := value
-	mygoui.Row(c).FillWidth().AlignItems(mygoui.Center).Gap(14).Children(func() {
-		labelCol := mygoui.Column(c).
-			Key(key + "-label").
-			Grow(1).
-			Shrink(1).
-			Gap(2).
-			Cursor(mygoui.CursorPointer)
-		labelCol.Children(func() {
-			mygoui.Text(c, title).FontSize(13).Bold().TextColor(theme.Text)
-			if desc != "" {
-				mygoui.Text(c, desc).FontSize(11.5).TextColor(theme.TextMuted)
+func (v *settingsView) clearHistoryControl(_ settingsRow, _ string) {
+	c, st := v.c, v.st
+	next := st.Clear
+	mygoui.Row(c).Key("clear").Shrink(0).Gap(6).Children(func() {
+		switch st.Clear {
+		case clearIdle:
+			if v.button("ask", i18n.T(v.lang, i18n.KeySettingsClearHistoryAsk), buttonPlain, false).Clicked() {
+				next = clearAsking
 			}
-		})
-		sw := mygoui.Switch(c.Key(key), &v).Label(title)
-		if sw.Changed() && onChange != nil {
-			onChange(v)
-		} else if labelCol.Clicked() && onChange != nil {
-			onChange(!v)
+		case clearAsking:
+			// The keyboard focus was on the button these two replace.
+			if v.button("cancel", i18n.T(v.lang, i18n.KeyButtonCancel), buttonPlain, false).AutoFocus().Clicked() {
+				next = clearIdle
+			}
+			if v.button("confirm", i18n.T(v.lang, i18n.KeySettingsClearHistoryConfirm), buttonDestructive, false).Clicked() {
+				next = clearDone
+				v.hooks.OnClearHistory()
+			}
+		case clearDone:
+			v.button("done", i18n.T(v.lang, i18n.KeySettingsClearHistoryDone), buttonPlain, true)
 		}
 	})
+	if next != st.Clear {
+		st.Clear = next
+		c.AnimationFrame()
+	}
 }
 
-func renderSettingsSegmentRow(
-	c *mygoui.Context,
-	title string,
-	desc string,
-	options []segmentOption,
-	activeValue string,
-	onSelect func(string),
-) {
-	theme := c.Theme()
-	mygoui.Column(c).FillWidth().Gap(8).Children(func() {
-		mygoui.Column(c).FillWidth().Gap(2).Children(func() {
-			mygoui.Text(c, title).FontSize(13).Bold().TextColor(theme.Text)
-			if desc != "" {
-				mygoui.Text(c, desc).FontSize(11.5).TextColor(theme.TextMuted)
+func (v *settingsView) versionControl(_ settingsRow, _ string) {
+	c, st := v.c, v.st
+	text, color := st.UpdateStatus, v.colors.Muted
+	switch {
+	case st.UpdateInstalling:
+		text = i18n.T(v.lang, i18n.KeySettingsInstallingUpdate)
+	case st.UpdateChecking:
+		text = i18n.T(v.lang, i18n.KeySettingsCheckingUpdates)
+	case st.UpdateError != "":
+		text, color = st.UpdateError, v.colors.Bad
+	}
+	if text != "" {
+		text = " · " + text
+	}
+	busy := st.UpdateChecking || st.UpdateInstalling
+	mygoui.Row(c).Key("version").Grow(1).Shrink(1).MinWidth(0).Gap(8).Justify(mygoui.End).AlignItems(mygoui.Center).Children(func() {
+		status := mygoui.Text(c, v.hooks.Version+text).Role(mygoui.RoleStatus).Grow(1).Shrink(1).MinWidth(0).FontSize(13).FixedLineHeight(17).
+			TextColor(color).TextAlign(mygoui.End).MaxLines(2)
+		if status.Truncated() {
+			status.Tooltip(v.hooks.Version + text)
+		}
+		if st.UpdateAvailableVersion != "" {
+			if v.button("install", i18n.T(v.lang, i18n.KeySettingsInstallUpdateBtn), buttonPrimary, busy).Clicked() {
+				v.hooks.OnInstallUpdate()
 			}
-		})
-		mygoui.Row(c).Gap(6).AlignItems(mygoui.Center).Children(func() {
-			for _, opt := range options {
-				o := opt
-				active := o.Value == activeValue
-				bg := theme.Background
-				fg := theme.TextMuted
-				border := theme.Border
-				if active {
-					bg = theme.Accent.Alpha(0.16)
-					fg = theme.Accent
-					border = theme.Accent.Alpha(0.55)
-				}
-				btn := mygoui.ButtonBase(c).
-					Key(o.Key).
-					Height(28).
-					Padding(0, 12).
-					Radius(7).
-					Background(bg).
-					Border(1, border).
-					Cursor(mygoui.CursorPointer).
-					Label(title + ": " + o.Label).
-					Children(func() {
-						txt := mygoui.Text(c, o.Label).FontSize(12).TextColor(fg)
-						if active {
-							txt.Bold()
-						}
-					})
-				if btn.Clicked() && !active && onSelect != nil {
-					onSelect(o.Value)
-				}
-			}
-		})
+		}
+		if v.button("check", i18n.T(v.lang, i18n.KeySettingsCheckUpdatesBtn), buttonPlain, busy).Clicked() {
+			v.hooks.OnCheckForUpdates()
+		}
 	})
 }

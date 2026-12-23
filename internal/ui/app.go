@@ -59,14 +59,15 @@ type openPasteApp struct {
 	stopClipboard        func()
 	tray                 *mygo.Tray
 	trayPauseItem        *mygo.MenuItem
-	registeredToggleAcc  string
-	registeredPauseAcc   string
+	shortcuts            *globalShortcuts
+	menuBeforeRecording  *mygo.Menu
 	cleanupOnce          sync.Once
 
 	state              domain.PanelState
 	sourceApps         []domain.SourceApp
 	uiState            panelUIState
 	settingsState      settingsViewState
+	installedApps      *installedApps
 	onboardingState    onboardingViewState
 	panelHeight        int
 	panelWidth         int
@@ -135,6 +136,17 @@ func Run() error {
 		bgCancel:    bgCancel,
 		state:       domain.NewPanelState(),
 		panelHeight: settings.Get().PanelHeight,
+	}
+	if runtime.GOOS == "darwin" {
+		a.installedApps = &installedApps{
+			list: listInstalledApps,
+			icon: mygo.Shell.FileIcon,
+			notify: func() {
+				if win := a.settingsWindow(); win != nil {
+					win.Invalidate()
+				}
+			},
+		}
 	}
 
 	a.linkFetcher = app.NewLinkMetaFetcher(app.LinkFetcherConfig{
@@ -360,112 +372,53 @@ func (a *openPasteApp) pruneExpiredHistoryAsync() {
 }
 
 func (a *openPasteApp) registerGlobalShortcuts(settings app.Settings) {
-	toggleAcc := strings.TrimSpace(settings.ToggleShortcut)
-	if toggleAcc == "" {
-		toggleAcc = domain.DefaultToggleShortcut
-	}
-	if err := mygo.GlobalShortcut.Register(toggleAcc, func() {
-		a.dispatch(domain.ActionToggle{})
-	}); err != nil {
-		log.Printf("openpaste: global toggle shortcut %q unavailable: %v", toggleAcc, err)
-	} else {
-		a.registeredToggleAcc = toggleAcc
-	}
+	a.shortcuts = newGlobalShortcuts(settings, map[shortcutSlot]func(){
+		slotToggle: func() { a.dispatch(domain.ActionToggle{}) },
+		slotPause:  a.togglePaused,
+	}, mygo.GlobalShortcut.Register, func(acc string) { mygo.GlobalShortcut.Unregister(acc) })
+}
 
-	if pauseAcc := strings.TrimSpace(settings.PauseShortcut); pauseAcc != "" {
-		if err := mygo.GlobalShortcut.Register(pauseAcc, func() {
-			a.togglePaused()
-		}); err != nil {
-			log.Printf("openpaste: global pause shortcut %q unavailable: %v", pauseAcc, err)
-		} else {
-			a.registeredPauseAcc = pauseAcc
+// applyShortcut stores acc in slot and puts it to work at once. On an error
+// the slot keeps the shortcut it had.
+func (a *openPasteApp) applyShortcut(slot shortcutSlot, acc string) error {
+	spec, settings := shortcutSlots[slot], a.settings.Get()
+	old := *spec.Field(&settings)
+	if spec.Global {
+		if err := a.shortcuts.replace(slot, acc); err != nil {
+			return err
 		}
+	}
+	if err := a.updateSettings(func(s *app.Settings) { *spec.Field(s) = acc }); err != nil {
+		if spec.Global {
+			if rollbackErr := a.shortcuts.replace(slot, old); rollbackErr != nil {
+				log.Printf("openpaste: restore global shortcut %q: %v", old, rollbackErr)
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+// recordingShortcut keeps the system from acting on the keys while the
+// settings record them: the global shortcuts let go, and so does macOS's
+// app menu, whose Cmd+Q, Cmd+W and Cmd+H never reach the window otherwise.
+func (a *openPasteApp) recordingShortcut(active bool) {
+	if active {
+		a.shortcuts.suspend()
+		if runtime.GOOS == "darwin" {
+			a.menuBeforeRecording = mygo.App.Menu()
+			mygo.App.SetMenu(mygo.NewMenu(nil))
+		}
+		return
+	}
+	a.shortcuts.resume()
+	if runtime.GOOS == "darwin" {
+		mygo.App.SetMenu(a.menuBeforeRecording)
 	}
 }
 
-func (a *openPasteApp) applyShortcuts(toggle, pause, prevPB, nextPB string) error {
-	lang := a.currentLang()
-	toggle = strings.TrimSpace(toggle)
-	pause = strings.TrimSpace(pause)
-	prevPB = strings.TrimSpace(prevPB)
-	nextPB = strings.TrimSpace(nextPB)
-
-	if toggle == "" {
-		return fmt.Errorf("%s", i18n.T(lang, i18n.KeySettingsShortcutEmptyToggle))
-	}
-	if pause != "" && strings.EqualFold(toggle, pause) {
-		return fmt.Errorf("%s", i18n.T(lang, i18n.KeySettingsShortcutDuplicate))
-	}
-
-	oldToggle := a.registeredToggleAcc
-	oldPause := a.registeredPauseAcc
-
-	if oldToggle != "" {
-		mygo.GlobalShortcut.Unregister(oldToggle)
-		a.registeredToggleAcc = ""
-	}
-	if oldPause != "" {
-		mygo.GlobalShortcut.Unregister(oldPause)
-		a.registeredPauseAcc = ""
-	}
-
-	rollback := func() {
-		if a.registeredToggleAcc != "" {
-			mygo.GlobalShortcut.Unregister(a.registeredToggleAcc)
-			a.registeredToggleAcc = ""
-		}
-		if a.registeredPauseAcc != "" {
-			mygo.GlobalShortcut.Unregister(a.registeredPauseAcc)
-			a.registeredPauseAcc = ""
-		}
-		if oldToggle != "" {
-			if err := mygo.GlobalShortcut.Register(oldToggle, func() {
-				a.dispatch(domain.ActionToggle{})
-			}); err == nil {
-				a.registeredToggleAcc = oldToggle
-			}
-		}
-		if oldPause != "" {
-			if err := mygo.GlobalShortcut.Register(oldPause, func() {
-				a.togglePaused()
-			}); err == nil {
-				a.registeredPauseAcc = oldPause
-			}
-		}
-	}
-
-	if err := mygo.GlobalShortcut.Register(toggle, func() {
-		a.dispatch(domain.ActionToggle{})
-	}); err != nil {
-		rollback()
-		return fmt.Errorf(i18n.T(lang, i18n.KeySettingsShortcutRegisterFailed), toggle, err)
-	}
-	a.registeredToggleAcc = toggle
-
-	if pause != "" {
-		if err := mygo.GlobalShortcut.Register(pause, func() {
-			a.togglePaused()
-		}); err != nil {
-			rollback()
-			return fmt.Errorf(i18n.T(lang, i18n.KeySettingsShortcutRegisterFailed), pause, err)
-		}
-		a.registeredPauseAcc = pause
-	}
-
-	next, err := a.settings.Update(func(s *app.Settings) {
-		s.ToggleShortcut = toggle
-		s.PauseShortcut = pause
-		s.PrevPinboardShortcut = prevPB
-		s.NextPinboardShortcut = nextPB
-	})
-	if err != nil {
-		rollback()
-		return err
-	}
-
-	a.rebuildTrayMenu(next)
-	a.invalidateAllWindows()
-	return nil
+func (a *openPasteApp) stopRecordingShortcut() {
+	a.settingsState.record(slotNone, a.recordingShortcut)
 }
 
 func (a *openPasteApp) syncTray(settings app.Settings) {
@@ -650,7 +603,8 @@ func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
 	}
 	if next.ShowTrayIcon != prev.ShowTrayIcon {
 		a.syncTray(next)
-	} else if next.Locale != prev.Locale || next.OpenAtLogin != prev.OpenAtLogin {
+	} else if next.Locale != prev.Locale || next.OpenAtLogin != prev.OpenAtLogin ||
+		next.ToggleShortcut != prev.ToggleShortcut || next.PauseShortcut != prev.PauseShortcut {
 		a.rebuildTrayMenu(next)
 	}
 	if next.Retention != prev.Retention {
@@ -663,25 +617,49 @@ func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
 	return nil
 }
 
+func listInstalledApps() ([]domain.SourceApp, error) {
+	installed, err := mygo.Shell.InstalledApps()
+	if err != nil {
+		return nil, err
+	}
+	apps := make([]domain.SourceApp, len(installed))
+	for i, a := range installed {
+		apps[i] = domain.SourceApp{AppID: domain.AppID(a.ID), DisplayName: a.Name, AppPath: a.Path}
+	}
+	return apps, nil
+}
+
 func (a *openPasteApp) openSettings() {
 	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
-	a.settingsState.syncShortcutDrafts(a.settings.Get())
-	a.settingsState.ShortcutError = ""
-	a.settingsState.ShortcutSuccess = ""
-	a.settingsState.ConfirmClearHistory = false
+	a.settingsState.reset(a.recordingShortcut)
+	if !a.settingsState.UpdateChecking && !a.settingsState.UpdateInstalling && a.settingsState.UpdateAvailableVersion == "" {
+		a.settingsState.UpdateStatus, a.settingsState.UpdateError = "", ""
+	}
+	if a.installedApps != nil {
+		a.installedApps.refresh()
+	}
 
 	win := a.settingsWindow()
 	if win == nil {
-		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:     i18n.T(lang, i18n.KeySettingsTitle),
-			Width:     640,
-			Height:    540,
-			MinWidth:  560,
-			MinHeight: 440,
-			Content:   mygoui.View(a.settingsView),
-		})
+		options := mygo.WindowOptions{
+			Title:             i18n.T(lang, i18n.KeySettingsTitle),
+			Width:             settingsWindowWidth,
+			Height:            settingsWindowHeight,
+			DisableResize:     true,
+			DisableMaximize:   true,
+			DisableFullScreen: true,
+			Content:           mygoui.View(a.settingsView),
+		}
+		if runtime.GOOS == "darwin" {
+			options.Vibrancy = mygo.VibrancyGlass
+			options.TitleBarStyle = mygo.TitleBarHiddenInset
+			options.TrafficLightPosition = &mygo.Point{X: 20, Y: 20}
+		}
+		win = mygo.NewWindow(options)
+		win.OnBlur(a.stopRecordingShortcut)
+		win.OnHide(a.stopRecordingShortcut)
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if !a.state.Quitting {
 				e.PreventDefault()
@@ -837,12 +815,17 @@ func (a *openPasteApp) installPendingUpdate() {
 
 func (a *openPasteApp) settingsView(c *mygoui.Context) {
 	renderSettingsView(c, settingsViewHooks{
+		GOOS:             runtime.GOOS,
+		Version:          AppVersion,
 		Settings:         a.settings.Get(),
 		SourceApps:       a.sourceApps,
+		Installed:        a.installedApps,
+		Bitmaps:          a.bitmaps,
 		DataDir:          a.dataDir,
 		State:            &a.settingsState,
 		OnUpdateSettings: a.updateSettings,
-		OnApplyShortcuts: a.applyShortcuts,
+		OnApplyShortcut:  a.applyShortcut,
+		OnRecording:      a.recordingShortcut,
 		OnClearHistory: func() {
 			a.runStoreMutationWithNotice("clear history", func(ctx context.Context) error {
 				_, err := a.store.ClearHistory(ctx)
