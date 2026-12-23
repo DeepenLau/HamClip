@@ -9,13 +9,14 @@ Pressing `Space` on the focused card opens a macOS-style popover directly above 
 - `preview-edit-save` enters edit mode on `CmdOrCtrl+E` or the `preview-edit` button, saves on `CmdOrCtrl+Enter` or `preview-save`, and rewrites `clip_items` plus the FTS5 index in place.
 - `preview-escape-discards` drops the draft on `Escape` or `preview-cancel` and returns to read-only preview.
 - `preview-outside-click-saves` saves a changed, non-blank draft when the popover is dismissed by any route other than an explicit discard (outside click, panel hide, summon, window close).
-- `preview-image-file-readonly` previews images scaled to fit and files as full paths, with no `Edit` button.
+- `preview-image-rotate` turns an image with `preview-rotate-left` / `preview-rotate-right`; saving stores a PNG in place of the original.
+- `preview-file-readonly` previews files as full paths, with no `Edit` button.
 - `preview-space-types-in-search` leaves `Space` as a literal space character while the search field has focus.
 
 ## How to get to it (user POV)
 
 - Open the panel, move focus with `←` / `→`, then press `Space` on the focused card.
-- Right-click any card and choose `Preview` (`预览`).
+- Right-click any card and choose `Preview` (`预览`), or `Edit` (`编辑`) to land in edit mode. `CmdOrCtrl+E` on the focused card does the same.
 - In the popover: press `CmdOrCtrl+E` or click `Edit` (`编辑`) to edit, `CmdOrCtrl+Enter` or `Save` to save, `Escape` or `Cancel` to discard, `Return` to paste the clip, `Space` / `Escape` / the close button to dismiss.
 
 ## Driving it with control-openpaste
@@ -39,4 +40,4 @@ Preconditions:
 - Never make the popover refuse `popoverShouldClose:`. AppKit then stops closing it on outside clicks for good, which is why every non-`Escape` exit saves the draft instead of prompting.
 - The panel's `OnBlur` hides it unless a modal is active. If the preview is dismissed by clicking another app, the panel must hide too; a visible, unfocused panel left behind after the popover closes is a regression in the focus handoff.
 - The preview window inherits the panel's `SetContentProtection`, including when `Show during screen sharing` is toggled while the popover is open. Verify it is excluded from screen capture in the same run as the panel.
-- Images and files have no `Edit` button by design; a `preview-edit` node in their tree is a regression.
+- Files have no `Edit` button by design; a `preview-edit` node in their tree is a regression.

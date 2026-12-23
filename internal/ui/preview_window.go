@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/DeepenLau/OpenPaste/internal/app"
 	"github.com/DeepenLau/OpenPaste/internal/domain"
 	"github.com/DeepenLau/OpenPaste/internal/storage"
 	"github.com/egoist/mygo"
@@ -218,9 +219,28 @@ func (a *openPasteApp) handleLoadPreviewEffect(e domain.EffectLoadPreview) {
 				a.dispatch(domain.ActionPreviewFailed{ItemID: itemID})
 				return
 			}
-			a.dispatch(domain.ActionPreviewLoaded{ItemID: itemID, Text: previewTextForItem(item)})
+			a.dispatch(domain.ActionPreviewLoaded{
+				ItemID:    itemID,
+				Text:      previewTextForItem(item),
+				ImagePath: previewImagePath(a.store.Blobs(), item),
+			})
 		})
 	}()
+}
+
+// previewImagePath is the stored original, or the thumbnail for an image
+// small enough to live in the database.
+func previewImagePath(blobs *storage.BlobStore, item domain.ClipItem) string {
+	if item.Kind != domain.KindImage || blobs == nil {
+		return ""
+	}
+	if rep, ok := app.ImageRepresentation(item); ok && rep.BlobHash != "" && blobs.HasBlob(rep.BlobHash) {
+		return blobs.BlobPath(rep.BlobHash)
+	}
+	if item.Metadata.Image != nil && item.Metadata.Image.ThumbHash != "" {
+		return blobs.ThumbPath(item.Metadata.Image.ThumbHash)
+	}
+	return ""
 }
 
 func previewTextForItem(item domain.ClipItem) string {
@@ -248,4 +268,28 @@ func (a *openPasteApp) handleUpdateClipTextEffect(e domain.EffectUpdateClipText)
 	a.runStoreMutation("update clip text", func(ctx context.Context) error {
 		return a.pasteService.UpdateTextItem(ctx, itemID, text)
 	}, true, false)
+}
+
+// handleRotateImageEffect reloads the preview even after a failure, so a
+// popover still open goes back to showing what is stored.
+func (a *openPasteApp) handleRotateImageEffect(e domain.EffectRotateImage) {
+	if a.pasteService == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
+		err := a.pasteService.RotateImageItem(ctx, e.ItemID, e.QuarterTurns)
+		cancel()
+		if err != nil && a.bgCtx.Err() == nil {
+			log.Printf("openpaste: rotate image %s failed: %v", e.ItemID, err)
+		}
+		win := a.window()
+		if win == nil {
+			return
+		}
+		win.Update(func() {
+			a.refreshLoadedClipsAsync()
+			a.handleLoadPreviewEffect(domain.EffectLoadPreview{ItemID: e.ItemID})
+		})
+	}()
 }

@@ -382,23 +382,10 @@ func (s *ClipboardService) processSnapshot(ctx context.Context, snap clipboardSn
 
 	var extraRefs []storage.BlobRefEntry
 	if classified.Kind == domain.KindImage && classified.Metadata.Image != nil && len(snap.probe.ImageBytes) > 0 {
-		if jpg, w, h, fmtLabel, ok := GenerateThumbnailJPEG(snap.probe.ImageBytes, DefaultThumbMaxSide); ok {
-			thumbHash := domain.HashBytes(jpg)
-			if err := s.store.Blobs().PutThumb(thumbHash, jpg); err != nil {
-				return false, "", err
-			}
-			classified.Metadata.Image.ThumbHash = thumbHash
-			if classified.Metadata.Image.PixelWidth == 0 && w > 0 {
-				classified.Metadata.Image.PixelWidth = w
-				classified.Metadata.Image.PixelHeight = h
-			}
-			if (classified.Metadata.Image.FormatLabel == "" || classified.Metadata.Image.FormatLabel == "IMAGE") && fmtLabel != "" {
-				classified.Metadata.Image.FormatLabel = fmtLabel
-			}
-			extraRefs = append(extraRefs, storage.BlobRefEntry{
-				Hash: thumbHash,
-				Kind: domain.BlobRefThumb,
-			})
+		var err error
+		extraRefs, err = attachImageThumb(s.store, classified.Metadata.Image, snap.probe.ImageBytes)
+		if err != nil {
+			return false, "", err
 		}
 	}
 

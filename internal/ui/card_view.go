@@ -52,6 +52,10 @@ type cardRenderOptions struct {
 	OnActivate       func(index int)
 	OnRename         func(index int, id domain.ClipItemID)
 	OnBounds         func(id domain.ClipItemID, rect mygoui.Rect)
+	PasteTarget      string
+	PlainMod         mygoui.Modifiers
+	AlwaysPlain      bool
+	ShareServices    func([]domain.ClipItemID) []shareMenuEntry
 }
 
 func effectiveCardLang(lang i18n.Lang) i18n.Lang {
@@ -172,30 +176,49 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 		}
 	}
 
-	if m.Item(i18n.T(lang, i18n.KeyCardMenuPaste)).Chosen() {
+	menuIDs := []domain.ClipItemID{item.ID}
+	if opts.Selected && len(opts.SelectedIDs) > 0 {
+		menuIDs = append([]domain.ClipItemID(nil), opts.SelectedIDs...)
+	}
+
+	pasteLabel := i18n.T(lang, i18n.KeyCardMenuPaste)
+	if opts.PasteTarget != "" {
+		pasteLabel = i18n.Tf(lang, i18n.KeyCardMenuPasteTo, opts.PasteTarget)
+	}
+	if m.Item(pasteLabel).ID("paste").Shortcut(0, mygoui.KeyEnter).Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionPasteSelected{PlainTextModifier: false})
 	}
-	if m.Item(i18n.T(lang, i18n.KeyCardMenuPastePlain)).Chosen() {
-		ensureSelected()
-		dispatch(domain.ActionPasteSelected{PlainTextModifier: true})
+	pastePlain := m.Item(i18n.T(lang, i18n.KeyCardMenuPastePlain)).ID("paste-plain")
+	if !opts.AlwaysPlain {
+		// With "always paste as plain text" on, the modifier means the
+		// opposite, so the item neither shows nor sends it.
+		pastePlain.Shortcut(opts.PlainMod, mygoui.KeyEnter)
 	}
-	if m.Item(i18n.T(lang, i18n.KeyCardMenuCopy)).Chosen() {
+	if pastePlain.Chosen() {
+		ensureSelected()
+		dispatch(domain.ActionPasteSelected{PlainTextModifier: !opts.AlwaysPlain})
+	}
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuCopy)).ID("copy").Shortcut(mygoui.Cmd, mygoui.KeyC).Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionCopySelected{})
 	}
-	if item.Kind == domain.KindLink || item.Kind == domain.KindFile {
-		if m.Item(i18n.T(lang, i18n.KeyCardMenuOpen)).Chosen() {
-			ensureSelected()
-			dispatch(domain.ActionOpenSelected{})
-		}
+
+	m.Separator()
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuEdit)).ID("edit").Shortcut(mygoui.Cmd, mygoui.KeyE).Disabled(!item.Kind.Editable()).Chosen() {
+		dispatch(domain.ActionSelectIndex{Index: opts.Index})
+		dispatch(domain.ActionBeginPreview{ClipID: item.ID, Edit: true})
+	}
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuRename)).ID("rename").Shortcut(mygoui.Cmd, mygoui.KeyR).Chosen() {
+		dispatch(domain.ActionSelectIndex{Index: opts.Index})
+		dispatch(domain.ActionBeginRename{ClipID: item.ID})
+	}
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuDelete)).ID("delete").Shortcut(0, mygoui.KeyBackspace).Chosen() {
+		ensureSelected()
+		dispatch(domain.ActionDeleteSelected{})
 	}
 
-	pinIDs := []domain.ClipItemID{item.ID}
-	if opts.Selected && len(opts.SelectedIDs) > 0 {
-		pinIDs = append([]domain.ClipItemID(nil), opts.SelectedIDs...)
-	}
-
+	m.Separator()
 	m.Submenu(i18n.T(lang, i18n.KeyCardMenuPinTo), func(sub *mygoui.Menu) {
 		if len(opts.Pinboards) == 0 {
 			if sub.Item(i18n.T(lang, i18n.KeyCardMenuNewPinboard)).Chosen() {
@@ -204,40 +227,44 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 			return
 		}
 		for _, pb := range opts.Pinboards {
-			pinboard := pb
-			if sub.Item(pinboard.Name).Chosen() {
+			if sub.Item(pb.Name).ID("pin:" + string(pb.ID)).Chosen() {
 				dispatch(domain.ActionPinItemsToPinboard{
-					PinboardID: pinboard.ID,
-					ItemIDs:    pinIDs,
+					PinboardID: pb.ID,
+					ItemIDs:    menuIDs,
 				})
 			}
 		}
 	})
-
 	if opts.ActivePinboardID != nil {
-		activePB := *opts.ActivePinboardID
-		if m.Item(i18n.T(lang, i18n.KeyCardMenuUnpin)).Chosen() {
+		if m.Item(i18n.T(lang, i18n.KeyCardMenuUnpin)).ID("unpin").Chosen() {
 			dispatch(domain.ActionUnpinItem{
-				PinboardID: activePB,
+				PinboardID: *opts.ActivePinboardID,
 				ItemID:     item.ID,
 			})
 		}
 	}
 
-	if m.Item(i18n.T(lang, i18n.KeyCardMenuPreview)).Chosen() {
+	m.Separator()
+	if m.Item(i18n.T(lang, i18n.KeyCardMenuPreview)).ID("preview").Shortcut(0, mygoui.KeySpace).Chosen() {
 		dispatch(domain.ActionSelectIndex{Index: opts.Index})
 		dispatch(domain.ActionBeginPreview{ClipID: item.ID})
 	}
-
-	if m.Item(i18n.T(lang, i18n.KeyCardMenuRename)).Chosen() {
-		dispatch(domain.ActionSelectIndex{Index: opts.Index})
-		dispatch(domain.ActionBeginRename{ClipID: item.ID})
+	if item.Kind == domain.KindLink || item.Kind == domain.KindFile {
+		if m.Item(i18n.T(lang, i18n.KeyCardMenuOpen)).ID("open").Shortcut(mygoui.Cmd, mygoui.KeyO).Chosen() {
+			ensureSelected()
+			dispatch(domain.ActionOpenSelected{})
+		}
 	}
-
-	m.Separator()
-	if m.Item(i18n.T(lang, i18n.KeyCardMenuDelete)).Danger().Chosen() {
-		ensureSelected()
-		dispatch(domain.ActionDeleteSelected{})
+	if opts.ShareServices != nil {
+		services := opts.ShareServices(menuIDs)
+		m.Submenu(i18n.T(lang, i18n.KeyCardMenuShare), func(sub *mygoui.Menu) {
+			for _, service := range services {
+				if sub.Item(service.Title).ID("share:" + service.Title).Icon(service.Icon).Chosen() {
+					ensureSelected()
+					dispatch(domain.ActionShareSelected{Service: service.Title})
+				}
+			}
+		}).Disabled(len(services) == 0)
 	}
 }
 

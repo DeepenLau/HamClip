@@ -48,7 +48,7 @@ func (k ClipKind) Valid() bool {
 // text. Images and files are preview only.
 func (k ClipKind) Editable() bool {
 	switch k {
-	case KindText, KindRichText, KindLink, KindColor:
+	case KindText, KindRichText, KindLink, KindColor, KindImage:
 		return true
 	default:
 		return false

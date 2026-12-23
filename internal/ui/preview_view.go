@@ -131,6 +131,26 @@ func renderPreviewHeader(
 				SingleLine()
 
 			if editing {
+				if hooks.Item.Kind == domain.KindImage {
+					for _, turn := range []struct {
+						key   string
+						label i18n.Key
+						turns int
+					}{
+						{"preview-rotate-left", i18n.KeyPreviewRotateLeft, -1},
+						{"preview-rotate-right", i18n.KeyPreviewRotateRight, 1},
+					} {
+						if mygoui.Button(c, i18n.T(lang, turn.label)).
+							Key(turn.key).
+							Height(24).
+							Padding(0, 10).
+							FontSize(12).
+							Shrink(0).
+							Clicked() {
+							dispatch(domain.ActionRotateDraft{QuarterTurns: turn.turns})
+						}
+					}
+				}
 				if mygoui.Button(c, i18n.T(lang, i18n.KeyButtonCancel)).
 					Key("preview-cancel").
 					Height(24).
@@ -172,7 +192,7 @@ func renderPreviewBody(
 	hooks previewViewHooks,
 	dispatch func(domain.PanelAction),
 ) mygoui.Element {
-	if hooks.Modal.Kind == domain.ModalEditing {
+	if hooks.Modal.Kind == domain.ModalEditing && hooks.Item.Kind != domain.KindImage {
 		draft := hooks.Modal.DraftText
 		var area mygoui.Element
 		mygoui.Column(c).Grow(1).FillWidth().Padding(10, 12).Children(func() {
@@ -246,8 +266,8 @@ func renderPreviewImage(c *mygoui.Context, lang i18n.Lang, hooks previewViewHook
 
 	var bmp *mygoui.Bitmap
 	if hooks.Blobs != nil && hooks.Bitmaps != nil {
-		if item.ContentHash != "" && hooks.Blobs.HasBlob(item.ContentHash) {
-			bmp = hooks.Bitmaps.Get(hooks.Blobs.BlobPath(item.ContentHash), previewImageMaxSide)
+		if hooks.Modal.PreviewImagePath != "" {
+			bmp = hooks.Bitmaps.Get(hooks.Modal.PreviewImagePath, previewImageMaxSide)
 		}
 		if bmp == nil && item.Metadata.Image != nil && item.Metadata.Image.ThumbHash != "" {
 			bmp = hooks.Bitmaps.Get(hooks.Blobs.ThumbPath(item.Metadata.Image.ThumbHash), previewImageMaxSide)
@@ -259,9 +279,30 @@ func renderPreviewImage(c *mygoui.Context, lang i18n.Lang, hooks previewViewHook
 		})
 		return
 	}
-	mygoui.Box(c).Grow(1).FillWidth().Center().Padding(10, 12).Clip().Children(func() {
-		mygoui.Image(c, bmp).Fill().Fit(mygoui.Contain)
+	mygoui.Box(c).Grow(1).FillWidth().Padding(10, 12).Clip().Children(func() {
+		frame := mygoui.Box(c).Fill().Center()
+		frame.Children(func() {
+			img := mygoui.Image(c, bmp).Fill().Fit(mygoui.Contain)
+			if turns := hooks.Modal.DraftTurns; turns != 0 {
+				scale := float32(1)
+				if turns%2 == 1 {
+					// The frame's box, since the image's own is reported turned.
+					w, h := bmp.Size()
+					scale = sidewaysScale(frame.Bounds(), float32(w), float32(h))
+				}
+				img.Rotate(float32(turns)*90).Scale(scale, scale)
+			}
+		})
 	})
+}
+
+// sidewaysScale is how much an image already fitted into box must be
+// scaled to still fit once it lies on its side.
+func sidewaysScale(box mygoui.Rect, w, h float32) float32 {
+	if box.W <= 0 || box.H <= 0 || w <= 0 || h <= 0 {
+		return 1
+	}
+	return min(box.W/h, box.H/w) / min(box.W/w, box.H/h)
 }
 
 func renderPreviewFiles(c *mygoui.Context, lang i18n.Lang, hooks previewViewHooks) {

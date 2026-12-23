@@ -80,12 +80,11 @@ func TestPreviewLoadFailureLeavesNoSpinner(t *testing.T) {
 	}
 }
 
-func TestImageAndFilePreviewsAreNotEditable(t *testing.T) {
+func TestFilePreviewIsNotEditable(t *testing.T) {
 	for _, tc := range []struct {
 		id   ClipItemID
 		kind ClipKind
 	}{
-		{"clip-4", KindImage},
 		{"clip-5", KindFile},
 	} {
 		s := visibleBrowsingState()
@@ -311,5 +310,83 @@ func TestFailedPreviewCannotBeEdited(t *testing.T) {
 	}
 	if state.Modal.Kind != ModalPreviewing || state.Modal.CanEdit() {
 		t.Fatalf("a preview that failed to load became editable: %+v", state.Modal)
+	}
+}
+
+func TestBeginPreviewWithEditOpensTheEditorOnceLoaded(t *testing.T) {
+	s := visibleBrowsingState()
+	s, effects := reduce(s, ActionBeginPreview{Edit: true})
+	if s.Modal.Kind != ModalPreviewing || !reflect.DeepEqual(effects, []PanelEffect{EffectLoadPreview{ItemID: "clip-1"}}) {
+		t.Fatalf("before load: modal = %+v, effects = %#v", s.Modal, effects)
+	}
+	s, _ = reduce(s, ActionPreviewLoaded{ItemID: "clip-1", Text: "hello world"})
+	if s.Modal.Kind != ModalEditing || s.Modal.DraftText != "hello world" {
+		t.Fatalf("after load: modal = %+v, want the editor with the full text", s.Modal)
+	}
+}
+
+func TestBeginPreviewWithEditDoesNothingForFiles(t *testing.T) {
+	s, effects := reduce(visibleBrowsingState(), ActionBeginPreview{ClipID: "clip-5", Edit: true})
+	if s.Modal.Active() || len(effects) != 0 {
+		t.Fatalf("modal = %+v, effects = %#v, want neither", s.Modal, effects)
+	}
+}
+
+func editingImageState(t *testing.T) PanelState {
+	t.Helper()
+	s, _ := reduce(visibleBrowsingState(),
+		ActionBeginPreview{ClipID: "clip-4", Edit: true},
+		ActionPreviewLoaded{ItemID: "clip-4", ImagePath: "/blobs/old"},
+	)
+	if s.Modal.Kind != ModalEditing {
+		t.Fatalf("modal = %+v, want ModalEditing", s.Modal)
+	}
+	return s
+}
+
+func TestImageRotationIsSavedOnceAndReset(t *testing.T) {
+	rotate := func(turns int) []PanelEffect {
+		return []PanelEffect{EffectRotateImage{ItemID: "clip-4", QuarterTurns: turns}}
+	}
+
+	s, effects := reduce(editingImageState(t), ActionRotateDraft{QuarterTurns: -1}, ActionConfirmModal{})
+	if !reflect.DeepEqual(effects, rotate(3)) {
+		t.Fatalf("confirm effects = %#v", effects)
+	}
+	if s.Modal.CanEdit() || s.Modal.DraftTurns != 3 {
+		t.Fatalf("while saving: modal = %+v, want the turned image and no editing", s.Modal)
+	}
+	s, _ = reduce(s, ActionPreviewLoaded{ItemID: "clip-4", ImagePath: "/blobs/new"})
+	if s.Modal.DraftTurns != 0 || s.Modal.PreviewImagePath != "/blobs/new" {
+		t.Fatalf("after save: modal = %+v", s.Modal)
+	}
+
+	s, effects = reduce(editingImageState(t), ActionRotateDraft{QuarterTurns: 1}, ActionPreviewWindowClosed{})
+	if s.Modal.Active() || !reflect.DeepEqual(effects, rotate(1)) {
+		t.Fatalf("close: modal = %+v, effects = %#v", s.Modal, effects)
+	}
+
+	s, effects = reduce(editingImageState(t), ActionRotateDraft{QuarterTurns: 1}, ActionEscape{})
+	if s.Modal.DraftTurns != 0 || len(effects) != 0 {
+		t.Fatalf("Escape: modal = %+v, effects = %#v, want the turn discarded", s.Modal, effects)
+	}
+
+	_, effects = reduce(editingImageState(t),
+		ActionRotateDraft{QuarterTurns: 1}, ActionRotateDraft{QuarterTurns: -1}, ActionConfirmModal{})
+	if len(effects) != 0 {
+		t.Fatalf("a full circle saved %#v", effects)
+	}
+}
+
+func TestShareSelectedHidesThePanelThenShares(t *testing.T) {
+	s := visibleBrowsingState()
+	s, _ = reduce(s, ActionMoveRight{Extend: true})
+	s, effects := reduce(s, ActionShareSelected{Service: "Notes"})
+	want := []PanelEffect{
+		EffectHidePanel{},
+		EffectShareItems{ItemIDs: []ClipItemID{"clip-1", "clip-2"}, Service: "Notes"},
+	}
+	if s.Visible || !reflect.DeepEqual(effects, want) {
+		t.Fatalf("visible = %v, effects = %#v, want %#v", s.Visible, effects, want)
 	}
 }

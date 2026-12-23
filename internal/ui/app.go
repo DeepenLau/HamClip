@@ -72,6 +72,8 @@ type openPasteApp struct {
 	panelWidth         int
 	panelFocused       bool
 	previewClosing     bool
+	pasteTarget        string
+	shareIcons         map[string]mygoui.MenuIcon
 	focusedCardID      domain.ClipItemID
 	focusedCardRect    mygoui.Rect
 	appliedAnchor      mygo.Rectangle
@@ -118,6 +120,8 @@ func Run() error {
 		_ = store.Close()
 		return fmt.Errorf("openpaste: load settings: %w", err)
 	}
+
+	clearShareExports(dataDir)
 
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
@@ -1101,6 +1105,12 @@ func (a *openPasteApp) applyEffects(effects []domain.PanelEffect) {
 
 		case domain.EffectUpdateClipText:
 			a.handleUpdateClipTextEffect(e)
+
+		case domain.EffectRotateImage:
+			a.handleRotateImageEffect(e)
+
+		case domain.EffectShareItems:
+			a.handleShareEffect(e)
 		}
 	}
 }
@@ -1456,6 +1466,11 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		blobs = a.store.Blobs()
 	}
 
+	var shareServices func([]domain.ClipItemID) []shareMenuEntry
+	if platform.ShareSupported {
+		shareServices = a.shareServices
+	}
+
 	renderPanelView(c, a.state, panelViewHooks{
 		Store:                a.store,
 		Blobs:                blobs,
@@ -1468,6 +1483,8 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		LoadingMoreClips:     a.loadingMoreClips,
 		MoreMenuOpen:         &a.moreMenuOpen,
 		OnFocusedCardBounds:  a.noteFocusedCardBounds,
+		PasteTarget:          a.pasteTarget,
+		ShareServices:        shareServices,
 		OnAction:             a.dispatch,
 		OnLoadMore:           a.loadMoreClipsAsync,
 		OnTogglePause:        a.togglePaused,

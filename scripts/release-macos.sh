@@ -372,6 +372,11 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 <dict>
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>zh-Hans</string>
+  </array>
   <key>CFBundleDisplayName</key>
   <string>OpenPaste</string>
   <key>CFBundleExecutable</key>

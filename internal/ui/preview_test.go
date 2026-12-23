@@ -204,7 +204,7 @@ func TestPreviewRichTextEditShowsPlainTextHint(t *testing.T) {
 	}
 }
 
-func TestPreviewHidesEditForImagesAndFiles(t *testing.T) {
+func TestPreviewOffersEditForImagesButNotFiles(t *testing.T) {
 	image := domain.ClipCardSummary{
 		ID:       "clip-img",
 		Kind:     domain.KindImage,
@@ -217,11 +217,20 @@ func TestPreviewHidesEditForImagesAndFiles(t *testing.T) {
 		PreviewStatus: domain.PreviewReady,
 	}
 	h := newPreviewHarness(image, imageModal)
-	if h.tester.HasText("Edit") {
-		t.Fatalf("image preview offers Edit (texts: %v)", h.tester.Texts())
+	if !h.tester.HasText("Edit") {
+		t.Fatalf("image preview lacks Edit (texts: %v)", h.tester.Texts())
 	}
 	if !h.tester.HasText("400 × 300") {
 		t.Fatalf("image footer = %v, want the pixel size", h.tester.Texts())
+	}
+	h.modal.Kind = domain.ModalEditing
+	h.tester.Frame()
+	for label, turns := range map[string]int{"Rotate Left": -1, "Rotate Right": 1} {
+		h.clear()
+		if err := h.tester.Click(label); err != nil {
+			t.Fatalf("click %s: %v", label, err)
+		}
+		h.only(t, domain.ActionRotateDraft{QuarterTurns: turns})
 	}
 
 	file := domain.ClipCardSummary{
@@ -314,5 +323,20 @@ func TestPanelDoesNotDrawTheModalBackdropWhilePreviewing(t *testing.T) {
 	}
 	if !h.tester.HasText("first text snippet") {
 		t.Fatalf("panel stopped rendering cards while previewing (texts: %v)", h.tester.Texts())
+	}
+}
+
+func TestSidewaysScaleKeepsTheTurnedImageInsideItsBox(t *testing.T) {
+	box := mygoui.Rect{W: 600, H: 240}
+	for _, size := range [][2]float32{{400, 300}, {100, 800}, {1200, 90}} {
+		w, h := size[0], size[1]
+		fitted := min(box.W/w, box.H/h) * sidewaysScale(box, w, h)
+		turnedW, turnedH := h*fitted, w*fitted
+		if turnedW > box.W+0.01 || turnedH > box.H+0.01 {
+			t.Errorf("%vx%v turned takes %vx%v of %vx%v", w, h, turnedW, turnedH, box.W, box.H)
+		}
+		if turnedW < box.W-0.01 && turnedH < box.H-0.01 {
+			t.Errorf("%vx%v turned does not fill the box: %vx%v", w, h, turnedW, turnedH)
+		}
 	}
 }

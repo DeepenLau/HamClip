@@ -40,6 +40,8 @@ type panelViewHooks struct {
 	LoadingMoreClips     bool
 	MoreMenuOpen         *bool
 	OnFocusedCardBounds  func(domain.ClipItemID, mygoui.Rect)
+	PasteTarget          string
+	ShareServices        func([]domain.ClipItemID) []shareMenuEntry
 	OnAction             func(domain.PanelAction)
 	OnLoadMore           func()
 	OnTogglePause        func()
@@ -320,6 +322,9 @@ func handleBrowsingShortcuts(
 	}
 	if c.Shortcut(mygoui.Cmd, mygoui.KeyO) {
 		dispatch(domain.ActionOpenSelected{})
+	}
+	if c.Shortcut(mygoui.Cmd, mygoui.KeyE) {
+		dispatch(domain.ActionBeginPreview{Edit: true})
 	}
 	if c.Shortcut(mygoui.Cmd, mygoui.KeyR) {
 		dispatch(domain.ActionBeginRename{})
@@ -1304,6 +1309,10 @@ func renderPanelBody(
 							ActivePinboardID: state.ActivePinboardID,
 							SelectedIDs:      state.SelectedIDs,
 							AllItemIDs:       allItemIDs,
+							PasteTarget:      hooks.PasteTarget,
+							PlainMod:         modifierFromChoice(hooks.Settings.PlainTextModifier, mygoui.Shift),
+							AlwaysPlain:      hooks.Settings.AlwaysPastePlainText,
+							ShareServices:    hooks.ShareServices,
 							OnAction:         dispatch,
 							OnSelect: func(idx int, toggleMod bool, rangeShift bool) {
 								dispatch(domain.ActionSelectIndex{

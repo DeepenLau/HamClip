@@ -44,8 +44,11 @@ type ModalState struct {
 	TargetKind       ClipKind
 	PreviewText      string
 	PreviewStatus    PreviewStatus
+	PreviewImagePath string
+	EditWhenLoaded   bool
 	DraftText        string
 	DraftColor       ColorHex
+	DraftTurns       int // clockwise quarter turns of an image, 0 to 3
 }
 
 func (m ModalState) Active() bool {
@@ -288,11 +291,13 @@ type ActionBeginRenamePinboard struct {
 
 type ActionBeginPreview struct {
 	ClipID ClipItemID
+	Edit   bool
 }
 
 type ActionPreviewLoaded struct {
-	ItemID ClipItemID
-	Text   string
+	ItemID    ClipItemID
+	Text      string
+	ImagePath string
 }
 
 type ActionPreviewFailed struct {
@@ -304,6 +309,15 @@ type ActionStepPreview struct {
 }
 
 type ActionBeginEdit struct{}
+
+type ActionRotateDraft struct {
+	QuarterTurns int
+}
+
+type ActionShareSelected struct {
+	Service string
+}
+
 type ActionPreviewWindowClosed struct{}
 
 type ActionUpdateModalDraft struct {
@@ -378,6 +392,8 @@ func (ActionPreviewLoaded) isPanelAction()         {}
 func (ActionPreviewFailed) isPanelAction()         {}
 func (ActionStepPreview) isPanelAction()           {}
 func (ActionBeginEdit) isPanelAction()             {}
+func (ActionRotateDraft) isPanelAction()           {}
+func (ActionShareSelected) isPanelAction()         {}
 func (ActionPreviewWindowClosed) isPanelAction()   {}
 func (ActionUpdateModalDraft) isPanelAction()      {}
 func (ActionConfirmModal) isPanelAction()          {}
@@ -423,6 +439,16 @@ type EffectLoadPreview struct {
 type EffectUpdateClipText struct {
 	ItemID ClipItemID
 	Text   string
+}
+
+type EffectRotateImage struct {
+	ItemID       ClipItemID
+	QuarterTurns int
+}
+
+type EffectShareItems struct {
+	ItemIDs []ClipItemID
+	Service string
 }
 
 type EffectSoftDeleteItems struct {
@@ -479,6 +505,8 @@ func (EffectRenameItem) isPanelEffect()           {}
 func (EffectCreateTextItem) isPanelEffect()       {}
 func (EffectLoadPreview) isPanelEffect()          {}
 func (EffectUpdateClipText) isPanelEffect()       {}
+func (EffectRotateImage) isPanelEffect()          {}
+func (EffectShareItems) isPanelEffect()           {}
 func (EffectSoftDeleteItems) isPanelEffect()      {}
 func (EffectRestoreItems) isPanelEffect()         {}
 func (EffectClearHistory) isPanelEffect()         {}
@@ -567,6 +595,12 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 
 	case ActionBeginEdit:
 		return reduceBeginEdit(state)
+
+	case ActionRotateDraft:
+		if state.Modal.Kind == ModalEditing && state.Modal.TargetKind == KindImage {
+			state.Modal.DraftTurns = ((state.Modal.DraftTurns+a.QuarterTurns)%4 + 4) % 4
+		}
+		return state, nil
 
 	case ActionPreviewWindowClosed:
 		if !state.Modal.ShowsPreview() {
@@ -664,6 +698,9 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 	case ActionOpenSelected:
 		return reduceOpenSelected(state)
 
+	case ActionShareSelected:
+		return reduceShareSelected(state, a.Service)
+
 	case ActionDeleteSelected:
 		return reduceDeleteSelected(state)
 
@@ -674,7 +711,7 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 		return reduceBeginRename(state, a.ClipID)
 
 	case ActionBeginPreview:
-		return reduceBeginPreview(state, a.ClipID)
+		return reduceBeginPreview(state, a)
 
 	case ActionBeginCreateText:
 		state.Modal = ModalState{
@@ -934,6 +971,7 @@ func reduceEscape(state PanelState) (PanelState, []PanelEffect) {
 	if state.Modal.Kind == ModalEditing {
 		state.Modal.Kind = ModalPreviewing
 		state.Modal.DraftText = ""
+		state.Modal.DraftTurns = 0
 		return state, nil
 	}
 	if state.Modal.Active() {
@@ -1017,6 +1055,19 @@ func reduceConfirmModal(state PanelState) (PanelState, []PanelEffect) {
 		}}
 
 	case ModalEditing:
+		if modal.TargetKind == KindImage {
+			state.Modal.Kind = ModalPreviewing
+			if modal.DraftTurns == 0 {
+				return state, nil
+			}
+			// DraftTurns stays so the preview keeps showing the turned
+			// image until ActionPreviewLoaded brings the saved one.
+			state.Modal.PreviewStatus = PreviewLoading
+			return state, []PanelEffect{EffectRotateImage{
+				ItemID:       modal.TargetClipID,
+				QuarterTurns: modal.DraftTurns,
+			}}
+		}
 		draft := modal.DraftText
 		if strings.TrimSpace(draft) == "" {
 			return state, nil
@@ -1279,6 +1330,19 @@ func reduceOpenSelected(state PanelState) (PanelState, []PanelEffect) {
 	return state, []PanelEffect{EffectOpenItem{ItemID: item.ID}}
 }
 
+func reduceShareSelected(state PanelState, service string) (PanelState, []PanelEffect) {
+	ids := resolveSelectedIDs(state)
+	if len(ids) == 0 || service == "" {
+		return state, nil
+	}
+	state.Visible = false
+	state.SearchFocused = false
+	return state, []PanelEffect{
+		EffectHidePanel{},
+		EffectShareItems{ItemIDs: ids, Service: service},
+	}
+}
+
 func reduceDeleteSelected(state PanelState) (PanelState, []PanelEffect) {
 	ids := resolveSelectedIDs(state)
 	if len(ids) == 0 {
@@ -1356,15 +1420,16 @@ func reduceBeginRename(state PanelState, explicitID ClipItemID) (PanelState, []P
 	return state, nil
 }
 
-func reduceBeginPreview(state PanelState, explicitID ClipItemID) (PanelState, []PanelEffect) {
-	item, ok := targetClipItem(state, explicitID)
-	if !ok {
+func reduceBeginPreview(state PanelState, a ActionBeginPreview) (PanelState, []PanelEffect) {
+	item, ok := targetClipItem(state, a.ClipID)
+	if !ok || (a.Edit && !item.Kind.Editable()) {
 		return state, nil
 	}
 	state.Modal = ModalState{
-		Kind:         ModalPreviewing,
-		TargetClipID: item.ID,
-		TargetKind:   item.Kind,
+		Kind:           ModalPreviewing,
+		TargetClipID:   item.ID,
+		TargetKind:     item.Kind,
+		EditWhenLoaded: a.Edit,
 	}
 	state.SearchFocused = false
 	return state, []PanelEffect{EffectLoadPreview{ItemID: item.ID}}
@@ -1375,7 +1440,13 @@ func reducePreviewLoaded(state PanelState, a ActionPreviewLoaded) (PanelState, [
 		return state, nil
 	}
 	state.Modal.PreviewText = a.Text
+	state.Modal.PreviewImagePath = a.ImagePath
 	state.Modal.PreviewStatus = PreviewReady
+	state.Modal.DraftTurns = 0
+	if state.Modal.EditWhenLoaded {
+		state.Modal.EditWhenLoaded = false
+		return reduceBeginEdit(state)
+	}
 	return state, nil
 }
 
@@ -1417,6 +1488,15 @@ func closeModalSaving(state PanelState) (PanelState, []PanelEffect) {
 	state.Modal = ModalState{}
 	if modal.Kind != ModalEditing {
 		return state, nil
+	}
+	if modal.TargetKind == KindImage {
+		if modal.DraftTurns == 0 {
+			return state, nil
+		}
+		return state, []PanelEffect{EffectRotateImage{
+			ItemID:       modal.TargetClipID,
+			QuarterTurns: modal.DraftTurns,
+		}}
 	}
 	draft := modal.DraftText
 	if strings.TrimSpace(draft) == "" || draft == modal.PreviewText {

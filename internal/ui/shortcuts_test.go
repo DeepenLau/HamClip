@@ -60,6 +60,8 @@ type shortcutHarness struct {
 	applyReducer bool
 	nowMs        int64
 	moreMenuOpen bool
+	pasteTarget  string
+	services     []shareMenuEntry
 	tester       *mygoui.Tester
 }
 
@@ -86,6 +88,10 @@ func newShortcutHarness(applyReducer bool, settings app.Settings) *shortcutHarne
 			UIState:      &h.uiState,
 			NowMs:        h.nowMs,
 			MoreMenuOpen: &h.moreMenuOpen,
+			PasteTarget:  h.pasteTarget,
+			ShareServices: func([]domain.ClipItemID) []shareMenuEntry {
+				return h.services
+			},
 			OnAction: func(a domain.PanelAction) {
 				h.actions = append(h.actions, a)
 				if h.applyReducer {
@@ -120,6 +126,7 @@ func TestPanelKeyboardShortcutsDispatchExpectedActions(t *testing.T) {
 		{name: "Shift+Return pastes plain text", mods: mygoui.Shift, key: mygoui.KeyEnter, want: domain.ActionPasteSelected{PlainTextModifier: true}},
 		{name: "Mod+C copies selected", mods: mygoui.Cmd, key: mygoui.KeyC, want: domain.ActionCopySelected{}},
 		{name: "Mod+O opens selected", mods: mygoui.Cmd, key: mygoui.KeyO, want: domain.ActionOpenSelected{}},
+		{name: "Mod+E edits selected", mods: mygoui.Cmd, key: mygoui.KeyE, want: domain.ActionBeginPreview{Edit: true}},
 		{name: "Mod+R begins rename", mods: mygoui.Cmd, key: mygoui.KeyR, want: domain.ActionBeginRename{}},
 		{name: "Mod+N begins create text", mods: mygoui.Cmd, key: mygoui.KeyN, want: domain.ActionBeginCreateText{}},
 		{name: "Delete deletes selected", mods: 0, key: mygoui.KeyDelete, want: domain.ActionDeleteSelected{}},
@@ -498,7 +505,7 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 			t.Fatalf("RightClick link card for pin: %v", err)
 		}
 		h.clearActions()
-		if err := h.tester.ChooseMenuItem("Pin to Pinboard", "Work"); err != nil {
+		if err := h.tester.ChooseMenuItem("Pin", "Work"); err != nil {
 			t.Fatalf("ChooseMenuItem Pin to Pinboard -> Work: %v", err)
 		}
 		wantPin := []domain.PanelAction{
@@ -538,7 +545,7 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 			t.Fatalf("RightClick with no pinboards: %v", err)
 		}
 		h.clearActions()
-		if err := h.tester.ChooseMenuItem("Pin to Pinboard", "New Pinboard..."); err != nil {
+		if err := h.tester.ChooseMenuItem("Pin", "New Pinboard..."); err != nil {
 			t.Fatalf("ChooseMenuItem Pin to Pinboard -> New Pinboard...: %v", err)
 		}
 		if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionBeginCreatePinboard{}) {
@@ -666,5 +673,62 @@ func TestFocusedCardAutoScrollsIntoView(t *testing.T) {
 	if scrolledRect.X+scrolledRect.W > viewportWidth+1 {
 		t.Fatalf("expected Card 16 to scroll into viewport [0, %d], got x=%.1f..%.1f",
 			viewportWidth, scrolledRect.X, scrolledRect.X+scrolledRect.W)
+	}
+}
+
+func TestCardContextMenuLayoutAndActions(t *testing.T) {
+	settings := app.DefaultSettings()
+	h := newShortcutHarness(false, settings)
+	h.pasteTarget = "Notes"
+	h.services = []shareMenuEntry{{Title: "AirDrop"}, {Title: "Mail"}}
+
+	open := func(card string) {
+		t.Helper()
+		h.tester.Frame()
+		if err := h.tester.RightClick(card); err != nil {
+			t.Fatalf("RightClick %s: %v", card, err)
+		}
+		h.clearActions()
+	}
+	choose := func(want domain.PanelAction, path ...string) {
+		t.Helper()
+		if err := h.tester.ChooseMenuItem(path...); err != nil {
+			t.Fatalf("choose %v: %v", path, err)
+		}
+		if len(h.actions) == 0 || !reflect.DeepEqual(h.actions[len(h.actions)-1], want) {
+			t.Fatalf("%v dispatched %#v, want it to end with %#v", path, h.actions, want)
+		}
+	}
+
+	open("first text snippet")
+	want := []string{
+		"Paste to Notes", "Paste as Plain Text", "Copy", "-",
+		"Edit", "Rename", "Delete", "-",
+		"Pin", "-",
+		"Preview", "Share",
+	}
+	if got := h.tester.Menu(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("menu = %v, want %v", got, want)
+	}
+	choose(domain.ActionPasteSelected{}, "Paste to Notes")
+
+	open("first text snippet")
+	choose(domain.ActionBeginPreview{ClipID: "clip-1", Edit: true}, "Edit")
+	open("first text snippet")
+	choose(domain.ActionShareSelected{Service: "Mail"}, "Share", "Mail")
+
+	open("report.pdf")
+	if err := h.tester.ChooseMenuItem("Edit"); err == nil {
+		t.Fatal("a file offers Edit")
+	}
+
+	h.settings.AlwaysPastePlainText = true
+	open("first text snippet")
+	choose(domain.ActionPasteSelected{PlainTextModifier: false}, "Paste as Plain Text")
+
+	h.services = nil
+	open("first text snippet")
+	if err := h.tester.ChooseMenuItem("Share"); err == nil {
+		t.Fatal("Share is enabled with no service to share to")
 	}
 }

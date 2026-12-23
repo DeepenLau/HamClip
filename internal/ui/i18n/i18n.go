@@ -81,7 +81,10 @@ const (
 	KeyTimeHoursAgo         Key = "card.time.hours_ago"
 	KeyTimeDaysAgo          Key = "card.time.days_ago"
 	KeyCardMenuPaste        Key = "card.menu.paste"
+	KeyCardMenuPasteTo      Key = "card.menu.paste_to"
 	KeyCardMenuPastePlain   Key = "card.menu.paste_plain"
+	KeyCardMenuEdit         Key = "card.menu.edit"
+	KeyCardMenuShare        Key = "card.menu.share"
 	KeyCardMenuCopy         Key = "card.menu.copy"
 	KeyCardMenuOpen         Key = "card.menu.open"
 	KeyCardMenuPinTo        Key = "card.menu.pin_to"
@@ -93,6 +96,8 @@ const (
 
 	KeyPreviewClose    Key = "preview.close"
 	KeyPreviewEdit     Key = "preview.edit"
+	KeyPreviewRotateLeft  Key = "preview.rotate_left"
+	KeyPreviewRotateRight Key = "preview.rotate_right"
 	KeyPreviewLoading  Key = "preview.loading"
 	KeyPreviewEmpty    Key = "preview.empty"
 	KeyPreviewFailed   Key = "preview.failed"
@@ -310,10 +315,13 @@ var catalog = map[Lang]map[Key]string{
 		KeyTimeHoursAgo:         "%dh ago",
 		KeyTimeDaysAgo:          "%dd ago",
 		KeyCardMenuPaste:        "Paste",
+		KeyCardMenuPasteTo:      "Paste to %s",
 		KeyCardMenuPastePlain:   "Paste as Plain Text",
+		KeyCardMenuEdit:         "Edit",
+		KeyCardMenuShare:        "Share",
 		KeyCardMenuCopy:         "Copy",
 		KeyCardMenuOpen:         "Open",
-		KeyCardMenuPinTo:        "Pin to Pinboard",
+		KeyCardMenuPinTo:        "Pin",
 		KeyCardMenuNewPinboard:  "New Pinboard...",
 		KeyCardMenuUnpin:        "Remove from Pinboard",
 		KeyCardMenuRename:       "Rename",
@@ -322,6 +330,8 @@ var catalog = map[Lang]map[Key]string{
 
 		KeyPreviewClose:    "Close preview",
 		KeyPreviewEdit:     "Edit",
+		KeyPreviewRotateLeft:  "Rotate Left",
+		KeyPreviewRotateRight: "Rotate Right",
 		KeyPreviewLoading:  "Loading…",
 		KeyPreviewEmpty:    "No content to preview",
 		KeyPreviewFailed:   "Couldn't load this clip",
@@ -538,10 +548,13 @@ var catalog = map[Lang]map[Key]string{
 		KeyTimeHoursAgo:         "%d 小时前",
 		KeyTimeDaysAgo:          "%d 天前",
 		KeyCardMenuPaste:        "粘贴",
-		KeyCardMenuPastePlain:   "粘贴为纯文本",
+		KeyCardMenuPasteTo:      "粘贴到 %s",
+		KeyCardMenuPastePlain:   "以纯文本粘贴",
+		KeyCardMenuEdit:         "编辑",
+		KeyCardMenuShare:        "分享",
 		KeyCardMenuCopy:         "复制",
 		KeyCardMenuOpen:         "打开",
-		KeyCardMenuPinTo:        "固定到 Pinboard",
+		KeyCardMenuPinTo:        "固定",
 		KeyCardMenuNewPinboard:  "新建 Pinboard…",
 		KeyCardMenuUnpin:        "从 Pinboard 移除",
 		KeyCardMenuRename:       "重命名",
@@ -550,6 +563,8 @@ var catalog = map[Lang]map[Key]string{
 
 		KeyPreviewClose:    "关闭预览",
 		KeyPreviewEdit:     "编辑",
+		KeyPreviewRotateLeft:  "向左旋转",
+		KeyPreviewRotateRight: "向右旋转",
 		KeyPreviewLoading:  "载入中…",
 		KeyPreviewEmpty:    "没有可预览的内容",
 		KeyPreviewFailed:   "无法载入该条目",

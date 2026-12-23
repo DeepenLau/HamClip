@@ -371,8 +371,9 @@ func (s *PasteService) buildTransferData(items []domain.ClipItem, plainText bool
 }
 
 func (s *PasteService) buildSingleItemTransferData(item domain.ClipItem, plainText bool) (transfer.Data, error) {
-	if plainText {
-		text := extractItemPlainText(item)
+	// An image has no text to paste, so it goes as it is rather than
+	// replacing the clipboard with an empty string.
+	if text := extractItemPlainText(item); plainText && (text != "" || item.Kind != domain.KindImage) {
 		return transfer.New(transfer.NewItem(
 			transfer.Bytes(transfer.Text, []byte(text)),
 			internalMarkerRep(),

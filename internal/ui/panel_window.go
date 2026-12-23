@@ -69,6 +69,7 @@ func (a *openPasteApp) showPanel() {
 	display := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
 	workArea := rectFromMyGo(display.WorkArea)
 	a.lastWorkArea = workArea
+	a.pasteTarget = a.frontmostAppName()
 
 	bounds := domain.ComputeBottomPanelBounds(workArea, a.panelHeight)
 	a.panelHeight = bounds.Height
@@ -76,6 +77,19 @@ func (a *openPasteApp) showPanel() {
 	panel.SetBounds(myGoRectFromDomain(bounds))
 	panel.Show()
 	a.panelFocused = true
+}
+
+// frontmostAppName names the app a paste goes to. The panel never becomes
+// the active app, so it is the one in front as the panel shows.
+func (a *openPasteApp) frontmostAppName() string {
+	if a.system == nil {
+		return ""
+	}
+	info, err := a.system.FrontmostApp()
+	if err != nil {
+		return ""
+	}
+	return info.DisplayName
 }
 
 func (a *openPasteApp) hidePanel() {
