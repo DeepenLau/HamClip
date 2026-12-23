@@ -20,15 +20,30 @@ type shareMenuEntry struct {
 	Icon  mygoui.MenuIcon
 }
 
-func shareExportDir(dataDir string) string {
-	return filepath.Join(dataDir, "share")
+// resolveShareExportDir keeps the files handed to other apps out of the data
+// directory: that one is the app's own group container, which the app a file
+// is shared with cannot read.
+func resolveShareExportDir() string {
+	cache, err := mygo.App.Path(mygo.PathCache)
+	if err != nil {
+		log.Printf("openpaste: cache dir: %v", err)
+		cache = os.TempDir()
+	}
+	return shareExportDir(cache)
+}
+
+func shareExportDir(cacheDir string) string {
+	return filepath.Join(cacheDir, "share")
 }
 
 // clearShareExports runs at startup rather than after a share, because the
-// receiving app may still be reading the file.
-func clearShareExports(dataDir string) {
-	if err := os.RemoveAll(shareExportDir(dataDir)); err != nil {
-		log.Printf("openpaste: clear shared files: %v", err)
+// receiving app may still be reading the file. It also drops the folder the
+// versions that exported into the data directory left behind.
+func clearShareExports(shareDir, dataDir string) {
+	for _, dir := range []string{shareDir, filepath.Join(dataDir, "share")} {
+		if err := os.RemoveAll(dir); err != nil {
+			log.Printf("openpaste: clear shared files: %v", err)
+		}
 	}
 }
 
@@ -47,7 +62,7 @@ func (a *openPasteApp) shareServices(ids []domain.ClipItemID) []shareMenuEntry {
 		// The system offers nothing for a file this app cannot read, so ask
 		// again with what would really be shared.
 		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
-		probe, err = a.pasteService.ShareItems(ctx, ids, shareExportDir(a.dataDir))
+		probe, err = a.pasteService.ShareItems(ctx, ids, a.shareDir)
 		cancel()
 		if errors.Is(err, app.ErrNothingToShare) {
 			return nil
@@ -122,7 +137,7 @@ func (a *openPasteApp) handleShareEffect(e domain.EffectShareItems) {
 	ids := append([]domain.ClipItemID(nil), e.ItemIDs...)
 	go func() {
 		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
-		items, err := a.pasteService.ShareItems(ctx, ids, shareExportDir(a.dataDir))
+		items, err := a.pasteService.ShareItems(ctx, ids, a.shareDir)
 		cancel()
 		if err == nil {
 			mygo.RunOnMain(func() {

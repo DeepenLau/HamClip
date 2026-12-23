@@ -9,6 +9,9 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# shellcheck source=scripts/macos-app-group.sh
+source "./scripts/macos-app-group.sh"
+
 BUNDLE_ID="com.deepen.openpaste"
 BUILT="dist/macos/OpenPaste.app"
 INSTALLED="/Applications/OpenPaste.app"
@@ -25,8 +28,10 @@ requirement() {
 }
 
 ./scripts/release-macos.sh --unsigned
-codesign --force --deep --timestamp=none --identifier "$BUNDLE_ID" --sign "$IDENTITY" "$BUILT"
+codesign --force --deep --timestamp=none --identifier "$BUNDLE_ID" \
+  --entitlements "$OPENPASTE_ENTITLEMENTS" --sign "$IDENTITY" "$BUILT"
 codesign --verify --deep --strict "$BUILT"
+openpaste_verify_app_group "$BUILT"
 
 new_requirement="$(requirement "$BUILT")"
 if [[ -z "$new_requirement" || "$new_requirement" == cdhash* ]]; then

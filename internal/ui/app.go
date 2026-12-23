@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ var AppVersion = "0.1.0"
 
 type openPasteApp struct {
 	dataDir      string
+	shareDir     string
 	store        *storage.Store
 	settings     *app.SettingsStore
 	system       platform.System
@@ -105,7 +107,7 @@ func Run() error {
 	if err != nil {
 		return fmt.Errorf("openpaste: resolve data dir: %w", err)
 	}
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return fmt.Errorf("openpaste: create data dir %q: %w", dataDir, err)
 	}
 
@@ -122,12 +124,14 @@ func Run() error {
 		return fmt.Errorf("openpaste: load settings: %w", err)
 	}
 
-	clearShareExports(dataDir)
+	shareDir := resolveShareExportDir()
+	clearShareExports(shareDir, dataDir)
 
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
 	a := &openPasteApp{
 		dataDir:     dataDir,
+		shareDir:    shareDir,
 		store:       store,
 		settings:    settings,
 		system:      platform.NewSystem(),
@@ -213,11 +217,43 @@ func Run() error {
 	return err
 }
 
+// resolveDataDir prefers the folder the system keeps other apps out of, and
+// takes the history along the first time it finds one.
 func resolveDataDir() (string, error) {
 	if envDir := strings.TrimSpace(os.Getenv("OPENPASTE_DATA_DIR")); envDir != "" {
 		return envDir, nil
 	}
-	return mygo.App.Path(mygo.PathUserData)
+	legacy, err := legacyDataDir()
+	if err != nil {
+		return "", err
+	}
+	protected, err := platform.ProtectedDataDir()
+	if err != nil {
+		// The history may already be in there. Starting on the old folder
+		// would show none and record new clips where nobody looks again.
+		return "", err
+	}
+	if protected == "" {
+		return legacy, nil
+	}
+	if err := app.MoveDataDir(legacy, protected); err != nil {
+		// Reaching the history matters more than hiding it, and the next
+		// launch tries the move again.
+		log.Printf("openpaste: move data dir to %q: %v", protected, err)
+		return legacy, nil
+	}
+	mygo.App.SetPath(mygo.PathUserData, protected)
+	return protected, nil
+}
+
+// legacyDataDir is the open folder the app used before the protected one. It
+// is spelled out rather than read from mygo.App.Path, which creates it again.
+func legacyDataDir() (string, error) {
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(config, mygo.App.Name()), nil
 }
 
 func (a *openPasteApp) onReady() {

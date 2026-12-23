@@ -140,10 +140,19 @@ type Representation struct {
 
 ### 4.1 本地目录布局
 
-数据目录通过 `mygo.App.Path(mygo.PathUserData)` 获取，双端路径如下：
+macOS 把数据放进应用组容器，其他应用读不到；Windows 仍用常规用户数据目录。双端路径如下：
 
-- macOS：`~/Library/Application Support/com.deepen.openpaste/`
-- Windows：`%APPDATA%\com.deepen.openpaste\`
+- macOS（已签名版本）：`~/Library/Group Containers/QM2GFFQMAX.com.deepen.openpaste/Library/Application Support/OpenPaste/`
+- macOS（未签名与开发构建）：`~/Library/Application Support/OpenPaste/`
+- Windows：`%APPDATA%\OpenPaste\`
+
+容器目录的解析规则：
+
+- `platform.ProtectedDataDir()` 读取当前进程自身签名里的 `com.apple.security.application-groups` 条目，取第一个组，再用 `containerURLForSecurityApplicationGroupIdentifier:` 得到容器路径；组标识只写在 `packaging/macos/OpenPaste.entitlements`，Go 代码不硬编码。
+- 没有该 entitlement 时返回空字符串，退回 `~/Library/Application Support/OpenPaste/`，开发与 e2e 构建照常运行。
+- 首次拿到容器目录时，`app.MoveDataDir` 把旧目录整体 `os.Rename` 进去，随后 `mygo.App.SetPath(mygo.PathUserData, dir)` 让 MyGo 自己的文件跟着走。目标已有数据库、源目录没有数据库都直接跳过；搬迁失败只记日志并继续用旧目录，下次启动重试。
+- macOS 14 不拦截应用组容器，macOS 15+ 才真正隔离；发布版必须由 entitlement 里同一个团队签名，否则容器换人、历史留在旧目录。
+- 分享给其他应用的临时文件写在 `PathCache/share/`，不能放在容器里，否则接收方打不开。
 
 ```text
 <UserData>/
@@ -155,6 +164,8 @@ type Representation struct {
 ├── thumbs/<hh>/<sha256>.jpg  # 卡片固定宽度缩略图（最长边 480 px）
 └── app-icons/<hash>.png      # 来源应用图标缓存（64x64）
 ```
+
+`source_apps.icon_path` 存的是写入当天的绝对路径，目录搬家后会失效，因此所有读取都经 `BlobStore.AppIconPath` 用文件名重新拼当前目录，不做 schema 迁移。
 
 ### 4.2 连接模型与并发控制
 

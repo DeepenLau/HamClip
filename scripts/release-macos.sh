@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+# shellcheck source=scripts/macos-app-group.sh
+source "${ROOT_DIR}/scripts/macos-app-group.sh"
+
 export GOTOOLCHAIN="${OPENPASTE_GOTOOLCHAIN:-go1.27.4}"
 export CGO_ENABLED=0
 
@@ -409,8 +412,10 @@ plutil -lint "${APP_DIR}/Contents/Info.plist"
 
 if [[ "$MODE" == "sign" || "$MODE" == "notarize" ]]; then
   echo "[4/6] Codesigning OpenPaste.app with Developer ID Application"
-  codesign --force --deep --options runtime --timestamp --sign "$DEVELOPER_ID_APP" "$APP_DIR"
+  codesign --force --deep --options runtime --timestamp \
+    --entitlements "$OPENPASTE_ENTITLEMENTS" --sign "$DEVELOPER_ID_APP" "$APP_DIR"
   codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+  openpaste_verify_app_group "$APP_DIR"
 else
   echo "[4/6] Skipping Developer ID codesign (--unsigned)"
 fi
