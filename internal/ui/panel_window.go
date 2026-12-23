@@ -7,11 +7,16 @@ import (
 
 	"github.com/DeepenLau/OpenPaste/internal/app"
 	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/OpenPaste/internal/platform"
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
 func (a *openPasteApp) initPanel(settings app.Settings) {
+	if err := platform.KeepMenusOnScreen(); err != nil {
+		log.Printf("openpaste: keep menus on screen: %v", err)
+	}
+
 	height := settings.PanelHeight
 	if height < domain.MinPanelHeight {
 		height = domain.DefaultPanelHeight
