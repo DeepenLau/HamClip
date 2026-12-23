@@ -18,7 +18,6 @@ const (
 	KeySearchPlaceholder    Key = "panel.search.placeholder"
 	KeySearchLabel          Key = "panel.search.label"
 	KeySearchClear          Key = "panel.search.clear"
-	KeyFilter               Key = "panel.filter"
 	KeyFilterCount          Key = "panel.filter.count"
 	KeyFilterToggleLabel    Key = "panel.filter.toggle_label"
 	KeyClipboardHistory     Key = "panel.tab.history"
@@ -248,7 +247,6 @@ var catalog = map[Lang]map[Key]string{
 		KeySearchPlaceholder:    "Search...",
 		KeySearchLabel:          "Search clipboard history",
 		KeySearchClear:          "Clear search",
-		KeyFilter:               "Filter",
 		KeyFilterCount:          "Filter · %d",
 		KeyFilterToggleLabel:    "Toggle filters",
 		KeyClipboardHistory:     "Clipboard History",
@@ -477,7 +475,6 @@ var catalog = map[Lang]map[Key]string{
 		KeySearchPlaceholder:    "搜索…",
 		KeySearchLabel:          "搜索剪贴板历史",
 		KeySearchClear:          "清除搜索",
-		KeyFilter:               "筛选",
 		KeyFilterCount:          "筛选 · %d",
 		KeyFilterToggleLabel:    "切换筛选栏",
 		KeyClipboardHistory:     "剪贴板历史",

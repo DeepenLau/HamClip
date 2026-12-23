@@ -322,7 +322,7 @@ func TestPanelLocalizationZhHansAndEn(t *testing.T) {
 		})
 	}, 1400, 360)
 
-	for _, zh := range []string{"剪贴板历史", "筛选", "类型：", "文本", "富文本", "链接", "图片", "文件", "颜色", "时间：", "全部时间", "今天", "近 7 天", "近 30 天"} {
+	for _, zh := range []string{"剪贴板历史", "类型：", "文本", "富文本", "链接", "图片", "文件", "颜色", "时间：", "全部时间", "今天", "近 7 天", "近 30 天"} {
 		if !tester.HasText(zh) {
 			t.Fatalf("expected Chinese panel text %q (rendered: %v)", zh, tester.Texts())
 		}
@@ -340,7 +340,7 @@ func TestPanelLocalizationZhHansAndEn(t *testing.T) {
 
 	settings.Locale = app.LocaleEn
 	tester.Frame()
-	for _, en := range []string{"Clipboard History", "Filter", "Type:", "Text", "Rich Text", "Link", "Image", "File", "Color", "Date:", "Any Time", "Today", "7 Days", "30 Days"} {
+	for _, en := range []string{"Clipboard History", "Type:", "Text", "Rich Text", "Link", "Image", "File", "Color", "Date:", "Any Time", "Today", "7 Days", "30 Days"} {
 		if !tester.HasText(en) {
 			t.Fatalf("expected English panel text %q (rendered: %v)", en, tester.Texts())
 		}

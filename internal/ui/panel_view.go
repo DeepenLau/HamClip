@@ -420,46 +420,10 @@ func renderTopBar(
 		Gap(10).
 		AlignItems(mygoui.Center).
 		Children(func() {
-			mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Shrink(0).Children(func() {
-				searchFocused, searchSubmitted = renderSearchInput(c, lang, state, hooks, dispatch)
+			mygoui.Spacer(c)
+			searchFocused, searchSubmitted = renderSearchInput(c, lang, state, hooks, dispatch)
 
-				filterActive := state.FilterOpen || state.HasActiveFilters()
-				filterBG := theme.Surface.Alpha(0.75)
-				filterFG := theme.TextMuted
-				filterBorder := theme.Border
-				if filterActive {
-					filterBG = theme.Accent.Alpha(0.18)
-					filterFG = theme.Accent
-					filterBorder = theme.Accent.Alpha(0.55)
-				}
-
-				filterLabel := i18n.T(lang, i18n.KeyFilter)
-				filterCount := len(state.FilterKinds) + len(state.FilterSourceAppIDs)
-				if state.FilterDateRange != domain.DateRangeAny {
-					filterCount++
-				}
-				if filterCount > 0 {
-					filterLabel = i18n.Tf(lang, i18n.KeyFilterCount, filterCount)
-				}
-
-				filterBtn := mygoui.ButtonBase(c).
-					Key("filter-toggle").
-					Height(28).
-					Padding(0, 10).
-					Radius(7).
-					Background(filterBG).
-					Border(1, filterBorder).
-					Cursor(mygoui.CursorPointer).
-					Label(i18n.T(lang, i18n.KeyFilterToggleLabel)).
-					Children(func() {
-						mygoui.Text(c, filterLabel).FontSize(12).Bold().TextColor(filterFG)
-					})
-				if filterBtn.Clicked() {
-					dispatch(domain.ActionToggleFilterBar{})
-				}
-			})
-
-			mygoui.ScrollHorizontal(c).Grow(1).Shrink(1).Children(func() {
+			mygoui.ScrollHorizontal(c).Shrink(1).Children(func() {
 				mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Padding(0, 2).Children(func() {
 					renderTabButton(c, tabButtonSpec{
 						Key:    "tab-history",
@@ -509,6 +473,7 @@ func renderTopBar(
 				})
 			})
 
+			mygoui.Spacer(c)
 			mygoui.Row(c).AlignItems(mygoui.Center).Gap(6).Shrink(0).Children(func() {
 				if state.Paused {
 					pausedBadge := mygoui.ButtonBase(c).
@@ -601,28 +566,33 @@ func renderSearchInput(
 	theme := c.Theme()
 	searchDraft := state.SearchText
 
-	borderColor := theme.Border
+	panelWidth, _ := c.Size()
+
+	borderWidth, borderColor := float32(1), theme.Border
 	if hooks.UIState != nil && hooks.UIState.SearchHandle.Focused(c) {
-		borderColor = theme.Accent
+		borderWidth, borderColor = 2, theme.Accent
 	}
 
 	box := mygoui.Row(c).
 		Key("search-box").
-		Width(200).
-		Height(28).
-		Padding(0, 8).
-		Gap(6).
-		Radius(7).
+		Width(searchBoxWidth(panelWidth)).
+		Height(32).
+		Shrink(0).
+		Padding(0, 6, 0, 12).
+		Gap(8).
+		Radius(16).
 		AlignItems(mygoui.Center).
 		Background(theme.Surface.Alpha(0.85)).
-		Border(1, borderColor).
+		Border(borderWidth, borderColor).
 		Cursor(mygoui.CursorText)
 
 	var in mygoui.Element
 	box.Children(func() {
+		mygoui.Icon(c, searchIcon).Size(15, 15).Shrink(0).TextColor(theme.TextMuted)
 		in = mygoui.TextInputBase(c.Key("search-input"), &searchDraft).
 			Grow(1).
 			Shrink(1).
+			FontSize(13.5).
 			Placeholder(i18n.T(lang, i18n.KeySearchPlaceholder)).
 			Label(i18n.T(lang, i18n.KeySearchLabel))
 
@@ -651,6 +621,8 @@ func renderSearchInput(
 				dispatch(domain.ActionSetSearchText{Text: ""})
 			}
 		}
+
+		renderFilterToggle(c, lang, state, dispatch)
 	})
 
 	if box.Clicked() && !in.Focused() {
@@ -660,6 +632,54 @@ func renderSearchInput(
 		dispatch(domain.ActionSetSearchText{Text: searchDraft})
 	}
 	return in.Focused(), in.Submitted()
+}
+
+func searchBoxWidth(panelWidth float32) float32 {
+	return min(640, max(280, panelWidth*0.5))
+}
+
+func renderFilterToggle(
+	c *mygoui.Context,
+	lang i18n.Lang,
+	state domain.PanelState,
+	dispatch func(domain.PanelAction),
+) {
+	theme := c.Theme()
+	filterCount := len(state.FilterKinds) + len(state.FilterSourceAppIDs)
+	if state.FilterDateRange != domain.DateRangeAny {
+		filterCount++
+	}
+
+	bg, fg := mygoui.Transparent, theme.TextMuted
+	if state.FilterOpen || filterCount > 0 {
+		bg, fg = theme.Accent.Alpha(0.18), theme.Accent
+	}
+
+	btn := mygoui.ButtonBase(c).
+		Key("filter-toggle").
+		Height(22).
+		MinWidth(26).
+		Padding(0, 6).
+		Radius(11).
+		Shrink(0).
+		Background(bg).
+		Cursor(mygoui.CursorPointer).
+		Label(i18n.T(lang, i18n.KeyFilterToggleLabel)).
+		Tooltip(i18n.T(lang, i18n.KeyFilterToggleLabel))
+	if btn.Hovered() && bg == mygoui.Transparent {
+		btn.Background(theme.SurfaceHover)
+	}
+	btn.Children(func() {
+		mygoui.Row(c).AlignItems(mygoui.Center).Gap(5).Children(func() {
+			mygoui.Icon(c, filterIcon).Size(14, 14).TextColor(fg)
+			if filterCount > 0 {
+				mygoui.Text(c, i18n.Tf(lang, i18n.KeyFilterCount, filterCount)).FontSize(11.5).Bold().TextColor(fg)
+			}
+		})
+	})
+	if btn.Clicked() {
+		dispatch(domain.ActionToggleFilterBar{})
+	}
 }
 
 type tabButtonSpec struct {
@@ -855,6 +875,8 @@ func renderFilterStrip(
 	mygoui.Column(c).
 		Key("filter-strip").
 		FillWidth().
+		MaxWidth(900).
+		AlignSelf(mygoui.Center).
 		Shrink(0).
 		Padding(0, 16, 6, 16).
 		Gap(5).
@@ -1104,6 +1126,7 @@ func renderFilterSuggestions(
 	mygoui.Row(c).
 		Key("filter-suggestions").
 		FillWidth().
+		Justify(mygoui.Center).
 		Shrink(0).
 		Padding(0, 16, 6, 16).
 		Gap(6).

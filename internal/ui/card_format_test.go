@@ -471,7 +471,7 @@ func TestPanelViewRenderAllSixCardKindsWithTester(t *testing.T) {
 		t.Fatalf("FocusedIndex after KeyRight = %d, want 1", state.FocusedIndex)
 	}
 
-	if err := tester.Click("Filter"); err != nil {
+	if err := tester.Click("Toggle filters"); err != nil {
 		t.Fatalf("click Filter: %v", err)
 	}
 	if !state.FilterOpen {
