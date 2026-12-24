@@ -204,6 +204,10 @@ func Run() error {
 	}
 	a.pasteService = pasteSvc
 	a.imageText = app.NewImageTextService(a.store, platform.RecognizeText)
+	shortcuts := app.NewShortcutsService(a.store, a.pasteService, a.notifyStoreChanged)
+	if err := platform.ServeShortcuts(func(request []byte) []byte { return shortcuts.Handle(a.bgCtx, request) }); err != nil {
+		log.Printf("openpaste: %v", err)
+	}
 
 	mygo.App.OnSecondInstance(func([]string, string) {
 		a.dispatch(domain.ActionSummon{})

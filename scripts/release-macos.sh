@@ -412,6 +412,15 @@ EOF
 
 plutil -lint "${APP_DIR}/Contents/Info.plist"
 
+SHORTCUTS_STATUS=0
+./scripts/build-shortcuts-macos.sh "$APP_DIR" || SHORTCUTS_STATUS=$?
+if [[ "$SHORTCUTS_STATUS" == 3 && "$MODE" == "unsigned" ]]; then
+  echo "warning: built without the actions for the Shortcuts app" >&2
+elif [[ "$SHORTCUTS_STATUS" != 0 ]]; then
+  echo "error: could not build the actions for the Shortcuts app" >&2
+  exit 1
+fi
+
 if [[ "$MODE" == "sign" || "$MODE" == "notarize" ]]; then
   echo "[4/6] Codesigning OpenPaste.app with Developer ID Application"
   codesign --force --deep --options runtime --timestamp \
