@@ -85,6 +85,9 @@ type PasteOutcome struct {
 	Mode               PasteMode
 	ItemCount          int
 	NeedsAccessibility bool
+	// Unreached is how many of the last requested items were not pasted
+	// because the permission or a paste failed. It is set on errors too.
+	Unreached int
 }
 
 type PasteServiceConfig struct {
@@ -200,15 +203,17 @@ func (s *PasteService) paste(
 	}
 
 	items := make([]domain.ClipItem, 0, len(req.ItemIDs))
-	for _, id := range req.ItemIDs {
+	var asked []int // the place of each item in the request
+	for i, id := range req.ItemIDs {
 		item, err := s.store.GetClipItem(ctx, id)
 		if err != nil {
 			if errors.Is(err, storage.ErrNotFound) {
 				continue
 			}
-			return PasteOutcome{}, err
+			return PasteOutcome{Unreached: len(req.ItemIDs)}, err
 		}
 		items = append(items, item)
+		asked = append(asked, i)
 	}
 	if len(items) == 0 {
 		return PasteOutcome{}, storage.ErrNotFound
@@ -220,36 +225,41 @@ func (s *PasteService) paste(
 	outcome := PasteOutcome{ItemCount: len(items)}
 	written := false
 	var unreadable error
+	first := 0
+	unreached := func() int { return len(req.ItemIDs) - asked[first] }
 	for _, part := range group(items) {
 		data, err := s.buildTransferData(part, req.PlainText)
 		if err != nil {
 			// The others can still be pasted.
 			unreadable = errors.Join(unreadable, err)
 			outcome.ItemCount -= len(part)
+			first += len(part)
 			continue
 		}
 		if err := sleep(ctx, s.PasteGap-time.Since(s.lastPasted)); err != nil {
-			return PasteOutcome{}, err
+			return PasteOutcome{Unreached: unreached()}, err
 		}
 		if err := s.writer.Write(data); err != nil {
-			return PasteOutcome{}, err
+			return PasteOutcome{Unreached: unreached()}, err
 		}
 		if !written && req.BeforeInject != nil {
 			req.BeforeInject()
 		}
 		written = true
 		if outcome.Mode, err = s.inject(ctx, req.CopyOnly); err != nil {
-			return PasteOutcome{}, err
+			return PasteOutcome{Unreached: unreached()}, err
 		}
-		if outcome.Mode != PasteModeInjected {
+		if outcome.Mode == PasteModeFallbackAccessibility {
+			outcome.NeedsAccessibility = true
+			outcome.Unreached = unreached()
 			break
 		}
+		first += len(part)
 	}
 	if !written {
 		return PasteOutcome{}, unreadable
 	}
 	s.playSound()
-	outcome.NeedsAccessibility = outcome.Mode == PasteModeFallbackAccessibility
 	return outcome, nil
 }
 

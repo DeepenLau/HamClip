@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"image"
 	"slices"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 
 	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/OpenPaste/internal/platform"
 	"github.com/DeepenLau/OpenPaste/internal/storage"
 )
 
@@ -126,5 +128,40 @@ func TestPastesLeaveTimeToReadTheClipboard(t *testing.T) {
 	}
 	if gap := pressed[1].Sub(pressed[0]); gap < svc.PasteGap {
 		t.Fatalf("the clipboard changed %v after a paste, want at least %v", gap, svc.PasteGap)
+	}
+}
+
+func TestPasteInTurnTellsWhatItDidNotReach(t *testing.T) {
+	store := openTestStore(t)
+	missing, err := domain.NewClipItemID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []domain.ClipItemID{
+		missing, upsertText(t, store, "one"), upsertImage(t, store, 4), upsertText(t, store, "two"), upsertText(t, store, "three"),
+	}
+	broken := errors.New("broken")
+	for _, tc := range []struct {
+		name string
+		fail error
+		err  error
+	}{
+		{"permission lost", platform.ErrAccessibilityDenied, nil},
+		{"paste failed", broken, broken},
+	} {
+		svc, _, sys := newTestPasteService(t, store, true)
+		sys.onSendPasteFn = func() {
+			if sys.sendCalls == 3 {
+				sys.sendErr = tc.fail
+			}
+		}
+		outcome, err := svc.PasteInTurn(context.Background(), PasteRequest{ItemIDs: ids})
+		if !errors.Is(err, tc.err) || outcome.Unreached != 2 {
+			t.Errorf("%s: PasteInTurn = %+v, %v, want 2 unreached and %v", tc.name, outcome, err, tc.err)
+		}
+	}
+	svc, _, _ := newTestPasteService(t, store, true)
+	if outcome, err := svc.PasteInTurn(context.Background(), PasteRequest{ItemIDs: ids}); err != nil || outcome.Unreached != 0 {
+		t.Errorf("PasteInTurn = %+v, %v, want nothing unreached", outcome, err)
 	}
 }

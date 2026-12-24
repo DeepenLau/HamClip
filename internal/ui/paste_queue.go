@@ -285,16 +285,16 @@ func (a *openPasteApp) pasteTaken(taken []domain.QueuedClip) {
 		PlainText:    a.settings.Get().AlwaysPastePlainText,
 		BeforeInject: func() { a.onMain(ctx, a.returnKeyboard) },
 	})
-	switch {
-	case errors.Is(err, storage.ErrNotFound) && len(taken) == 1:
+	if errors.Is(err, storage.ErrNotFound) && len(taken) == 1 {
 		a.onMain(ctx, a.pasteNextQueued)
-	case err != nil:
-		if a.bgCtx.Err() == nil {
-			log.Printf("openpaste: paste %d queued clips: %v", len(taken), err)
-		}
-	case outcome.NeedsAccessibility:
-		a.onMain(ctx, func() {
-			a.queue.clips.PutBack(taken...)
+		return
+	}
+	if err != nil && a.bgCtx.Err() == nil {
+		log.Printf("openpaste: paste %d queued clips: %v", len(taken), err)
+	}
+	if outcome.Unreached > 0 {
+		a.onMain(a.bgCtx, func() {
+			a.queue.clips.PutBack(taken[len(taken)-outcome.Unreached:]...)
 			a.pasteQueueChanged()
 		})
 	}
