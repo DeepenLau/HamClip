@@ -44,6 +44,13 @@ func init() {
 	}()
 	if file := os.Getenv("OPENPASTE_SPIKE_READ"); file != "" {
 		_, err := os.ReadFile(file)
-		log.Printf("spike: read a file never copied: %v", err)
+		log.Printf("spike: read a file at launch: %v", err)
+		go func() {
+			for err != nil {
+				time.Sleep(200 * time.Millisecond)
+				_, err = os.ReadFile(file)
+			}
+			log.Print("spike: the file is readable")
+		}()
 	}
 }
