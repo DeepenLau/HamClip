@@ -11,6 +11,7 @@ import (
 	"math"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -286,7 +287,10 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 			}
 		}
 	})
-	if opts.ActivePinboardID != nil {
+	// Out of a locked pinboard, a clip would turn up in the history.
+	if opts.ActivePinboardID != nil && !slices.ContainsFunc(opts.Pinboards, func(pb domain.Pinboard) bool {
+		return pb.ID == *opts.ActivePinboardID && pb.Locked
+	}) {
 		if m.Item(i18n.T(lang, i18n.KeyCardMenuUnpin)).ID("unpin").Chosen() {
 			dispatch(domain.ActionUnpinItem{
 				PinboardID: *opts.ActivePinboardID,

@@ -540,6 +540,19 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 			t.Fatalf("Remove from Collection actions = %#v, want %#v", h.actions, wantUnpin)
 		}
 
+		unlocked := h.state.Pinboards
+		h.state.Pinboards = []domain.Pinboard{{ID: activePB, Name: "Work", ColorHex: "#2563EB", Locked: true}}
+		h.state.Unlocked = true
+		h.tester.Frame()
+		if err := h.tester.RightClick("first text snippet"); err != nil {
+			t.Fatalf("RightClick in locked pinboard: %v", err)
+		}
+		if err := h.tester.ChooseMenuItem("Remove from Collection"); err == nil {
+			t.Fatal("a locked pinboard offers to remove a clip, which puts it in the history")
+		}
+		h.tester.Key(0, mygoui.KeyEscape)
+		h.state.Pinboards, h.state.Unlocked = unlocked, false
+
 		h.state.ActivePinboardID = nil
 		h.state.Pinboards = nil
 		h.tester.Frame()

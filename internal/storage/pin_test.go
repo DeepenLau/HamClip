@@ -154,3 +154,13 @@ func TestDeletingLockedPinboardDeletesItsClips(t *testing.T) {
 	f.expect("history", history)
 	f.expect("search", domain.SearchQuery{RawText: "secret"})
 }
+
+func TestLockingLeavesDeletedClipsDeleted(t *testing.T) {
+	f := newLockFixture(t)
+	id := f.clip("gone", 100)
+	private, work := f.board("Private", id), f.board("Work", id)
+	f.must(f.store.SoftDeleteClipItems(context.Background(), []domain.ClipItemID{id}, 500))
+	f.lock(private, true)
+	f.expect("the locked pinboard", inBoard(private, true))
+	f.expect("the other pinboard", inBoard(work, false))
+}

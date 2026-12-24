@@ -101,9 +101,9 @@ func copyClip(ctx context.Context, tx *sql.Tx, id domain.ClipItemID) (domain.Cli
 	for _, stmt := range []string{
 		`INSERT INTO clip_items (
 			id, content_hash, kind, custom_title, plain_text, preview_text, metadata_json,
-			source_app_id, in_history, created_at, updated_at, image_text
+			source_app_id, in_history, created_at, updated_at, deleted_at, image_text
 		 ) SELECT ?, content_hash, kind, custom_title, plain_text, preview_text, metadata_json,
-			source_app_id, 0, created_at, updated_at, image_text
+			source_app_id, 0, created_at, updated_at, deleted_at, image_text
 		 FROM clip_items WHERE id = ?`,
 		`INSERT INTO clip_representations (item_id, format, inline_data, blob_hash, byte_size, sort_order)
 		 SELECT ?, format, inline_data, blob_hash, byte_size, sort_order
