@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build OpenPaste as a sandboxed test app, to learn what a Mac App Store build
-# can do. It has its own bundle identifier and application group, so it never
+# Build the Mac App Store edition of OpenPaste as a sandboxed test app. It has its own bundle identifier and application group, so it never
 # opens the data of an installed OpenPaste.
 #
 # Usage: scripts/spike-sandbox-macos.sh <output directory>
@@ -16,7 +15,7 @@ IDENTITY="${OPENPASTE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-CGO_ENABLED=0 go build -tags e2e -o "$APP/Contents/MacOS/OpenPasteSandbox" ./cmd/openpaste
+CGO_ENABLED=0 go build -tags "e2e appstore" -o "$APP/Contents/MacOS/OpenPasteSandbox" ./cmd/openpaste
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -37,7 +36,10 @@ EOF
 ./scripts/build-shortcuts-macos.sh "$APP" >/dev/null || echo "warning: built without the actions for the Shortcuts app" >&2
 [[ ! -d "$APP/Contents/Frameworks" ]] ||
   find "$APP/Contents/Frameworks" -name '*.dylib' -exec codesign --force --timestamp=none --sign "$IDENTITY" {} +
+ENTITLEMENTS="$(mktemp /tmp/openpaste-sandbox.XXXXXX)"
+trap 'rm -f "$ENTITLEMENTS"' EXIT
+sed "s/com\.deepen\.openpaste/${ID}/" packaging/macos/AppStore.entitlements >"$ENTITLEMENTS"
 codesign --force --timestamp=none --identifier "$ID" \
-  --entitlements packaging/macos/sandbox-spike/Sandbox.entitlements --sign "$IDENTITY" "$APP"
+  --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"
 echo "$APP"

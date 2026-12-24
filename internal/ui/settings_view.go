@@ -193,6 +193,16 @@ func (v *settingsView) update(mutate func(*app.Settings)) {
 
 type settingsTabMatch struct{}
 
+// updates reports whether the app updates itself, which a store does for it.
+func (v *settingsView) updates() bool { return v.hooks.OnCheckForUpdates != nil }
+
+func (v *settingsView) sectionTitle(section settingsSection) string {
+	if section.Title == i18n.KeySettingsTabData && !v.updates() {
+		return i18n.T(v.lang, i18n.KeySettingsTabDataOnly)
+	}
+	return i18n.T(v.lang, section.Title)
+}
+
 func (v *settingsView) sidebar() {
 	c := v.c
 	top := settingsTitleBarHeight
@@ -218,7 +228,7 @@ func (v *settingsView) sidebar() {
 
 func (v *settingsView) sidebarTab(tab mygoui.Element, section settingsSection, active bool) {
 	c := v.c
-	title, state := i18n.T(v.lang, section.Title), section.State(v.settings, v.lang, v.hooks.GOOS)
+	title, state := v.sectionTitle(section), section.State(v.settings, v.lang, v.hooks.GOOS)
 	tab.FillWidth().Height(54).Padding(0, 12, 0, 11).Gap(11).Radius(15).AlignItems(mygoui.Center).
 		Label(title).Description(state).FocusRingColor(v.colors.On)
 	if !active && tab.Hovered() {
@@ -254,10 +264,13 @@ func (v *settingsView) page() {
 
 			section := settingsSections[v.st.Section]
 			mygoui.Scroll(c).Key("settings-rows-" + section.Key).Grow(1).Shrink(1).FillWidth().Scrollbars(false).
-				Role(mygoui.RoleTabPanel).Label(i18n.T(v.lang, section.Title)).
+				Role(mygoui.RoleTabPanel).Label(v.sectionTitle(section)).
 				Children(func() {
 					mygoui.Column(c).FillWidth().Padding(5, 8).Children(func() {
 						for _, row := range section.Rows {
+							if row.ID == settingAutoUpdates && !v.updates() {
+								continue
+							}
 							v.row(row)
 						}
 					})
@@ -708,7 +721,7 @@ func (v *settingsView) versionControl(_ settingsRow, _ string) {
 				v.hooks.OnInstallUpdate()
 			}
 		}
-		if v.button("check", i18n.T(v.lang, i18n.KeySettingsCheckUpdatesBtn), buttonPlain, busy).Clicked() {
+		if v.updates() && v.button("check", i18n.T(v.lang, i18n.KeySettingsCheckUpdatesBtn), buttonPlain, busy).Clicked() {
 			v.hooks.OnCheckForUpdates()
 		}
 	})

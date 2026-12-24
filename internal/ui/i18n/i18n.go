@@ -144,6 +144,7 @@ const (
 	KeySettingsTabShortcuts           Key = "settings.tab.shortcuts"
 	KeySettingsTabPrivacy             Key = "settings.tab.privacy"
 	KeySettingsTabData                Key = "settings.tab.data"
+	KeySettingsTabDataOnly            Key = "settings.tab.data_only"
 	KeySettingsStateGeneral      Key = "settings.state.general"
 	KeySettingsStateAutoLanguage Key = "settings.state.auto_language"
 	KeySettingsStateShortcuts    Key = "settings.state.shortcuts"
@@ -516,6 +517,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsTabShortcuts:           "Shortcuts",
 		KeySettingsTabPrivacy:             "Privacy",
 		KeySettingsTabData:                "Data & Updates",
+		KeySettingsTabDataOnly:            "Data",
 		KeySettingsStateGeneral:      "%s, %s",
 		KeySettingsStateAutoLanguage: "auto language",
 		KeySettingsStateShortcuts:    "%s to open",
@@ -870,6 +872,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsTabShortcuts:           "快捷键",
 		KeySettingsTabPrivacy:             "隐私",
 		KeySettingsTabData:                "数据与更新",
+		KeySettingsTabDataOnly:            "数据",
 		KeySettingsStateGeneral:      "%s，%s",
 		KeySettingsStateAutoLanguage: "自动语言",
 		KeySettingsStateShortcuts:    "%s 呼出面板",

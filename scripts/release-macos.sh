@@ -22,6 +22,9 @@ SHA256SUMS.txt, and emits MyGo update manifests.
 Options:
   --version <semver>            Release version (default: mygo.json version or 0.1.0)
   --out-dir <dir>               Output directory (default: dist/macos)
+  --app-store                   Only build the unsigned OpenPaste.app of the Mac App Store edition
+                                (used by scripts/release-mac-app-store.sh)
+  --build-number <n>            CFBundleVersion (default: the version)
   --unsigned                    Skip Developer ID codesign and notarization (local dry-run)
   --sign                        Codesign OpenPaste.app and DMG (default mode)
   --notarize                    Codesign, submit to notarytool --wait, staple, and spctl --assess
@@ -60,6 +63,9 @@ UPDATE_PUBLIC_KEY="${OPENPASTE_UPDATE_PUBLIC_KEY:-}"
 NOTES=""
 NOTES_FILE=""
 UPDATE_KEY_FILE=""
+BUILD_NUMBER=""
+TAGS="mygo_noinspector"
+STORE_PLIST=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -69,6 +75,15 @@ while [[ $# -gt 0 ]]; do
       ;;
     --out-dir)
       OUT_DIR="${2:?--out-dir requires a value}"
+      shift 2
+      ;;
+    --app-store)
+      MODE="app-store"
+      TAGS+=" appstore"
+      shift
+      ;;
+    --build-number)
+      BUILD_NUMBER="${2:?--build-number requires a value}"
       shift 2
       ;;
     --unsigned)
@@ -122,6 +137,20 @@ done
 if [[ ( -n "$UPDATE_FEED" && -z "$UPDATE_PUBLIC_KEY" ) || ( -z "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ) ]]; then
   echo "error: --update-feed (OPENPASTE_UPDATE_FEED) and --update-public-key (OPENPASTE_UPDATE_PUBLIC_KEY) must both be set together" >&2
   exit 1
+fi
+
+if [[ "$MODE" == "app-store" ]]; then
+  if [[ -n "$UPDATE_FEED" ]]; then
+    echo "error: the Mac App Store edition must not update itself; drop --update-feed" >&2
+    exit 1
+  fi
+  STORE_PLIST="
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.productivity</string>
+  <key>LSMultipleInstancesProhibited</key>
+  <true/>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>"
 fi
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
@@ -236,9 +265,9 @@ if [[ -n "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ]]; then
 fi
 
 echo "[1/6] Building zero-CGO darwin/arm64 and darwin/amd64 binaries (version=${VERSION}, updates=${UPDATES_STATUS})"
-GOOS=darwin GOARCH=arm64 go build -tags mygo_noinspector -ldflags="$(build_ldflags arm64)" \
+GOOS=darwin GOARCH=arm64 go build -tags "$TAGS" -ldflags="$(build_ldflags arm64)" \
   -o "${WORK_DIR}/openpaste-arm64" ./cmd/openpaste
-GOOS=darwin GOARCH=amd64 go build -tags mygo_noinspector -ldflags="$(build_ldflags amd64)" \
+GOOS=darwin GOARCH=amd64 go build -tags "$TAGS" -ldflags="$(build_ldflags amd64)" \
   -o "${WORK_DIR}/openpaste-amd64" ./cmd/openpaste
 
 echo "[2/6] Creating Universal Binary with lipo"
@@ -399,11 +428,11 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
   <key>CFBundleShortVersionString</key>
   <string>${VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>${VERSION}</string>
+  <string>${BUILD_NUMBER:-$VERSION}</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>
-  <true/>
+  <true/>${STORE_PLIST}
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>
@@ -419,6 +448,11 @@ if [[ "$SHORTCUTS_STATUS" == 3 && "$MODE" == "unsigned" ]]; then
 elif [[ "$SHORTCUTS_STATUS" != 0 ]]; then
   echo "error: could not build the actions for the Shortcuts app" >&2
   exit 1
+fi
+
+if [[ "$MODE" == "app-store" ]]; then
+  echo "Built ${APP_DIR} for the Mac App Store, not signed yet"
+  exit 0
 fi
 
 if [[ "$MODE" == "sign" || "$MODE" == "notarize" ]]; then

@@ -433,6 +433,13 @@ macOS 的权限检查（`internal/platform/paste_access_darwin.go`）：
 - **Windows**：`GOOS=windows GOARCH=amd64`（及 `arm64`）零 CGO 编译并打包安装程序，签名后发布。
 - **自动更新**：使用 MyGo 内置 `updater` 签名更新机制，通过 GitHub Releases 托管版本清单与安装包。
 
+### 6.4 Mac App Store 版
+
+- 用编译标签 `appstore` 构建（`internal/ui/edition_appstore.go`）：不显示更新相关设置，也不申请单实例锁。沙盒里没有放锁文件的位置，改由 `Info.plist` 的 `LSMultipleInstancesProhibited` 禁止重复启动。
+- 权限见 `packaging/macos/AppStore.entitlements`：沙盒、联网（链接标题与图片）、只读访问用户复制的文件及其书签、与官网版相同的应用组容器。
+- `scripts/release-mac-app-store.sh` 生成签名后的 `.pkg`，加 `--upload` 才会上传。证书只导入临时钥匙串，脚本结束即删除。
+- `scripts/spike-sandbox-macos.sh` 用另一个标识构建同一版本，供本机沙盒测试，不会碰到已安装版本的数据。
+
 ## 7. P0 分阶段可验证交付计划
 
 每个里程碑以独立可运行的验证门禁收尾，前一个里程碑全绿再进入下一个。

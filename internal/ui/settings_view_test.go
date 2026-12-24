@@ -638,6 +638,19 @@ func TestReopenedSettingsStartFresh(t *testing.T) {
 	}
 }
 
+func TestSettingsOfAnAppTheStoreUpdates(t *testing.T) {
+	w := openSettingsWindow(t, nil)
+	w.hooks.OnCheckForUpdates = nil
+	w.Frame()
+	w.click("Data")
+	w.wantText("1.2.3", "Keep History")
+	for _, text := range []string{"Data & Updates", "Check for Updates Automatically", "Check Now"} {
+		if w.HasText(text) {
+			t.Errorf("shows %q", text)
+		}
+	}
+}
+
 // TestSettingsFitInBothLanguages looks at every section with the longest
 // content its controls can have.
 func TestSettingsFitInBothLanguages(t *testing.T) {

@@ -105,7 +105,9 @@ func Run() error {
 	mygo.App.SetName("OpenPaste")
 	mygo.App.SetVersion(AppVersion)
 	mygo.App.SetLanguages(string(i18n.LangEn), string(i18n.LangZhHans))
-	if !mygo.App.RequestSingleInstanceLock() {
+	// The sandbox has no room for the lock, and the store edition does not need
+	// one: its Info.plist prohibits a second instance.
+	if !storeEdition && !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
@@ -885,7 +887,7 @@ func (a *openPasteApp) installPendingUpdate() {
 }
 
 func (a *openPasteApp) settingsView(c *mygoui.Context) {
-	renderSettingsView(c, settingsViewHooks{
+	hooks := settingsViewHooks{
 		GOOS:             runtime.GOOS,
 		Version:          AppVersion,
 		Settings:         a.settings.Get(),
@@ -911,7 +913,11 @@ func (a *openPasteApp) settingsView(c *mygoui.Context) {
 		OnOpenOnboarding: func() {
 			a.openOnboarding(onboardingStepMacWelcome)
 		},
-	})
+	}
+	if storeEdition {
+		hooks.OnCheckForUpdates, hooks.OnInstallUpdate = nil, nil
+	}
+	renderSettingsView(c, hooks)
 }
 
 func (a *openPasteApp) onboardingView(c *mygoui.Context) {
