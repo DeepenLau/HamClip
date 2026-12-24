@@ -51,6 +51,7 @@ type cardRenderOptions struct {
 	NowMs            int64
 	Lang             i18n.Lang
 	Store            *storage.Store
+	Files            *app.FileAccess
 	Blobs            *storage.BlobStore
 	Bitmaps          *BitmapCache
 	Pinboards        []domain.Pinboard
@@ -128,7 +129,7 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 		Cursor(mygoui.CursorPointer).
 		Label(cardAccessibilityLabel(opts.Lang, item)).
 		Drag(item.ID).
-		DragData(buildDragData(opts.Store, item)).
+		DragData(buildDragData(opts.Store, opts.Files, item)).
 		Transition(mygoui.ElementTransition{Shadows: true, Colors: true, Duration: 160 * time.Millisecond})
 
 	hovered := opts.HoverLive && card.Hovered() && !opts.Focused && !opts.Selected
@@ -1059,10 +1060,14 @@ func colorChannelByte(v float64) int {
 	return n
 }
 
-func buildDragData(store *storage.Store, item domain.ClipCardSummary) transfer.Data {
+func buildDragData(store *storage.Store, files *app.FileAccess, item domain.ClipCardSummary) transfer.Data {
 	switch item.Kind {
 	case domain.KindFile:
 		if item.Metadata.File != nil && len(item.Metadata.File.Paths) > 0 {
+			if files != nil {
+				// Ready by the time a drag can start.
+				go files.Restore(context.Background(), item.ID)
+			}
 			if data, err := transfer.FileData(item.Metadata.File.Paths...); err == nil {
 				return data
 			}

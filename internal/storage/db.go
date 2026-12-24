@@ -132,6 +132,17 @@ var schemaMigrations = []migration{
 			`ALTER TABLE pinboards ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0`,
 		},
 	},
+	{
+		version: 4,
+		stmts: []string{
+			`CREATE TABLE file_bookmarks (
+				item_id TEXT NOT NULL REFERENCES clip_items(id) ON DELETE CASCADE,
+				path TEXT NOT NULL,
+				bookmark BLOB NOT NULL,
+				PRIMARY KEY (item_id, path)
+			)`,
+		},
+	},
 }
 
 func Open(ctx context.Context, dataDir string) (*Store, error) {

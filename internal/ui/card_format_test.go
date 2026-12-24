@@ -554,7 +554,7 @@ func TestBuildDragDataAllSixKinds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upsert text: %v", err)
 	}
-	textDrag := buildDragData(store, domain.ClipCardSummary{ID: textRes.ID, Kind: domain.KindText, PreviewText: "truncated"})
+	textDrag := buildDragData(store, nil, domain.ClipCardSummary{ID: textRes.ID, Kind: domain.KindText, PreviewText: "truncated"})
 	gotText, err := textDrag.Read(transfer.Text)
 	if err != nil || string(gotText) != "full-text-body" {
 		t.Fatalf("text drag Read = (%q, %v), want (%q, nil)", string(gotText), err, "full-text-body")
@@ -574,7 +574,7 @@ func TestBuildDragDataAllSixKinds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upsert rich: %v", err)
 	}
-	richDrag := buildDragData(store, domain.ClipCardSummary{ID: richRes.ID, Kind: domain.KindRichText, PreviewText: "rich"})
+	richDrag := buildDragData(store, nil, domain.ClipCardSummary{ID: richRes.ID, Kind: domain.KindRichText, PreviewText: "rich"})
 	if gotHTML, err := richDrag.Read(transfer.HTML); err != nil || string(gotHTML) != "<b>rich</b>" {
 		t.Fatalf("rich drag HTML = (%q, %v), want <b>rich</b>", string(gotHTML), err)
 	}
@@ -595,12 +595,12 @@ func TestBuildDragDataAllSixKinds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upsert image: %v", err)
 	}
-	imgDrag := buildDragData(store, domain.ClipCardSummary{ID: imgRes.ID, Kind: domain.KindImage})
+	imgDrag := buildDragData(store, nil, domain.ClipCardSummary{ID: imgRes.ID, Kind: domain.KindImage})
 	if gotPNG, err := imgDrag.Read(transfer.PNG); err != nil || !bytes.Equal(gotPNG, pngBytes) {
 		t.Fatalf("image drag PNG len=%d err=%v, want len=%d", len(gotPNG), err, len(pngBytes))
 	}
 
-	linkDrag := buildDragData(store, domain.ClipCardSummary{
+	linkDrag := buildDragData(store, nil, domain.ClipCardSummary{
 		Kind: domain.KindLink,
 		Metadata: domain.ClipMetadata{
 			Link: &domain.LinkMeta{URL: "https://example.com/docs", Host: "example.com"},
@@ -614,7 +614,7 @@ func TestBuildDragDataAllSixKinds(t *testing.T) {
 	if err := os.WriteFile(filePath, []byte("hello"), 0o644); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
-	fileDrag := buildDragData(store, domain.ClipCardSummary{
+	fileDrag := buildDragData(store, nil, domain.ClipCardSummary{
 		Kind: domain.KindFile,
 		Metadata: domain.ClipMetadata{
 			File: &domain.FileMeta{Paths: []string{filePath}, PrimaryName: "readme.txt"},
@@ -624,7 +624,7 @@ func TestBuildDragDataAllSixKinds(t *testing.T) {
 		t.Fatalf("file drag Files = (%v, %v), want [%s]", files, err, filePath)
 	}
 
-	colorDrag := buildDragData(store, domain.ClipCardSummary{
+	colorDrag := buildDragData(store, nil, domain.ClipCardSummary{
 		Kind: domain.KindColor,
 		Metadata: domain.ClipMetadata{
 			Color: &domain.ColorMeta{Hex: "#3B82F6"},

@@ -300,6 +300,8 @@ CREATE INDEX idx_clip_items_unread_images ON clip_items(updated_at DESC)
 ALTER TABLE pinboards ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0;
 ```
 
+**沙盒下的文件访问（迁移 v4，`file_bookmarks` 表）**：沙盒应用只能在当前进程内读取从剪贴板得到的文件，重启后就会被系统拒绝。因此采集文件条目时，`app.FileAccess` 为每个路径保存一份安全作用域书签；粘贴、打开、分享和拖拽前再用它恢复访问，最多同时保持 256 个条目。书签随条目级联删除。非沙盒版本与 Windows 不需要书签，`NewFileAccess` 返回 `nil`，不写入该表。沙盒版签名需要 `com.apple.security.files.bookmarks.app-scope` 权限。
+
 ### 4.4 中文 + 英文 FTS5 分词与清理机制
 
 - **CJK Bigram 归一化索引**：`domain.IndexText(s)` 保留英文与数字原词，将连续中文字符切分为单字与相邻双字词元写入 `clip_items_fts`；`domain.BuildFTSQuery(q)` 将 1 字中文转为单字匹配、2 字及以上中文转为双字 `AND` 组合、英文追加 `*` 前缀。Spike 在 10,000 条记录上实测 p50 为 3.56 至 3.94 ms。

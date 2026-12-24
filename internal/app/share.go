@@ -22,7 +22,7 @@ const maxShareNameRunes = 80
 func (s *PasteService) ShareItems(ctx context.Context, ids []domain.ClipItemID, exportDir string) ([]platform.ShareItem, error) {
 	var out []platform.ShareItem
 	for _, id := range ids {
-		item, err := s.store.GetClipItem(ctx, id)
+		item, err := s.loadItem(ctx, id)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue
 		}

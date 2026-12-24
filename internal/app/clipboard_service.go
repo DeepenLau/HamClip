@@ -42,6 +42,7 @@ type ClipboardServiceConfig struct {
 	FrontApp    platform.FrontmostAppProvider
 	IconLoader  IconLoader
 	LinkFetcher *LinkMetaFetcher
+	FileAccess  *FileAccess
 	OnCaptured  func(storage.UpsertClipResult)
 	Now         func() time.Time
 }
@@ -67,6 +68,7 @@ type ClipboardService struct {
 	frontApp    platform.FrontmostAppProvider
 	iconLoader  IconLoader
 	linkFetcher *LinkMetaFetcher
+	fileAccess  *FileAccess
 	onCaptured  func(storage.UpsertClipResult)
 	now         func() time.Time
 
@@ -95,6 +97,7 @@ func NewClipboardService(cfg ClipboardServiceConfig) (*ClipboardService, error) 
 		frontApp:    cfg.FrontApp,
 		iconLoader:  cfg.IconLoader,
 		linkFetcher: cfg.LinkFetcher,
+		fileAccess:  cfg.FileAccess,
 		onCaptured:  cfg.OnCaptured,
 		now:         nowFn,
 		iconCache:   make(map[domain.AppID]cachedAppIcon),
@@ -414,6 +417,10 @@ func (s *ClipboardService) processSnapshot(ctx context.Context, snap clipboardSn
 	})
 	if err != nil {
 		return false, "", err
+	}
+
+	if classified.Kind == domain.KindFile && classified.Metadata.File != nil {
+		s.fileAccess.Remember(ctx, res.ID, classified.Metadata.File.Paths)
 	}
 
 	if classified.Kind == domain.KindLink &&

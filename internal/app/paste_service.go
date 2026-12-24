@@ -97,6 +97,7 @@ type PasteServiceConfig struct {
 	Opener      ItemOpener
 	Sound       SoundPlayer
 	Settings    *SettingsStore
+	FileAccess  *FileAccess
 	SettleDelay time.Duration
 	Now         func() time.Time
 }
@@ -108,6 +109,7 @@ type PasteService struct {
 	opener   ItemOpener
 	sound    SoundPlayer
 	settings *SettingsStore
+	files    *FileAccess
 	now      func() time.Time
 
 	SettleDelay time.Duration
@@ -150,6 +152,7 @@ func NewPasteService(cfg PasteServiceConfig) (*PasteService, error) {
 		opener:      cfg.Opener,
 		sound:       cfg.Sound,
 		settings:    cfg.Settings,
+		files:       cfg.FileAccess,
 		now:         nowFn,
 		SettleDelay: settleDelay,
 		PasteGap:    defaultPasteGap,
@@ -205,7 +208,7 @@ func (s *PasteService) paste(
 	items := make([]domain.ClipItem, 0, len(req.ItemIDs))
 	var asked []int // the place of each item in the request
 	for i, id := range req.ItemIDs {
-		item, err := s.store.GetClipItem(ctx, id)
+		item, err := s.loadItem(ctx, id)
 		if err != nil {
 			if errors.Is(err, storage.ErrNotFound) {
 				continue
@@ -263,6 +266,15 @@ func (s *PasteService) paste(
 	return outcome, nil
 }
 
+// loadItem reads an item to hand it to another app, with its files readable.
+func (s *PasteService) loadItem(ctx context.Context, id domain.ClipItemID) (domain.ClipItem, error) {
+	item, err := s.store.GetClipItem(ctx, id)
+	if err == nil && item.Kind == domain.KindFile {
+		s.files.Restore(ctx, id)
+	}
+	return item, err
+}
+
 // inject presses the paste keys for what the clipboard holds.
 func (s *PasteService) inject(ctx context.Context, copyOnly bool) (PasteMode, error) {
 	if copyOnly {
@@ -303,7 +315,7 @@ func (s *PasteService) OpenItem(ctx context.Context, id domain.ClipItemID) error
 		ctx = context.Background()
 	}
 
-	item, err := s.store.GetClipItem(ctx, id)
+	item, err := s.loadItem(ctx, id)
 	if err != nil {
 		return err
 	}

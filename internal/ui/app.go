@@ -41,6 +41,7 @@ type openPasteApp struct {
 	dataDir      string
 	shareDir     string
 	store        *storage.Store
+	files        *app.FileAccess
 	settings     *app.SettingsStore
 	system       platform.System
 	linkFetcher  *app.LinkMetaFetcher
@@ -168,6 +169,8 @@ func Run() error {
 		},
 	})
 
+	a.files = app.NewFileAccess(a.store, platform.FileBookmarks{})
+
 	clipSvc, err := app.NewClipboardService(app.ClipboardServiceConfig{
 		Source:      app.NewMyGoClipboard(),
 		Store:       a.store,
@@ -175,6 +178,7 @@ func Run() error {
 		FrontApp:    a.system,
 		IconLoader:  app.MyGoFileIconLoader,
 		LinkFetcher: a.linkFetcher,
+		FileAccess:  a.files,
 		OnCaptured: func(res storage.UpsertClipResult) {
 			a.queueCaptured(res.ID)
 			a.notifyStoreChanged()
@@ -189,12 +193,13 @@ func Run() error {
 	a.clipboard = clipSvc
 
 	pasteSvc, err := app.NewPasteService(app.PasteServiceConfig{
-		Store:    a.store,
-		Writer:   app.NewMyGoClipboardWriter(),
-		Opener:   app.NewMyGoShellOpener(),
-		Sound:    app.NewMyGoSoundPlayer(),
-		System:   pasteSystem{System: a.system, app: a},
-		Settings: a.settings,
+		Store:      a.store,
+		Writer:     app.NewMyGoClipboardWriter(),
+		Opener:     app.NewMyGoShellOpener(),
+		Sound:      app.NewMyGoSoundPlayer(),
+		System:     pasteSystem{System: a.system, app: a},
+		Settings:   a.settings,
+		FileAccess: a.files,
 	})
 	if err != nil {
 		a.linkFetcher.Close()
@@ -1531,6 +1536,7 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 
 	renderPanelView(c, a.state, panelViewHooks{
 		Store:                a.store,
+		Files:                a.files,
 		Blobs:                blobs,
 		Bitmaps:              a.bitmaps,
 		Settings:             a.settings.Get(),

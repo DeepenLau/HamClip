@@ -76,6 +76,7 @@ func (s *panelUIState) notePointer(x, y float32, over bool) {
 
 type panelViewHooks struct {
 	Store                *storage.Store
+	Files                *app.FileAccess
 	Blobs                *storage.BlobStore
 	Bitmaps              *BitmapCache
 	Settings             app.Settings
@@ -1589,6 +1590,7 @@ func renderPanelBody(
 							NowMs:            nowMs,
 							Lang:             lang,
 							Store:            hooks.Store,
+							Files:            hooks.Files,
 							Blobs:            hooks.Blobs,
 							Bitmaps:          hooks.Bitmaps,
 							Pinboards:        state.Pinboards,
