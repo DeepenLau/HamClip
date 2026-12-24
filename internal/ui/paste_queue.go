@@ -88,7 +88,7 @@ func (a *openPasteApp) pasteQueueChanged() {
 }
 
 // refreshQueuedClips reads the queued clips again and drops those that are
-// gone.
+// gone or locked.
 func (a *openPasteApp) refreshQueuedClips() {
 	if a.queue.clips.Len() == 0 || a.store == nil {
 		return
@@ -101,9 +101,10 @@ func (a *openPasteApp) refreshQueuedClips() {
 			asked = append(asked, entry.ItemID)
 		}
 	}
+	filters := domain.SearchFilters{ItemIDs: asked, Limit: len(asked), Unlocked: a.state.Unlocked}
 	go func() {
 		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
-		found, err := a.store.SearchClips(ctx, domain.SearchQuery{Filters: domain.SearchFilters{ItemIDs: asked, Limit: len(asked)}})
+		found, err := a.store.SearchClips(ctx, domain.SearchQuery{Filters: filters})
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
@@ -116,6 +117,10 @@ func (a *openPasteApp) refreshQueuedClips() {
 			return
 		}
 		panel.Update(func() {
+			if a.state.Unlocked != filters.Unlocked {
+				a.refreshQueuedClips()
+				return
+			}
 			cards := make(map[domain.ClipItemID]domain.ClipCardSummary, len(found))
 			for _, card := range found {
 				cards[card.ID] = card

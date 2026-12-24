@@ -44,6 +44,10 @@ func renderPreviewView(c *mygoui.Context, hooks previewViewHooks) {
 		root.Background(theme.Background).Radius(12).Border(1, theme.Border)
 	}
 
+	if c.Shortcut(mygoui.Cmd|mygoui.Shift, mygoui.KeyL) && !c.ShortcutRepeated() {
+		dispatch(domain.ActionLockNow{})
+	}
+
 	editing := hooks.Modal.Kind == domain.ModalEditing
 	var editArea mygoui.Element
 

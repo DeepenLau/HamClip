@@ -54,7 +54,7 @@ func (a *openPasteApp) initPanel(settings app.Settings) {
 
 	panel.OnBlur(func() {
 		a.panelFocused = false
-		if a.resizing || a.moreMenuOpen || a.state.Modal.Active() {
+		if a.resizing || a.moreMenuOpen || a.authenticating || a.state.Modal.Active() {
 			return
 		}
 		a.dispatch(domain.ActionHide{})

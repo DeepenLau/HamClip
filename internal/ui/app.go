@@ -64,6 +64,8 @@ type openPasteApp struct {
 	trayPauseItem        *mygo.MenuItem
 	shortcuts            *globalShortcuts
 	queue                pasteQueueState
+	authenticating       bool
+	relock               *time.Timer
 	menuBeforeRecording  *mygo.Menu
 	cleanupOnce          sync.Once
 
@@ -272,6 +274,8 @@ func (a *openPasteApp) onReady() {
 	a.startBackgroundMaintenance()
 	go a.runQueuedPastes()
 	go a.imageText.Run(a.bgCtx)
+	mygo.Power.OnSuspend(func() { a.dispatch(domain.ActionLockNow{}) })
+	mygo.Power.OnLockScreen(func() { a.dispatch(domain.ActionLockNow{}) })
 	a.registerGlobalShortcuts(settings)
 	a.syncTray(settings)
 
@@ -1025,10 +1029,15 @@ func (a *openPasteApp) dispatch(action domain.PanelAction) {
 
 func (a *openPasteApp) reduceAndApply(action domain.PanelAction) []domain.PanelEffect {
 	next, effects := domain.ReducePanel(a.state, action, a.panelConfig(), time.Now().UnixMilli())
+	relocked := a.state.Unlocked && !next.Unlocked
 	a.state = next
 	a.applyEffects(effects)
+	if relocked {
+		a.refreshQueuedClips()
+	}
 	a.syncPreviewWindow()
 	a.syncQueueShortcuts()
+	a.syncRelock()
 	if a.hasMoreClips && !a.loadingMoreClips && len(a.state.Items) > 0 && a.state.FocusedIndex >= len(a.state.Items)-autoLoadTailThreshold {
 		a.loadMoreClipsAsync()
 	}
@@ -1081,13 +1090,23 @@ func (a *openPasteApp) applyEffects(effects []domain.PanelEffect) {
 			ids := append([]domain.ClipItemID(nil), e.ItemIDs...)
 			pinnedAt := time.Now().UnixMilli()
 			a.runStoreMutation("pin items", func(ctx context.Context) error {
+				pin := a.store.PinItem
+				if e.Move {
+					pin = a.store.MoveItem
+				}
 				for _, id := range ids {
-					if err := a.store.PinItem(ctx, pinboardID, id, pinnedAt); err != nil {
+					if err := pin(ctx, pinboardID, id, pinnedAt); err != nil {
 						return err
 					}
 				}
 				return nil
 			}, true, false)
+
+		case domain.EffectAuthenticate:
+			a.authenticate()
+
+		case domain.EffectSetPinboardLocked:
+			a.handleSetPinboardLocked(e)
 
 		case domain.EffectUnpinItem:
 			pinboardID := e.PinboardID
@@ -1475,7 +1494,7 @@ func (a *openPasteApp) runStoreMutationWithNotice(
 			if a.bgCtx.Err() == nil {
 				log.Printf("openpaste: %s failed: %v", op, err)
 			}
-			return
+			successNotice = ""
 		}
 		win := a.window()
 		if win == nil {

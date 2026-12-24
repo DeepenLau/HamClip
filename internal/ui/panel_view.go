@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -239,6 +240,9 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 		renderModalOverlay(c, lang, state.Modal, dispatch)
 	}
 
+	if c.Shortcut(mygoui.Cmd|mygoui.Shift, mygoui.KeyL) && !c.ShortcutRepeated() {
+		dispatch(domain.ActionLockNow{})
+	}
 	if c.Shortcut(mygoui.Cmd, mygoui.KeyF) && !c.ShortcutRepeated() {
 		dispatch(domain.ActionFocusSearch{})
 		if hooks.UIState != nil {
@@ -756,6 +760,8 @@ func renderTabsCapsule(
 							Label:      pinboard.Name,
 							DotColor:   mygoui.Hex(string(pinboard.ColorHex)),
 							HasDot:     true,
+							Icon:       pinboardLockIcon(pinboard, state.Unlocked),
+							Spoken:     pinboardSpokenLabel(lang, pinboard, state.Unlocked),
 							Active:     active,
 							HoverLive:  hoverLive,
 							PinboardID: pinboard.ID,
@@ -766,6 +772,13 @@ func renderTabsCapsule(
 						tab.ContextMenu(func(m *mygoui.Menu) {
 							if m.Item(i18n.T(lang, i18n.KeyPinboardEdit)).Chosen() {
 								dispatch(domain.ActionBeginRenamePinboard{ID: pinboard.ID})
+							}
+							if pinboard.Locked {
+								if m.Item(i18n.T(lang, i18n.KeyLockRemove)).ID("remove-lock").Chosen() {
+									dispatch(domain.ActionRemovePinboardLock{ID: pinboard.ID})
+								}
+							} else if m.Item(i18n.T(lang, i18n.KeyLockPinboard)).ID("lock").Chosen() {
+								dispatch(domain.ActionLockPinboard{ID: pinboard.ID})
 							}
 							m.Separator()
 							if m.Item(i18n.T(lang, i18n.KeyPinboardDelete)).Danger().Chosen() {
@@ -858,6 +871,11 @@ func renderButtonsCapsule(
 				if m.Item(queueMenuLabel(lang, hooks.QueueOpen)).ID("more-menu-queue").Chosen() && hooks.OnToggleQueue != nil {
 					hooks.OnToggleQueue()
 				}
+				if state.Unlocked {
+					if m.Item(i18n.T(lang, i18n.KeyLockNow)).ID("more-menu-lock").Shortcut(mygoui.Cmd|mygoui.Shift, mygoui.KeyL).Chosen() {
+						dispatch(domain.ActionLockNow{})
+					}
+				}
 				pauseLabel := i18n.T(lang, i18n.KeyMenuPauseCapture)
 				if state.Paused {
 					pauseLabel = i18n.T(lang, i18n.KeyMenuResumeCapture)
@@ -932,6 +950,8 @@ type tabButtonSpec struct {
 	Label      string
 	HasDot     bool
 	DotColor   mygoui.Color
+	Icon       *mygoui.SVG // in place of the dot
+	Spoken     string      // for screen readers, if not the label
 	Active     bool
 	HoverLive  bool
 	PinboardID domain.PinboardID
@@ -949,7 +969,7 @@ func renderTabButton(c *mygoui.Context, spec tabButtonSpec) mygoui.Element {
 		Radius(18).
 		Shrink(0).
 		Cursor(mygoui.CursorPointer).
-		Label(spec.Label).
+		Label(cmp.Or(spec.Spoken, spec.Label)).
 		Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 
 	if spec.PinboardID != "" {
@@ -994,7 +1014,9 @@ func renderTabButton(c *mygoui.Context, spec tabButtonSpec) mygoui.Element {
 				})
 		}
 		mygoui.Row(c).AlignItems(mygoui.Center).Gap(7).Children(func() {
-			if spec.HasDot {
+			if spec.Icon != nil {
+				mygoui.Icon(c, spec.Icon).Size(13, 13).TextColor(spec.DotColor)
+			} else if spec.HasDot {
 				mygoui.Box(c).Size(8, 8).Radius(4).Background(spec.DotColor)
 			}
 			t := mygoui.Text(c, spec.Label).FontSize(14).TextColor(fg).SingleLine()
@@ -1503,6 +1525,10 @@ func renderPanelBody(
 ) {
 	theme := c.Theme()
 
+	if state.HidesPinboard() {
+		renderLockedCard(c, lang, cardSide, dispatch)
+		return
+	}
 	if len(state.Items) == 0 {
 		renderEmptyStateCard(c, lang, state, cardSide, dispatch)
 		return
@@ -1611,16 +1637,28 @@ func renderEmptyStateCard(
 ) {
 	theme := c.Theme()
 	title, subtitle := emptyStateCopy(lang, state)
+	renderCenteredCard(c, "empty-state", cardSide, func() {
+		mygoui.Text(c, title).FontSize(17).FontWeight(600).TextColor(theme.Text).SingleLine()
+		mygoui.Text(c, subtitle).FontSize(13).TextColor(theme.TextMuted).TextAlign(mygoui.Center)
+		if state.SearchText != "" || state.HasActiveFilters() {
+			if renderCardButton(c, "empty-clear-filters", i18n.T(lang, i18n.KeyFilterClearAll)).Clicked() {
+				dispatch(domain.ActionClearSearchAndFilters{})
+			}
+		}
+	})
+}
 
+// renderCenteredCard stands where the cards would be when there are none.
+func renderCenteredCard(c *mygoui.Context, key string, cardSide float32, children func()) {
 	mygoui.Row(c).
-		Key("empty-state-strip").
+		Key(key+"-strip").
 		Grow(1).
 		FillWidth().
 		Justify(mygoui.Center).
 		Padding(stripPadTop, stripPadSide, stripPadBottom, stripPadSide).
 		Children(func() {
 			card := mygoui.Column(c).
-				Key("empty-state-card").
+				Key(key + "-card").
 				Width(340).
 				MaxWidthPercent(100).
 				Height(cardSide).
@@ -1631,26 +1669,22 @@ func renderEmptyStateCard(
 				Gap(6).
 				Padding(16)
 			applyCardShadow(card)
-			card.Children(func() {
-				mygoui.Text(c, title).FontSize(17).FontWeight(600).TextColor(theme.Text).SingleLine()
-				mygoui.Text(c, subtitle).FontSize(13).TextColor(theme.TextMuted).TextAlign(mygoui.Center)
-				if state.SearchText != "" || state.HasActiveFilters() {
-					resetBtn := mygoui.ButtonBase(c).
-						Key("empty-clear-filters").
-						Margin(6, 0, 0, 0).
-						Height(28).
-						Padding(0, 12).
-						Radius(14).
-						Background(theme.Accent.Alpha(0.16)).
-						Cursor(mygoui.CursorPointer).
-						Children(func() {
-							mygoui.Text(c, i18n.T(lang, i18n.KeyFilterClearAll)).FontSize(12.5).FontWeight(600).TextColor(theme.Accent)
-						})
-					if resetBtn.Clicked() {
-						dispatch(domain.ActionClearSearchAndFilters{})
-					}
-				}
-			})
+			card.Children(children)
+		})
+}
+
+func renderCardButton(c *mygoui.Context, key, label string) mygoui.Element {
+	theme := c.Theme()
+	return mygoui.ButtonBase(c).
+		Key(key).
+		Margin(6, 0, 0, 0).
+		Height(28).
+		Padding(0, 12).
+		Radius(14).
+		Background(theme.Accent.Alpha(0.16)).
+		Cursor(mygoui.CursorPointer).
+		Children(func() {
+			mygoui.Text(c, label).FontSize(12.5).FontWeight(600).TextColor(theme.Accent)
 		})
 }
 
@@ -1745,8 +1779,15 @@ func renderModalOverlay(c *mygoui.Context, lang i18n.Lang, modal domain.ModalSta
 
 						case domain.ModalConfirmDeletePinboard:
 							mygoui.Text(c, i18n.T(lang, i18n.KeyModalDeletePBTitle)).FontSize(15).Bold().TextColor(theme.Text)
-							mygoui.Text(c, i18n.Tf(lang, i18n.KeyModalDeletePBBody, modal.TargetName)).FontSize(12).TextColor(theme.TextMuted)
+							body := i18n.KeyModalDeletePBBody
+							if modal.TargetLocked {
+								body = i18n.KeyLockDeleteBody
+							}
+							mygoui.Text(c, i18n.Tf(lang, body, modal.TargetName)).FontSize(12).TextColor(theme.TextMuted)
 							renderModalButtons(c, cancelLabel, i18n.T(lang, i18n.KeyModalDeletePBConfirm), true, dispatch)
+
+						case domain.ModalPinToLocked:
+							renderPinToLockedModal(c, lang, modal, dispatch)
 
 						case domain.ModalRenaming:
 							mygoui.Text(c, i18n.T(lang, i18n.KeyModalRenameClipTitle)).FontSize(15).Bold().TextColor(theme.Text)

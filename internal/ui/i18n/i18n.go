@@ -311,6 +311,23 @@ const (
 	KeyQueueOpen Key = "queue.open"
 	KeyQueueClose Key = "queue.close"
 	KeyQueueAdd Key = "queue.add"
+
+	KeyLockPinboard          Key = "lock.pinboard"
+	KeyLockRemove            Key = "lock.remove"
+	KeyLockNow               Key = "lock.now"
+	KeyLockTitle             Key = "lock.title"
+	KeyLockSubtitle          Key = "lock.subtitle"
+	KeyLockUnlock            Key = "lock.unlock"
+	KeyLockReason            Key = "lock.reason"
+	KeyLockDone              Key = "lock.done"
+	KeyLockUnsupported       Key = "lock.unsupported"
+	KeyLockDeleteBody        Key = "lock.delete_body"
+	KeyLockPinTitle          Key = "lock.pin_title"
+	KeyLockPinBody           Key = "lock.pin_body"
+	KeyLockPinCopy           Key = "lock.pin_copy"
+	KeyLockPinMove           Key = "lock.pin_move"
+	KeyLockTabHidden         Key = "lock.tab_hidden"
+	KeyLockTabShown          Key = "lock.tab_shown"
 	KeyQueuePasteAll Key = "queue.paste_all"
 	KeyQueueReverse Key = "queue.reverse"
 	KeyQueueClear Key = "queue.clear"
@@ -448,6 +465,22 @@ var catalog = map[Lang]map[Key]string{
 		KeyModalClearHistoryTitle:   "Clear Clipboard History?",
 		KeyModalClearHistoryBody:    "Unpinned history items will be removed. Items saved in collections are kept.",
 		KeyModalClearHistoryConfirm: "Clear History",
+		KeyLockPinboard:             "Lock Collection…",
+		KeyLockRemove:               "Remove Lock…",
+		KeyLockNow:                  "Lock Collections Now",
+		KeyLockTitle:                "This collection is locked",
+		KeyLockSubtitle:             "Unlocking shows all of your locked collections.",
+		KeyLockUnlock:               "Unlock",
+		KeyLockReason:               "show your locked collections",
+		KeyLockDone:                 "“%s” is locked. Its clips are hidden in OpenPaste, but not encrypted on disk.",
+		KeyLockUnsupported:          "Locking needs a login password or Windows Hello on this computer.",
+		KeyLockDeleteBody:           "Collection \"%s\" and all of its clips will be deleted.",
+		KeyLockPinTitle:             "“%s” is locked",
+		KeyLockPinBody:              "Move takes the clips out of your history and other collections. Copy leaves them there too.",
+		KeyLockPinCopy:              "Copy",
+		KeyLockPinMove:              "Move",
+		KeyLockTabHidden:            "%s, locked",
+		KeyLockTabShown:             "%s, unlocked for now",
 		KeyModalDeletePBTitle:       "Delete Collection?",
 		KeyModalDeletePBBody:        "Collection \"%s\" and its pinned entries will be removed.",
 		KeyModalDeletePBConfirm:     "Delete",
@@ -781,6 +814,22 @@ var catalog = map[Lang]map[Key]string{
 		KeyModalClearHistoryTitle:   "清空剪贴板历史？",
 		KeyModalClearHistoryBody:    "将移除所有未固定的历史条目，收藏夹中保存的内容不受影响。",
 		KeyModalClearHistoryConfirm: "清空历史",
+		KeyLockPinboard:             "锁定收藏夹…",
+		KeyLockRemove:               "移除锁定…",
+		KeyLockNow:                  "立即锁定收藏夹",
+		KeyLockTitle:                "此收藏夹已锁定",
+		KeyLockSubtitle:             "解锁后会显示所有已锁定的收藏夹。",
+		KeyLockUnlock:               "解锁",
+		KeyLockReason:               "显示已锁定的收藏夹",
+		KeyLockDone:                 "已锁定「%s」。其中的条目在 OpenPaste 里不再显示，但磁盘上的数据没有加密。",
+		KeyLockUnsupported:          "锁定功能需要这台电脑设有登录密码或 Windows Hello。",
+		KeyLockDeleteBody:           "将删除收藏夹「%s」以及其中的所有条目。",
+		KeyLockPinTitle:             "「%s」已锁定",
+		KeyLockPinBody:              "选择“移动”，条目会从历史和其他收藏夹中移除；选择“复制”，原条目仍会保留。",
+		KeyLockPinCopy:              "复制",
+		KeyLockPinMove:              "移动",
+		KeyLockTabHidden:            "%s，已锁定",
+		KeyLockTabShown:             "%s，暂时解锁",
 		KeyModalDeletePBTitle:       "删除收藏夹？",
 		KeyModalDeletePBBody:        "将删除收藏夹「%s」并移除其中的固定条目。",
 		KeyModalDeletePBConfirm:     "删除",
