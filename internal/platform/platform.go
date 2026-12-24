@@ -23,8 +23,16 @@ type FrontmostAppProvider interface {
 	FrontmostApp() (FrontmostAppInfo, error)
 }
 
+// AccessibilityChecker tells whether OpenPaste may press the paste keys in
+// other apps. macOS keeps that permission with Accessibility.
 type AccessibilityChecker interface {
+	// HasAccessibility is about every app.
 	HasAccessibility() bool
+	// CanPaste is about the app in front, which can be allowed alone.
+	CanPaste() bool
+	// RequestAccessibility has the system ask the user. It reports false
+	// when no prompt came up, and only the system's settings are left.
+	RequestAccessibility() (prompted bool)
 }
 
 type PasteInjector interface {

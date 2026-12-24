@@ -54,6 +54,7 @@ const (
 	KeyNoticeAccessibilityFallb Key = "notice.accessibility_fallback"
 	KeyNoticeAccessibilityReady Key = "notice.accessibility_ready"
 	KeyGrantAccessibility       Key = "notice.grant_accessibility"
+	KeyNoticeCopyOnly           Key = "notice.copy_only"
 	KeyDismissNotice            Key = "notice.dismiss"
 	KeyEmptyNoMatchTitle        Key = "empty.no_match.title"
 	KeyEmptyNoMatchSubtitle     Key = "empty.no_match.subtitle"
@@ -155,6 +156,7 @@ const (
 	KeySettingsMenuBarIcon      Key = "settings.general.menu_bar_icon"
 	KeySettingsTaskbarIcon      Key = "settings.general.taskbar_icon"
 	KeySettingsSoundEffects           Key = "settings.general.sound"
+	KeySettingsPasteDirectly          Key = "settings.general.paste_directly"
 	KeySettingsAlwaysPlainText        Key = "settings.general.always_plain"
 	KeySettingsAppearance             Key = "settings.general.appearance"
 	KeySettingsAppearanceSystem       Key = "settings.general.appearance.system"
@@ -235,6 +237,8 @@ const (
 	KeySettingsCapTaskbarOff       Key = "settings.cap.taskbar_off"
 	KeySettingsCapSoundOn          Key = "settings.cap.sound_on"
 	KeySettingsCapSoundOff         Key = "settings.cap.sound_off"
+	KeySettingsCapDirectOn         Key = "settings.cap.direct_on"
+	KeySettingsCapDirectOff        Key = "settings.cap.direct_off"
 	KeySettingsCapPlainOn          Key = "settings.cap.plain_on"
 	KeySettingsCapPlainOff         Key = "settings.cap.plain_off"
 	KeySettingsCapLookSystem       Key = "settings.cap.look_system"
@@ -352,6 +356,7 @@ const (
 	KeyOnboardingMacAccessGranted     Key = "onboarding.mac.access.granted"
 	KeyOnboardingMacAccessNotGranted  Key = "onboarding.mac.access.not_granted"
 	KeyOnboardingMacAccessGuideBtn    Key = "onboarding.mac.access.guide_btn"
+	KeyOnboardingMacAccessSteps       Key = "onboarding.mac.access.steps"
 	KeyOnboardingMacAccessFallback    Key = "onboarding.mac.access.fallback"
 	KeyOnboardingMacClipboardTitle    Key = "onboarding.mac.clipboard.title"
 	KeyOnboardingMacClipboardBody     Key = "onboarding.mac.clipboard.body"
@@ -402,9 +407,10 @@ var catalog = map[Lang]map[Key]string{
 		KeyNoticeTextExtracted:      "The text in this image is now a clip of its own.",
 		KeyNoticeNoImageText:        "No text was found in this image.",
 		KeyNoticeCannotReadImages:   "This computer cannot read text in images.",
-		KeyNoticeAccessibilityFallb: "Copied to clipboard. Enable Accessibility permission for direct paste.",
-		KeyNoticeAccessibilityReady: "Accessibility enabled. Direct paste is ready.",
-		KeyGrantAccessibility:       "Grant Accessibility",
+		KeyNoticeAccessibilityFallb: "Copied. Allow OpenPaste to paste it for you?",
+		KeyNoticeAccessibilityReady: "Direct paste is ready.",
+		KeyGrantAccessibility:       "Allow Direct Paste",
+		KeyNoticeCopyOnly:           "Just Copy",
 		KeyDismissNotice:            "Dismiss notice",
 		KeyEmptyNoMatchTitle:        "No matching clips",
 		KeyEmptyNoMatchSubtitle:     "Try another keyword or clear the active filters.",
@@ -522,6 +528,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsMenuBarIcon:      "Menu Bar Icon",
 		KeySettingsTaskbarIcon:      "Taskbar Icon",
 		KeySettingsSoundEffects:           "Sound Effects",
+		KeySettingsPasteDirectly:          "Paste Directly",
 		KeySettingsAlwaysPlainText:        "Always Paste as Plain Text",
 		KeySettingsAppearance:             "Appearance",
 		KeySettingsAppearanceSystem:       "System",
@@ -602,6 +609,8 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsCapTaskbarOff:       "No icon in the taskbar corner. The shortcut still opens the panel.",
 		KeySettingsCapSoundOn:          "A soft sound when you paste or copy from OpenPaste.",
 		KeySettingsCapSoundOff:         "No sound when you paste or copy from OpenPaste.",
+		KeySettingsCapDirectOn:         "%s pastes into the app you are in.",
+		KeySettingsCapDirectOff:        "%s only copies. Press %s to paste.",
 		KeySettingsCapPlainOn:          "%s pastes without formatting. Hold %s to keep it.",
 		KeySettingsCapPlainOff:         "%s keeps the original bold and colors.",
 		KeySettingsCapLookSystem:       "Switches between light and dark with the system.",
@@ -698,10 +707,11 @@ var catalog = map[Lang]map[Key]string{
 		KeyOnboardingMacWelcomeBody:      "OpenPaste keeps a local, searchable card strip of everything you copy—text, links, images, files, and colors—without stealing focus from your current app.",
 		KeyOnboardingMacShortcutHint:     "Press ⇧⌘V anytime to summon the bottom panel",
 		KeyOnboardingMacAccessTitle:      "Enable Direct Paste",
-		KeyOnboardingMacAccessBody:       "Grant Accessibility permission so pressing Return pastes straight into your active app.",
-		KeyOnboardingMacAccessGranted:    "Accessibility Permission Granted",
-		KeyOnboardingMacAccessNotGranted: "Accessibility Permission Not Granted Yet",
-		KeyOnboardingMacAccessGuideBtn:   "Open System Settings Guide",
+		KeyOnboardingMacAccessBody:       "Let OpenPaste press ⌘V for you, so that Return pastes straight into the app you are in. It does not read what is in other apps.",
+		KeyOnboardingMacAccessGranted:    "Direct Paste Is Allowed",
+		KeyOnboardingMacAccessNotGranted: "Direct Paste Is Not Allowed Yet",
+		KeyOnboardingMacAccessGuideBtn:   "Allow Direct Paste",
+		KeyOnboardingMacAccessSteps:      "In the list, click +, add OpenPaste and choose Override System Protections, or only the apps to paste into.",
 		KeyOnboardingMacAccessFallback:   "You can skip this step—OpenPaste will copy selected clips to your clipboard instead.",
 		KeyOnboardingMacClipboardTitle:   "Background Clipboard Access (macOS 15.4+)",
 		KeyOnboardingMacClipboardBody:    "On macOS 15.4 and newer, macOS may ask to allow OpenPaste to read the clipboard in the background. Choose Always Allow so your clipboard history stays complete.",
@@ -751,9 +761,10 @@ var catalog = map[Lang]map[Key]string{
 		KeyNoticeTextExtracted:      "图片文字已存为新条目。",
 		KeyNoticeNoImageText:        "这张图片里没有识别到文字。",
 		KeyNoticeCannotReadImages:   "这台电脑无法识别图片文字。",
-		KeyNoticeAccessibilityFallb: "已复制到剪贴板。开启「辅助功能」权限即可直接粘贴。",
-		KeyNoticeAccessibilityReady: "辅助功能已授权，直接粘贴已就绪。",
-		KeyGrantAccessibility:       "开启辅助功能",
+		KeyNoticeAccessibilityFallb: "已复制。要让 OpenPaste 直接帮你粘贴吗？",
+		KeyNoticeAccessibilityReady: "直接粘贴已开启。",
+		KeyGrantAccessibility:       "允许直接粘贴",
+		KeyNoticeCopyOnly:           "仅复制",
 		KeyDismissNotice:            "关闭提示",
 		KeyEmptyNoMatchTitle:        "没有匹配的条目",
 		KeyEmptyNoMatchSubtitle:     "试试其他关键词或清除当前筛选条件。",
@@ -871,6 +882,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsMenuBarIcon:      "菜单栏图标",
 		KeySettingsTaskbarIcon:      "托盘图标",
 		KeySettingsSoundEffects:     "提示音",
+		KeySettingsPasteDirectly:          "直接粘贴",
 		KeySettingsAlwaysPlainText:        "始终粘贴为纯文本",
 		KeySettingsAppearance:       "外观",
 		KeySettingsAppearanceSystem:       "跟随系统",
@@ -951,6 +963,8 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsCapTaskbarOff:       "任务栏角落不再显示图标，仍可用快捷键呼出面板。",
 		KeySettingsCapSoundOn:          "从 OpenPaste 粘贴或复制条目时轻响一声。",
 		KeySettingsCapSoundOff:         "从 OpenPaste 粘贴或复制条目时不出声。",
+		KeySettingsCapDirectOn:         "按 %s 直接贴到你正在用的 App。",
+		KeySettingsCapDirectOff:        "按 %s 只复制，再按 %s 自己粘贴。",
 		KeySettingsCapPlainOn:          "按 %s 贴出来不带格式，按住 %s 才保留格式。",
 		KeySettingsCapPlainOff:         "按 %s 贴出来保留原来的加粗和颜色。",
 		KeySettingsCapLookSystem:       "跟着系统切换浅色和深色。",
@@ -1047,10 +1061,11 @@ var catalog = map[Lang]map[Key]string{
 		KeyOnboardingMacWelcomeBody:      "OpenPaste 在本地记录你复制的文本、链接、图片、文件与颜色，通过底部卡片面板快速检索与粘贴，不打断当前工作窗口。",
 		KeyOnboardingMacShortcutHint:     "随时按 ⇧⌘V 呼出底部剪贴板面板",
 		KeyOnboardingMacAccessTitle:      "开启直接粘贴",
-		KeyOnboardingMacAccessBody:       "授予「辅助功能」权限后，按 Return 即可将选中条目直接粘贴到当前光标位置。",
-		KeyOnboardingMacAccessGranted:    "已授予辅助功能权限",
-		KeyOnboardingMacAccessNotGranted: "尚未授予辅助功能权限",
-		KeyOnboardingMacAccessGuideBtn:   "打开系统设置引导",
+		KeyOnboardingMacAccessBody:       "让 OpenPaste 替你按 ⌘V，按 Return 就能把选中的条目贴到光标处。它不会读取其他 App 里的内容。",
+		KeyOnboardingMacAccessGranted:    "已允许直接粘贴",
+		KeyOnboardingMacAccessNotGranted: "尚未允许直接粘贴",
+		KeyOnboardingMacAccessGuideBtn:   "允许直接粘贴",
+		KeyOnboardingMacAccessSteps:      "在列表里点 +，添加 OpenPaste，再选择允许控制所有 App（Override System Protections），或只选要粘贴到的 App。",
 		KeyOnboardingMacAccessFallback:   "你也可以先跳过此步——未授权时会自动降级为复制到剪贴板。",
 		KeyOnboardingMacClipboardTitle:   "后台剪贴板访问（macOS 15.4+）",
 		KeyOnboardingMacClipboardBody:    "在 macOS 15.4 及以上系统中，系统可能会弹窗询问是否允许 OpenPaste 后台读取剪贴板，请选择「始终允许」以保持记录完整。",

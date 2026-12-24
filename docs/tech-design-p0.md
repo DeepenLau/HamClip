@@ -65,7 +65,7 @@ OpenPaste/
 │   │   └── bench_test.go          # 10,000 条中英文 FTS5 性能门禁测试
 │   ├── platform/
 │   │   ├── platform.go            # FrontmostApp、PasteInjector、AccessibilityChecker 接口
-│   │   ├── paste_darwin.go        # purego 调 CGEvent 发送 Cmd-V + AXIsProcessTrusted
+│   │   ├── paste_darwin.go        # purego 调 CGEvent 发送 Cmd-V；权限检查在 paste_access_darwin.go
 │   │   ├── frontapp_darwin.go     # purego 调 NSWorkspace.sharedWorkspace.frontmostApplication
 │   │   ├── paste_windows.go       # syscall SendInput 发送 Ctrl+V
 │   │   ├── frontapp_windows.go    # GetForegroundWindow + QueryFullProcessImageNameW
@@ -371,13 +371,19 @@ flowchart LR
 	Hide --> Mode{"仅复制 (Mod-C)?"}
 	Mode -->|是| DoneCopy["结束 (可选音效)"]
 	Mode -->|否| OS{"目标系统"}
-	OS -->|macOS| AX{"platform.HasAccessibility()?"}
+	OS -->|macOS| AX{"platform.CanPaste()?"}
 	AX -->|已授权| WaitMac["延迟 35ms 稳定焦点 -> CGEvent 发送 Cmd-V"]
-	AX -->|未授权| Fallback["降级为仅复制并提示调起 permissionflow"]
+	AX -->|未授权| Fallback["停在剪贴板；面板重新打开，询问「允许直接粘贴」或「仅复制」"]
 	OS -->|Windows| WaitWin["延迟 30ms 稳定焦点 -> SendInput 发送 Ctrl+V"]
 	WaitMac --> DonePaste["结束"]
 	WaitWin --> DonePaste
 ```
+
+macOS 的权限检查（`internal/platform/paste_access_darwin.go`）：
+
+- 只申请「发送按键」（`IOHIDRequestAccess`），沙盒里也可用。`IOHIDCheckAccess` 的结果在进程运行期间不更新，因此申请过之后再用 `AXIsProcessTrusted` 跟踪开关变化。申请之前不能调用后者：它会把应用登记到辅助功能权限下，系统之后就不再弹出授权框。
+- macOS 27.3 起用户可以只允许部分 App，发给其他 App 的按键会被静默丢弃。因此粘贴前按前台 App 判断（`CanPaste`），粘贴队列则要求允许所有 App（`HasAccessibility`），否则会占住 `⌘V` 却贴不出去。27.3 没有授权框，由欢迎引导说明添加步骤。
+- 用户选「仅复制」后关闭设置项 `PasteDirectly`，之后不再询问。
 
 ### 5.4 粘贴队列（`domain.PasteQueue`）
 

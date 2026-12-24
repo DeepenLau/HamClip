@@ -130,7 +130,7 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 	before := w.settings()
 
 	w.wantText("General", "Shortcuts", "Privacy", "Data & Updates")
-	for _, name := range []string{"Open at Login", "Menu Bar Icon", "Sound Effects", "Always Paste as Plain Text"} {
+	for _, name := range []string{"Open at Login", "Menu Bar Icon", "Sound Effects", "Paste Directly", "Always Paste as Plain Text"} {
 		w.clickControl(mygoui.RoleSwitch, name)
 	}
 	w.click("Appearance: Dark", "Language: 简体中文")
@@ -183,6 +183,7 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 	}
 	want := before
 	want.OpenAtLogin, want.ShowTrayIcon, want.SoundEnabled, want.AlwaysPastePlainText = true, false, false, true
+	want.PasteDirectly = false
 	want.Appearance, want.Locale = app.AppearanceDark, app.LocaleEn
 	want.ReopenBehavior, want.PlainTextModifier, want.QuickPasteModifier = app.ReopenNextPinboard, app.ModAlt, app.ModAlt
 	want.ToggleShortcut, want.PauseShortcut = "Cmd+Shift+B", "Cmd+Shift+P"
@@ -204,8 +205,8 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 			t.Errorf("%s was not exercised", name)
 		}
 	}
-	if changed != 20 {
-		t.Errorf("changed %d settings, want 20 besides the language", changed)
+	if changed != 21 {
+		t.Errorf("changed %d settings, want 21 besides the language", changed)
 	}
 }
 
@@ -437,6 +438,11 @@ func TestPreviewScene(t *testing.T) {
 		}
 		if got := scene(settingPlainModifier, set).PlainText; got == always {
 			t.Errorf("the modifier does not turn plain text around when always plain is %v", always)
+		}
+	}
+	for direct, says := range map[bool]string{true: "pastes into the app", false: "only copies"} {
+		if got := scene(settingPasteDirectly, func(s *app.Settings) { s.PasteDirectly = direct }).Caption; !strings.Contains(got, says) {
+			t.Errorf("paste directly %v says %q", direct, got)
 		}
 	}
 	if s := scene(settingNextPinboard, nil); s.Tab != 1 || shown(s) != 1 || !slices.Equal(s.Keys, []string{"⌘", "→"}) {

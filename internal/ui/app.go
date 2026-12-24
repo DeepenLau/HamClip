@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,8 @@ const (
 	startupShutdownTimeout = 5 * time.Second
 	autoUpdateInitialDelay = 15 * time.Second
 	autoUpdateInterval     = 24 * time.Hour
+	accessibilityWait      = 10 * time.Minute
+	accessibilityPoll      = 500 * time.Millisecond
 	autoLoadTailThreshold  = 10
 )
 
@@ -289,7 +292,7 @@ func (a *openPasteApp) onReady() {
 	a.syncTray(settings)
 
 	if !settings.OnboardingCompleted {
-		a.openOnboarding(true)
+		a.openOnboarding(onboardingStepMacWelcome)
 	}
 }
 
@@ -749,13 +752,11 @@ func (a *openPasteApp) openSettings() {
 	mygo.App.Focus()
 }
 
-func (a *openPasteApp) openOnboarding(resetStep bool) {
+func (a *openPasteApp) openOnboarding(step onboardingStepID) {
 	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
-	if resetStep {
-		a.onboardingState.StepIndex = 0
-	}
+	a.onboardingState.StepIndex = max(0, slices.Index(onboardingStepsForOS(runtime.GOOS), step))
 
 	win := a.onboardingWindow()
 	if win == nil {
@@ -908,7 +909,7 @@ func (a *openPasteApp) settingsView(c *mygoui.Context) {
 		OnCheckForUpdates: a.checkForUpdates,
 		OnInstallUpdate:   a.installPendingUpdate,
 		OnOpenOnboarding: func() {
-			a.openOnboarding(true)
+			a.openOnboarding(onboardingStepMacWelcome)
 		},
 	})
 }
@@ -923,7 +924,8 @@ func (a *openPasteApp) onboardingView(c *mygoui.Context) {
 		Settings:             a.settings.Get(),
 		HasAccessibility:     hasAccessibility,
 		State:                &a.onboardingState,
-		OnGuideAccessibility: a.guideAccessibility,
+		ChoosesPasteTargets:  platform.ChoosesPasteTargets(),
+		OnGuideAccessibility: a.requestAccessibility,
 		OnToggleOpenAtLogin: func(enabled bool) {
 			_ = a.updateSettings(func(s *app.Settings) {
 				s.OpenAtLogin = enabled
@@ -1193,7 +1195,7 @@ func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
 	}
 	itemIDs := append([]domain.ClipItemID(nil), e.ItemIDs...)
 	plainText := e.PlainText
-	copyOnly := e.CopyOnly
+	copyOnly := e.CopyOnly || !a.settings.Get().PasteDirectly
 
 	go func() {
 		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
@@ -1218,10 +1220,7 @@ func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
 		if outcome.Mode == app.PasteModeFallbackAccessibility {
 			if win := a.window(); win != nil {
 				win.Update(func() {
-					a.dispatch(domain.ActionSetNotice{
-						Text:                 i18n.T(a.currentLang(), i18n.KeyNoticeAccessibilityFallb),
-						ShowAccessibilityCTA: true,
-					})
+					a.dispatch(domain.ActionAskToPaste{Text: i18n.T(a.currentLang(), i18n.KeyNoticeAccessibilityFallb)})
 				})
 			}
 		}
@@ -1267,36 +1266,62 @@ func (a *openPasteApp) handleCreateTextItemEffect(e domain.EffectCreateTextItem)
 	}, true, false)
 }
 
+// guideAccessibility helps the user let OpenPaste paste into other apps. Where
+// they have to find it in a list themselves, the welcome guide says how.
 func (a *openPasteApp) guideAccessibility() {
-	if !a.accessibilityGuideActive.CompareAndSwap(false, true) {
+	if platform.ChoosesPasteTargets() {
+		a.openOnboarding(onboardingStepMacAccess)
 		return
 	}
+	a.requestAccessibility()
+}
+
+func (a *openPasteApp) requestAccessibility() {
+	if a.system == nil {
+		return
+	}
+	if !a.settings.Get().PasteDirectly {
+		_ = a.updateSettings(func(s *app.Settings) { s.PasteDirectly = true })
+	}
 	go func() {
-		defer a.accessibilityGuideActive.Store(false)
-		status, err := permissionflow.Guide(a.bgCtx, permissionflow.Accessibility, permissionflow.GuideOptions{})
-		if err != nil {
-			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: accessibility guide failed: %v", err)
+		if !a.system.HasAccessibility() && !a.system.RequestAccessibility() {
+			if err := permissionflow.OpenSettings(permissionflow.Accessibility); err != nil {
+				log.Printf("openpaste: open the settings for pasting: %v", err)
 			}
+		}
+		if !a.accessibilityGuideActive.CompareAndSwap(false, true) {
 			return
 		}
-		if status == permissionflow.Granted {
-			if win := a.window(); win != nil {
-				win.Update(func() {
-					a.dispatch(domain.ActionSetNotice{
-						Text:                 i18n.T(a.currentLang(), i18n.KeyNoticeAccessibilityReady),
-						ShowAccessibilityCTA: false,
-					})
-					a.pasteQueueChanged()
-					a.invalidateAllWindows()
-				})
-			}
-		} else if win := a.onboardingWindow(); win != nil {
-			win.Update(func() {
-				win.Invalidate()
+		defer a.accessibilityGuideActive.Store(false)
+		if a.waitForAccessibility() {
+			a.onMain(a.bgCtx, func() {
+				a.dispatch(domain.ActionSetNotice{Text: i18n.T(a.currentLang(), i18n.KeyNoticeAccessibilityReady)})
+				a.pasteQueueChanged()
+				a.invalidateAllWindows()
 			})
 		}
 	}()
+}
+
+func (a *openPasteApp) waitForAccessibility() bool {
+	ctx, cancel := context.WithTimeout(a.bgCtx, accessibilityWait)
+	defer cancel()
+	ticker := time.NewTicker(accessibilityPoll)
+	defer ticker.Stop()
+	for !a.system.HasAccessibility() {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
+		}
+	}
+	return true
+}
+
+func (a *openPasteApp) chooseCopyOnly() {
+	_ = a.updateSettings(func(s *app.Settings) { s.PasteDirectly = false })
+	a.dispatch(domain.ActionSetNotice{})
+	a.dispatch(domain.ActionHide{})
 }
 
 func (a *openPasteApp) notifyStoreChanged() {
@@ -1558,6 +1583,7 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		OnExtractText:        a.extractImageText,
 		OnOpenSettings:       a.openSettings,
 		OnGuideAccessibility: a.guideAccessibility,
+		OnCopyOnly:           a.chooseCopyOnly,
 		OnQuit: func() {
 			mygo.App.Quit()
 		},

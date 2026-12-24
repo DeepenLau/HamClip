@@ -68,6 +68,14 @@ func (windowsSystem) HasAccessibility() bool {
 	return true
 }
 
+func (windowsSystem) CanPaste() bool {
+	return true
+}
+
+func (windowsSystem) RequestAccessibility() bool {
+	return false
+}
+
 func (windowsSystem) SendPaste() error {
 	WaitForHeldKeys()
 	inputs := []keyboardInput{

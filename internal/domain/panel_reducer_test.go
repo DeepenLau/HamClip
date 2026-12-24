@@ -282,6 +282,21 @@ func TestPanelLifecycleAndReopenCyclesPinboard(t *testing.T) {
 	})
 }
 
+func TestAskToPasteBringsThePanelBack(t *testing.T) {
+	s := visibleBrowsingState()
+	s, _ = ReducePanel(s, ActionPasteSelected{}, PanelConfig{}, 1000)
+	if s.Visible {
+		t.Fatal("a paste leaves the panel open")
+	}
+	s, eff := ReducePanel(s, ActionAskToPaste{Text: "allow?"}, PanelConfig{}, 1000)
+	if !s.Visible || s.Notice != "allow?" || !s.ShowAccessibilityCTA || !reflect.DeepEqual(eff, []PanelEffect{EffectShowPanel{}}) {
+		t.Fatalf("asking = (%v, %q, %v, %#v)", s.Visible, s.Notice, s.ShowAccessibilityCTA, eff)
+	}
+	if _, eff = ReducePanel(s, ActionHide{}, PanelConfig{}, 1000); len(eff) != 1 {
+		t.Fatalf("hiding after the question = %#v", eff)
+	}
+}
+
 func TestLayeredEscape(t *testing.T) {
 	s := visibleBrowsingState()
 	s, _ = ReducePanel(s, ActionSetSearchText{Text: "hello"}, PanelConfig{}, 1000)

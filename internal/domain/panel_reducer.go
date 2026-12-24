@@ -230,6 +230,12 @@ type ActionSetPaused struct {
 	Paused bool
 }
 
+// ActionAskToPaste brings the panel back after a paste that only got as far as
+// the clipboard, to offer the permission for the rest.
+type ActionAskToPaste struct {
+	Text string
+}
+
 type ActionSetNotice struct {
 	Text                 string
 	ShowAccessibilityCTA bool
@@ -402,6 +408,7 @@ func (ActionItemsAppended) isPanelAction()         {}
 func (ActionPinboardsLoaded) isPanelAction()       {}
 func (ActionSetPaused) isPanelAction()             {}
 func (ActionSetNotice) isPanelAction()             {}
+func (ActionAskToPaste) isPanelAction()            {}
 func (ActionMoveLeft) isPanelAction()              {}
 func (ActionMoveRight) isPanelAction()             {}
 func (ActionMoveFirst) isPanelAction()             {}
@@ -633,6 +640,15 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 		state.Notice = a.Text
 		state.ShowAccessibilityCTA = a.ShowAccessibilityCTA
 		return state, nil
+
+	case ActionAskToPaste:
+		if state.Quitting {
+			return state, nil
+		}
+		state.Visible = true
+		state.Notice = a.Text
+		state.ShowAccessibilityCTA = true
+		return state, []PanelEffect{EffectShowPanel{}}
 
 	case ActionEscape:
 		return reduceEscape(state)

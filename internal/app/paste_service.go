@@ -170,7 +170,7 @@ func (s *PasteService) Paste(ctx context.Context, req PasteRequest) (PasteOutcom
 // every one of them whole: text joins the text next to it, line by line,
 // files join files, and an image goes alone.
 func (s *PasteService) PasteInTurn(ctx context.Context, req PasteRequest) (PasteOutcome, error) {
-	if s.system == nil || !s.system.HasAccessibility() {
+	if s.system == nil || !s.system.CanPaste() {
 		// The user pastes this one, and has one paste to do it with.
 		return s.Paste(ctx, req)
 	}
@@ -280,7 +280,7 @@ func (s *PasteService) inject(ctx context.Context, copyOnly bool) (PasteMode, er
 	if copyOnly {
 		return PasteModeCopiedOnly, nil
 	}
-	if s.system == nil || !s.system.HasAccessibility() {
+	if s.system == nil || !s.system.CanPaste() {
 		return PasteModeFallbackAccessibility, nil
 	}
 	if err := sleep(ctx, s.SettleDelay); err != nil {

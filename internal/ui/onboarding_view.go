@@ -37,10 +37,13 @@ type onboardingViewState struct {
 }
 
 type onboardingViewHooks struct {
-	GOOS                 string
-	Settings             app.Settings
-	HasAccessibility     bool
-	State                *onboardingViewState
+	GOOS             string
+	Settings         app.Settings
+	HasAccessibility bool
+	State            *onboardingViewState
+	// ChoosesPasteTargets is for a macOS where the user adds OpenPaste to the
+	// list of allowed apps themselves.
+	ChoosesPasteTargets  bool
 	OnGuideAccessibility func()
 	OnToggleOpenAtLogin  func(enabled bool)
 	OnComplete           func()
@@ -218,6 +221,10 @@ func renderOnboardingMacAccessStep(c *mygoui.Context, lang i18n.Lang, hooks onbo
 			}
 		})
 
+		if hooks.ChoosesPasteTargets && !hooks.HasAccessibility {
+			mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingMacAccessSteps)).FontSize(13).LineHeight(1.45).TextColor(theme.Text)
+			return // no room for more in the smallest window
+		}
 		mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingMacAccessFallback)).FontSize(12).TextColor(theme.TextMuted)
 	})
 }

@@ -99,6 +99,7 @@ type panelViewHooks struct {
 	OnExtractText        func(domain.ClipItemID)
 	OnOpenSettings       func()
 	OnGuideAccessibility func()
+	OnCopyOnly           func()
 	OnQuit               func()
 	OnResizeStart        func()
 	OnResizeDrag         func(dy float32)
@@ -139,6 +140,9 @@ func resolveViewLang(c *mygoui.Context, choice app.LocaleChoice) i18n.Lang {
 }
 
 func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelViewHooks) {
+	if !hooks.Settings.PasteDirectly {
+		hooks.PasteTarget = "" // a paste only copies
+	}
 	applyAppearanceTheme(c, hooks.Settings.Appearance)
 	lang := resolveViewLang(c, hooks.Settings.Locale)
 	theme := c.Theme()
@@ -220,7 +224,7 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 		}
 
 		if strings.TrimSpace(state.Notice) != "" {
-			renderNoticeBanner(c, lang, state.Notice, state.ShowAccessibilityCTA, hooks.OnGuideAccessibility, dispatch)
+			renderNoticeBanner(c, lang, state.Notice, state.ShowAccessibilityCTA, hooks.OnGuideAccessibility, hooks.OnCopyOnly, dispatch)
 		}
 
 		bodyWrap := mygoui.Column(c).
@@ -1413,6 +1417,7 @@ func renderNoticeBanner(
 	notice string,
 	showAccessibilityCTA bool,
 	onGuideAccessibility func(),
+	onCopyOnly func(),
 	dispatch func(domain.PanelAction),
 ) {
 	theme := c.Theme()
@@ -1440,6 +1445,16 @@ func renderNoticeBanner(
 						TextColor(theme.Text).
 						SingleLine()
 					if showAccessibilityCTA {
+						copyOnly := mygoui.Button(c, i18n.T(lang, i18n.KeyNoticeCopyOnly)).
+							Key("copy-only-btn").
+							Height(22).
+							Padding(0, 10).
+							Radius(11).
+							FontSize(11.5).
+							Shrink(0)
+						if copyOnly.Clicked() && onCopyOnly != nil {
+							onCopyOnly()
+						}
 						cta := mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyGrantAccessibility)).
 							Key("grant-accessibility-btn").
 							Height(22).

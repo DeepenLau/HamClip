@@ -65,6 +65,10 @@ func (f *fakePasteSystem) HasAccessibility() bool {
 	return f.accessible
 }
 
+func (f *fakePasteSystem) CanPaste() bool { return f.HasAccessibility() }
+
+func (f *fakePasteSystem) RequestAccessibility() bool { return false }
+
 func (f *fakePasteSystem) SendPaste() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -18,6 +18,7 @@ const (
 	settingOpenAtLogin    settingID = "open-at-login"
 	settingTrayIcon       settingID = "tray-icon"
 	settingSound          settingID = "sound"
+	settingPasteDirectly  settingID = "paste-directly"
 	settingAlwaysPlain    settingID = "always-plain"
 	settingAppearance     settingID = "appearance"
 	settingLanguage       settingID = "language"
@@ -71,6 +72,7 @@ var settingsSections = []settingsSection{
 			{settingOpenAtLogin, i18n.KeySettingsOpenAtLogin, switchControl(func(s *app.Settings) *bool { return &s.OpenAtLogin })},
 			{settingTrayIcon, i18n.KeySettingsMenuBarIcon, switchControl(func(s *app.Settings) *bool { return &s.ShowTrayIcon })},
 			{settingSound, i18n.KeySettingsSoundEffects, switchControl(func(s *app.Settings) *bool { return &s.SoundEnabled })},
+			{settingPasteDirectly, i18n.KeySettingsPasteDirectly, switchControl(func(s *app.Settings) *bool { return &s.PasteDirectly })},
 			{settingAlwaysPlain, i18n.KeySettingsAlwaysPlainText, switchControl(func(s *app.Settings) *bool { return &s.AlwaysPastePlainText })},
 			{settingAppearance, i18n.KeySettingsAppearance, choiceControl(appearanceChoices, func(s *app.Settings) *app.AppearanceMode { return &s.Appearance })},
 			{settingLanguage, i18n.KeySettingsLanguage, choiceControl(languageChoices, func(s *app.Settings) *app.LocaleChoice { return &s.Locale })},

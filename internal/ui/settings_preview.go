@@ -111,7 +111,7 @@ func buildPreviewScene(in previewInput) previewScene {
 	switch in.Focus {
 	case settingSound:
 		scene.SoundPulse = s.SoundEnabled
-	case settingAlwaysPlain:
+	case settingPasteDirectly, settingAlwaysPlain:
 		scene.Keys = modifierlessKeycaps("Enter", in.GOOS)
 	case settingToggleShortcut:
 		scene.Keys = shortcutKeycaps(s.ToggleShortcut, in.GOOS)
@@ -203,6 +203,11 @@ func previewCaption(in previewInput) string {
 		return onOff(s.ShowTrayIcon, i18n.KeySettingsCapTaskbarOn, i18n.KeySettingsCapTaskbarOff)
 	case settingSound:
 		return onOff(s.SoundEnabled, i18n.KeySettingsCapSoundOn, i18n.KeySettingsCapSoundOff)
+	case settingPasteDirectly:
+		if s.PasteDirectly {
+			return i18n.Tf(in.Lang, i18n.KeySettingsCapDirectOn, enter)
+		}
+		return i18n.Tf(in.Lang, i18n.KeySettingsCapDirectOff, enter, shortcutText(domain.PasteShortcut, in.GOOS))
 	case settingAlwaysPlain:
 		if s.AlwaysPastePlainText {
 			return i18n.Tf(in.Lang, i18n.KeySettingsCapPlainOn, enter, modifierKeycaps(s.PlainTextModifier, "Enter", in.GOOS)[0])

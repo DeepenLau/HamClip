@@ -110,14 +110,14 @@ func TestOnboardingMacOSThreeStepsWindowsTwoStepsAndSkip(t *testing.T) {
 		if err := tester.Click("Next"); err != nil {
 			t.Fatalf("step 1 Next: %v", err)
 		}
-		if !tester.HasText("Step 2 of 3") || !tester.HasText("Accessibility Permission Not Granted Yet") {
+		if !tester.HasText("Step 2 of 3") || !tester.HasText("Direct Paste Is Not Allowed Yet") {
 			t.Fatalf("macOS step 2 missing expected text: %v", tester.Texts())
 		}
 
-		if err := tester.Click("Open System Settings Guide"); err != nil {
+		if err := tester.Click("Allow Direct Paste"); err != nil {
 			t.Fatalf("click accessibility guide: %v", err)
 		}
-		if guideCalls != 1 || !tester.HasText("Accessibility Permission Granted") {
+		if guideCalls != 1 || !tester.HasText("Direct Paste Is Allowed") {
 			t.Fatalf("after guide: guideCalls=%d, texts=%v", guideCalls, tester.Texts())
 		}
 

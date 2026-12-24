@@ -133,10 +133,12 @@ type Settings struct {
 	SoundEnabled         bool            `json:"sound_enabled"`
 	Appearance           AppearanceMode  `json:"appearance"`
 	AlwaysPastePlainText bool            `json:"always_paste_plain_text"`
-	ReopenBehavior       ReopenAction    `json:"reopen_behavior"`
-	PanelHeight          int             `json:"panel_height"`
-	Locale               LocaleChoice    `json:"locale"`
-	OnboardingCompleted  bool            `json:"onboarding_completed"`
+	// PasteDirectly is off for those who press the paste keys themselves.
+	PasteDirectly       bool         `json:"paste_directly"`
+	ReopenBehavior      ReopenAction `json:"reopen_behavior"`
+	PanelHeight         int          `json:"panel_height"`
+	Locale              LocaleChoice `json:"locale"`
+	OnboardingCompleted bool         `json:"onboarding_completed"`
 
 	ToggleShortcut       string         `json:"toggle_shortcut"`
 	PauseShortcut        string         `json:"pause_shortcut"`
@@ -163,6 +165,7 @@ func DefaultSettings() Settings {
 		SoundEnabled:            true,
 		Appearance:              AppearanceSystem,
 		AlwaysPastePlainText:    false,
+		PasteDirectly:           true,
 		ReopenBehavior:          ReopenClose,
 		PanelHeight:             domain.DefaultPanelHeight,
 		Locale:                  LocaleAuto,

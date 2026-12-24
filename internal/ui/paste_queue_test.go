@@ -184,7 +184,7 @@ func TestQueueSaysWhyItCannotPasteOrCollect(t *testing.T) {
 	}
 	h.hooks.CanPaste = false
 	h.Frame()
-	if err := h.Click("Grant Accessibility"); err != nil {
+	if err := h.Click("Allow Direct Paste"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(h.calls, []string{"guide"}) {

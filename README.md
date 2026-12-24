@@ -56,7 +56,7 @@ cd OpenPaste
 open dist/macos
 ```
 
-Drag `OpenPaste.app` to Applications and open it. macOS asks for **Accessibility** permission, which OpenPaste needs to paste into other apps. Without it, choosing a card only copies it to the clipboard.
+Drag `OpenPaste.app` to Applications and open it. The first time you choose a card, OpenPaste asks whether it may paste for you. macOS keeps that permission under Privacy & Security, in **Accessibility**, **Device Control and Data Access** (macOS 27) or **System & App Protection Override** (macOS 27.3 and later). Without it, or with **Paste Directly** turned off in Settings, choosing a card only copies it to the clipboard.
 
 The actions for the Shortcuts app need a full Xcode installation to build. Without it, the script prints a warning and leaves them out.
 

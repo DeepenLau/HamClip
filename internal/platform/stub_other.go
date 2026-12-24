@@ -16,6 +16,14 @@ func (stubSystem) HasAccessibility() bool {
 	return false
 }
 
+func (stubSystem) CanPaste() bool {
+	return false
+}
+
+func (stubSystem) RequestAccessibility() bool {
+	return false
+}
+
 func (stubSystem) SendPaste() error {
 	return ErrUnsupported
 }
