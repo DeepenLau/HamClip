@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the signed package that goes to App Store Connect.
 #
-# Usage: scripts/release-mac-app-store.sh [--version <semver>] [--build-number <n>] [--upload]
+# Usage: scripts/release-mac-app-store.sh --build-number <n> [--version <semver>] [--upload]
 #
 # Reads from APPLE_SECRETS_DIR (default: ~/workspace/home/secrets/apple), and
 # never writes there:
@@ -10,8 +10,9 @@
 #   profiles/com.deepen.openpaste.provisionprofile   Mac App Store profile
 #   apple.env                                        API key, for --upload only
 #
-# App Store Connect takes each build number once: the default is the number of
-# commits, so commit before building again.
+# Builds count up by one, as in 1.0.0 (1), 1.0.0 (2). App Store Connect takes
+# each number once, and on the Mac a new version carries on counting: 1.0.1
+# does not start again at 1.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -20,7 +21,7 @@ ENTITLEMENTS="packaging/macos/AppStore.entitlements"
 OUT="dist/mac-app-store"
 SECRETS="${APPLE_SECRETS_DIR:-$HOME/workspace/home/secrets/apple}"
 VERSION="$(python3 -c 'import json; print(json.load(open("mygo.json")).get("version") or "0.1.0")' 2>/dev/null || echo 0.1.0)"
-BUILD_NUMBER="$(git rev-list --count HEAD)"
+BUILD_NUMBER=""
 UPLOAD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -30,6 +31,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "error: unknown argument: $1" >&2; exit 1 ;;
   esac
 done
+[[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "error: --build-number needs a whole number, one more than the last upload" >&2; exit 1; }
 
 GROUP="$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$ENTITLEMENTS")"
 TEAM="${GROUP%%.*}"
@@ -88,6 +90,9 @@ SIGN_PKG="$(identity "Mac Developer Installer")"
 
 cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
 xattr -cr "$APP"
+# The secrets folder is private to its owner. Apple refuses an app with files
+# that other users of the Mac cannot read.
+chmod -R u+rwX,go+rX "$APP"
 cp "$ENTITLEMENTS" "$WORK/app.entitlements"
 /usr/libexec/PlistBuddy \
   -c "Add :com.apple.application-identifier string $TEAM.$BUNDLE_ID" \
