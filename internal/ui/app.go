@@ -46,6 +46,7 @@ type openPasteApp struct {
 	linkFetcher  *app.LinkMetaFetcher
 	clipboard    *app.ClipboardService
 	pasteService *app.PasteService
+	imageText    *app.ImageTextService
 	bitmaps      *BitmapCache
 
 	bgCtx    context.Context
@@ -200,6 +201,7 @@ func Run() error {
 		return fmt.Errorf("openpaste: init paste service: %w", err)
 	}
 	a.pasteService = pasteSvc
+	a.imageText = app.NewImageTextService(a.store, platform.RecognizeText)
 
 	mygo.App.OnSecondInstance(func([]string, string) {
 		a.dispatch(domain.ActionSummon{})
@@ -269,6 +271,7 @@ func (a *openPasteApp) onReady() {
 	a.stopClipboard = a.clipboard.Start(app.SubscribeMyGoClipboard)
 	a.startBackgroundMaintenance()
 	go a.runQueuedPastes()
+	go a.imageText.Run(a.bgCtx)
 	a.registerGlobalShortcuts(settings)
 	a.syncTray(settings)
 
@@ -1326,6 +1329,7 @@ func (a *openPasteApp) refreshLoadedClipsAsync() {
 	limit := max(maxPanelCards, len(a.state.Items))
 	a.queryClipsWithLimitAsync(limit)
 	a.refreshQueuedClips()
+	a.imageText.Wake()
 }
 
 func (a *openPasteApp) queryClipsWithLimitAsync(limit int) {
@@ -1522,6 +1526,7 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		QueueOpen:            a.queue.clips.IsOpen(),
 		OnToggleQueue:        a.togglePasteQueue,
 		OnQueueClips:         a.queueClips,
+		OnExtractText:        a.extractImageText,
 		OnOpenSettings:       a.openSettings,
 		OnGuideAccessibility: a.guideAccessibility,
 		OnQuit: func() {

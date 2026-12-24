@@ -94,6 +94,7 @@ type panelViewHooks struct {
 	QueueOpen            bool
 	OnToggleQueue        func()
 	OnQueueClips         func([]domain.ClipItemID)
+	OnExtractText        func(domain.ClipItemID)
 	OnOpenSettings       func()
 	OnGuideAccessibility func()
 	OnQuit               func()
@@ -1574,6 +1575,7 @@ func renderPanelBody(
 							AlwaysPlain:      hooks.Settings.AlwaysPastePlainText,
 							ShareServices:    hooks.ShareServices,
 							OnQueueClips:     hooks.OnQueueClips,
+							OnExtractText:    hooks.OnExtractText,
 							OnAction:         dispatch,
 							OnSelect: func(idx int, toggleMod bool, rangeShift bool) {
 								dispatch(domain.ActionSelectIndex{

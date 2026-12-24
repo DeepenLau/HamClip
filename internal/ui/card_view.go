@@ -67,6 +67,7 @@ type cardRenderOptions struct {
 	AlwaysPlain      bool
 	ShareServices    func([]domain.ClipItemID) []shareMenuEntry
 	OnQueueClips     func([]domain.ClipItemID)
+	OnExtractText    func(domain.ClipItemID)
 }
 
 func effectiveCardLang(lang i18n.Lang) i18n.Lang {
@@ -253,6 +254,11 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 	if m.Item(i18n.T(lang, i18n.KeyCardMenuEdit)).ID("edit").Shortcut(mygoui.Cmd, mygoui.KeyE).Disabled(!item.Kind.Editable()).Chosen() {
 		dispatch(domain.ActionSelectIndex{Index: opts.Index})
 		dispatch(domain.ActionBeginPreview{ClipID: item.ID, Edit: true})
+	}
+	if item.Kind == domain.KindImage && opts.OnExtractText != nil {
+		if m.Item(i18n.T(lang, i18n.KeyCardMenuExtractText)).ID("extract-text").Chosen() {
+			opts.OnExtractText(item.ID)
+		}
 	}
 	if m.Item(i18n.T(lang, i18n.KeyCardMenuRename)).ID("rename").Shortcut(mygoui.Cmd, mygoui.KeyR).Chosen() {
 		dispatch(domain.ActionSelectIndex{Index: opts.Index})

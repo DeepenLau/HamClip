@@ -47,6 +47,10 @@ const (
 	KeyDate30Days           Key = "filter.date.30d"
 
 	KeyNoticeHistoryCleared     Key = "notice.history_cleared"
+	KeyNoticeReadingImage       Key = "notice.reading_image"
+	KeyNoticeTextExtracted      Key = "notice.text_extracted"
+	KeyNoticeNoImageText        Key = "notice.no_image_text"
+	KeyNoticeCannotReadImages   Key = "notice.cannot_read_images"
 	KeyNoticeAccessibilityFallb Key = "notice.accessibility_fallback"
 	KeyNoticeAccessibilityReady Key = "notice.accessibility_ready"
 	KeyGrantAccessibility       Key = "notice.grant_accessibility"
@@ -93,6 +97,7 @@ const (
 	KeyCardMenuNewPinboard  Key = "card.menu.new_pinboard"
 	KeyCardMenuUnpin        Key = "card.menu.unpin"
 	KeyCardMenuRename       Key = "card.menu.rename"
+	KeyCardMenuExtractText  Key = "card.menu.extract_text"
 	KeyCardMenuPreview      Key = "card.menu.preview"
 	KeyCardMenuDelete       Key = "card.menu.delete"
 
@@ -376,6 +381,10 @@ var catalog = map[Lang]map[Key]string{
 		KeyDate30Days:           "30 Days",
 
 		KeyNoticeHistoryCleared:     "Clipboard history cleared.",
+		KeyNoticeReadingImage:       "Reading the text in this image…",
+		KeyNoticeTextExtracted:      "The text in this image is now a clip of its own.",
+		KeyNoticeNoImageText:        "No text was found in this image.",
+		KeyNoticeCannotReadImages:   "This computer cannot read text in images.",
 		KeyNoticeAccessibilityFallb: "Copied to clipboard. Enable Accessibility permission for direct paste.",
 		KeyNoticeAccessibilityReady: "Accessibility enabled. Direct paste is ready.",
 		KeyGrantAccessibility:       "Grant Accessibility",
@@ -422,6 +431,7 @@ var catalog = map[Lang]map[Key]string{
 		KeyCardMenuNewPinboard:  "New Collection...",
 		KeyCardMenuUnpin:        "Remove from Collection",
 		KeyCardMenuRename:       "Rename",
+		KeyCardMenuExtractText:  "Extract Text",
 		KeyCardMenuPreview:      "Preview",
 		KeyCardMenuDelete:       "Delete",
 
@@ -704,6 +714,10 @@ var catalog = map[Lang]map[Key]string{
 		KeyDate30Days:           "近 30 天",
 
 		KeyNoticeHistoryCleared:     "已清空剪贴板历史。",
+		KeyNoticeReadingImage:       "正在识别图片文字…",
+		KeyNoticeTextExtracted:      "图片文字已存为新条目。",
+		KeyNoticeNoImageText:        "这张图片里没有识别到文字。",
+		KeyNoticeCannotReadImages:   "这台电脑无法识别图片文字。",
 		KeyNoticeAccessibilityFallb: "已复制到剪贴板。开启「辅助功能」权限即可直接粘贴。",
 		KeyNoticeAccessibilityReady: "辅助功能已授权，直接粘贴已就绪。",
 		KeyGrantAccessibility:       "开启辅助功能",
@@ -750,6 +764,7 @@ var catalog = map[Lang]map[Key]string{
 		KeyCardMenuNewPinboard:  "新建收藏夹…",
 		KeyCardMenuUnpin:        "从收藏夹移除",
 		KeyCardMenuRename:       "重命名",
+		KeyCardMenuExtractText:  "提取图片文字",
 		KeyCardMenuPreview:      "预览",
 		KeyCardMenuDelete:       "删除",
 

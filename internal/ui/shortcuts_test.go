@@ -62,6 +62,7 @@ type shortcutHarness struct {
 	moreMenuOpen bool
 	pasteTarget  string
 	services     []shareMenuEntry
+	extracted    []domain.ClipItemID
 	tester       *mygoui.Tester
 }
 
@@ -92,6 +93,7 @@ func newShortcutHarness(applyReducer bool, settings app.Settings) *shortcutHarne
 			ShareServices: func([]domain.ClipItemID) []shareMenuEntry {
 				return h.services
 			},
+			OnExtractText: func(id domain.ClipItemID) { h.extracted = append(h.extracted, id) },
 			OnAction: func(a domain.PanelAction) {
 				h.actions = append(h.actions, a)
 				if h.applyReducer {
@@ -720,6 +722,18 @@ func TestCardContextMenuLayoutAndActions(t *testing.T) {
 	open("report.pdf")
 	if err := h.tester.ChooseMenuItem("Edit"); err == nil {
 		t.Fatal("a file offers Edit")
+	}
+	if err := h.tester.ChooseMenuItem("Extract Text"); err == nil {
+		t.Fatal("a file offers Extract Text")
+	}
+
+	h.state.Items = append(h.state.Items, domain.ClipCardSummary{
+		ID: "clip-4", Kind: domain.KindImage, CustomTitle: "Screenshot",
+		Metadata: domain.ClipMetadata{Image: &domain.ImageMeta{PixelWidth: 4, PixelHeight: 3}},
+	})
+	open("Screenshot")
+	if err := h.tester.ChooseMenuItem("Extract Text"); err != nil || !reflect.DeepEqual(h.extracted, []domain.ClipItemID{"clip-4"}) {
+		t.Fatalf("Extract Text ran for %v, %v", h.extracted, err)
 	}
 
 	h.settings.AlwaysPastePlainText = true

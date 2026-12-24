@@ -23,6 +23,8 @@ type previewViewHooks struct {
 	Blobs    *storage.BlobStore
 	Bitmaps  *BitmapCache
 	OnAction func(domain.PanelAction)
+
+	OnExtractText func(domain.ClipItemID)
 }
 
 func renderPreviewView(c *mygoui.Context, hooks previewViewHooks) {
@@ -172,6 +174,17 @@ func renderPreviewHeader(
 				return
 			}
 
+			if hooks.Item.Kind == domain.KindImage && hooks.OnExtractText != nil {
+				if mygoui.Button(c, i18n.T(lang, i18n.KeyCardMenuExtractText)).
+					Key("preview-extract-text").
+					Height(24).
+					Padding(0, 12).
+					FontSize(12).
+					Shrink(0).
+					Clicked() {
+					hooks.OnExtractText(hooks.Item.ID)
+				}
+			}
 			if hooks.Modal.CanEdit() {
 				if mygoui.Button(c, i18n.T(lang, i18n.KeyPreviewEdit)).
 					Key("preview-edit").

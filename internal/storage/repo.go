@@ -473,7 +473,7 @@ func (s *Store) ReplaceClipItemContent(ctx context.Context, id domain.ClipItemID
 	if _, err := tx.ExecContext(
 		ctx,
 		`UPDATE clip_items
-		 SET content_hash = ?, kind = ?, plain_text = ?, preview_text = ?, metadata_json = ?
+		 SET content_hash = ?, kind = ?, plain_text = ?, preview_text = ?, metadata_json = ?, image_text = NULL
 		 WHERE id = ? AND deleted_at IS NULL`,
 		contentHash.String(),
 		string(in.Kind),

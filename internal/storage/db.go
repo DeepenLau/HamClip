@@ -116,6 +116,16 @@ var schemaMigrations = []migration{
 			)`,
 		},
 	},
+	{
+		version: 2,
+		stmts: []string{
+			// NULL until the image has been read, empty when it has no text.
+			`ALTER TABLE clip_items ADD COLUMN image_text TEXT`,
+			`CREATE INDEX idx_clip_items_unread_images
+				ON clip_items(updated_at DESC)
+				WHERE kind = 'image' AND image_text IS NULL AND deleted_at IS NULL`,
+		},
+	},
 }
 
 func Open(ctx context.Context, dataDir string) (*Store, error) {

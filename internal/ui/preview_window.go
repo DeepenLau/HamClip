@@ -47,6 +47,8 @@ func (a *openPasteApp) previewView(c *mygoui.Context) {
 		Blobs:    blobs,
 		Bitmaps:  a.bitmaps,
 		OnAction: a.dispatch,
+
+		OnExtractText: a.extractImageText,
 	})
 }
 
