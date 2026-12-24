@@ -126,6 +126,12 @@ var schemaMigrations = []migration{
 				WHERE kind = 'image' AND image_text IS NULL AND deleted_at IS NULL`,
 		},
 	},
+	{
+		version: 3,
+		stmts: []string{
+			`ALTER TABLE pinboards ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0`,
+		},
+	},
 }
 
 func Open(ctx context.Context, dataDir string) (*Store, error) {

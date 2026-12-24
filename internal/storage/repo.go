@@ -191,7 +191,7 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		ctx,
 		`SELECT id, COALESCE(source_app_id, '')
 		 FROM clip_items
-		 WHERE content_hash = ? AND deleted_at IS NULL
+		 WHERE content_hash = ? AND deleted_at IS NULL AND id NOT IN (`+lockedItems+`)
 		 ORDER BY updated_at DESC
 		 LIMIT 1`,
 		contentHash.String(),
@@ -664,6 +664,10 @@ func (s *Store) SearchClips(ctx context.Context, query domain.SearchQuery) ([]do
 			return nil, err
 		}
 		args = append(args, string(ids))
+	}
+
+	if !query.Filters.Unlocked {
+		b.WriteString(` AND c.id NOT IN (` + lockedItems + `)`)
 	}
 
 	if query.Filters.PinboardID == nil && query.Filters.OnlyHistory {
@@ -1208,7 +1212,7 @@ func (s *Store) CreatePinboard(ctx context.Context, name string, colorHex domain
 func (s *Store) ListPinboards(ctx context.Context) ([]domain.Pinboard, error) {
 	rows, err := s.reader.QueryContext(
 		ctx,
-		`SELECT id, name, color_hex, sort_order, created_at
+		`SELECT id, name, color_hex, sort_order, created_at, is_locked
 		 FROM pinboards
 		 ORDER BY sort_order ASC, created_at ASC`,
 	)
@@ -1222,7 +1226,8 @@ func (s *Store) ListPinboards(ctx context.Context) ([]domain.Pinboard, error) {
 		var id, name, colorHex string
 		var sortOrder int
 		var createdAt int64
-		if err := rows.Scan(&id, &name, &colorHex, &sortOrder, &createdAt); err != nil {
+		var locked bool
+		if err := rows.Scan(&id, &name, &colorHex, &sortOrder, &createdAt, &locked); err != nil {
 			return nil, err
 		}
 		pinboards = append(pinboards, domain.Pinboard{
@@ -1231,6 +1236,7 @@ func (s *Store) ListPinboards(ctx context.Context) ([]domain.Pinboard, error) {
 			ColorHex:    domain.ColorHex(colorHex),
 			SortOrder:   sortOrder,
 			CreatedAtMs: createdAt,
+			Locked:      locked,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -1350,6 +1356,21 @@ func (s *Store) DeletePinboard(ctx context.Context, id domain.PinboardID) error 
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Clips of a locked pinboard go with it, or they would turn up in the
+	// history.
+	if _, err := tx.ExecContext(
+		ctx,
+		`UPDATE clip_items SET in_history = 0
+		 WHERE id IN (
+			SELECT pi.item_id FROM pinboard_items pi
+			JOIN pinboards p ON p.id = pi.pinboard_id
+			WHERE p.id = ? AND p.is_locked = 1
+		 )`,
+		parsedID.String(),
+	); err != nil {
+		return err
+	}
+
 	res, err := tx.ExecContext(ctx, `DELETE FROM pinboards WHERE id = ?`, parsedID.String())
 	if err != nil {
 		return err
@@ -1398,75 +1419,6 @@ func (s *Store) DeletePinboard(ctx context.Context, id domain.PinboardID) error 
 		}
 	}
 	return nil
-}
-
-func (s *Store) PinItem(ctx context.Context, pinboardID domain.PinboardID, itemID domain.ClipItemID, pinnedAtMs int64) error {
-	parsedPinboardID, err := domain.ParsePinboardID(string(pinboardID))
-	if err != nil {
-		return ErrInvalidInput
-	}
-	parsedItemID, err := domain.ParseClipItemID(string(itemID))
-	if err != nil {
-		return ErrInvalidInput
-	}
-	if pinnedAtMs <= 0 {
-		return ErrInvalidInput
-	}
-
-	tx, err := s.writer.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM pinboards WHERE id = ?`, parsedPinboardID.String()).Scan(&exists); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM clip_items WHERE id = ? AND deleted_at IS NULL`, parsedItemID.String()).Scan(&exists); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
-	}
-
-	err = tx.QueryRowContext(
-		ctx,
-		`SELECT 1 FROM pinboard_items WHERE pinboard_id = ? AND item_id = ?`,
-		parsedPinboardID.String(),
-		parsedItemID.String(),
-	).Scan(&exists)
-	if err == nil {
-		return tx.Commit()
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-
-	var nextPos int
-	if err := tx.QueryRowContext(
-		ctx,
-		`SELECT COALESCE(MAX(position), -1) + 1 FROM pinboard_items WHERE pinboard_id = ?`,
-		parsedPinboardID.String(),
-	).Scan(&nextPos); err != nil {
-		return err
-	}
-
-	if _, err := tx.ExecContext(
-		ctx,
-		`INSERT INTO pinboard_items (pinboard_id, item_id, position, pinned_at) VALUES (?, ?, ?, ?)`,
-		parsedPinboardID.String(),
-		parsedItemID.String(),
-		nextPos,
-		pinnedAtMs,
-	); err != nil {
-		return err
-	}
-
-	return tx.Commit()
 }
 
 func (s *Store) UnpinItem(ctx context.Context, pinboardID domain.PinboardID, itemID domain.ClipItemID) error {

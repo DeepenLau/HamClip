@@ -21,7 +21,8 @@ func TestOpenUpgradesTheFirstReleasesDatabase(t *testing.T) {
 	if _, err := old.writer.ExecContext(ctx, `
 		INSERT INTO clip_items (id, content_hash, kind, metadata_json, created_at, updated_at)
 		VALUES ('old-image', ?, 'image', '{}', 1, 1);
-		INSERT INTO clip_items_fts (item_id) VALUES ('old-image')`, image.String()); err != nil {
+		INSERT INTO clip_items_fts (item_id) VALUES ('old-image');
+		INSERT INTO pinboards (id, name, color_hex, sort_order, created_at) VALUES ('old-board', 'Work', '#2563EB', 0, 1)`, image.String()); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.Close(); err != nil {
@@ -44,5 +45,9 @@ func TestOpenUpgradesTheFirstReleasesDatabase(t *testing.T) {
 	found, err := store.SearchClips(ctx, domain.SearchQuery{RawText: "发票"})
 	if err != nil || len(found) != 1 {
 		t.Fatalf("found %d clips by the text of the image, %v", len(found), err)
+	}
+	boards, err := store.ListPinboards(ctx)
+	if err != nil || len(boards) != 1 || boards[0].Locked {
+		t.Fatalf("pinboards = %+v, %v; want the old one, not locked", boards, err)
 	}
 }

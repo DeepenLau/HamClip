@@ -26,6 +26,7 @@ const (
 	ModalRenamingPinboard
 	ModalPreviewing
 	ModalEditing
+	ModalPinToLocked
 )
 
 type PreviewStatus int
@@ -41,6 +42,8 @@ type ModalState struct {
 	TargetClipID     ClipItemID
 	TargetPinboardID *PinboardID
 	TargetName       string
+	TargetLocked     bool
+	ClipIDs          []ClipItemID
 	TargetKind       ClipKind
 	PreviewText      string
 	PreviewStatus    PreviewStatus
@@ -140,6 +143,12 @@ type PanelState struct {
 	UndoStack            []UndoEntry
 	Notice               string
 	ShowAccessibilityCTA bool
+
+	// Unlocked shows what is in locked pinboards.
+	Unlocked bool
+	// AfterUnlock is what the user asked for that has to wait until they are
+	// unlocked.
+	AfterUnlock PanelAction
 }
 
 func NewPanelState() PanelState {
@@ -159,6 +168,21 @@ func (s PanelState) IsSelected(id ClipItemID) bool {
 	return slices.Contains(s.SelectedIDs, id)
 }
 
+// HidesPinboard tells whether the active pinboard is locked right now.
+func (s PanelState) HidesPinboard() bool {
+	return !s.Unlocked && s.InLockedPinboard()
+}
+
+// InLockedPinboard tells whether the active pinboard has a lock, open or not.
+func (s PanelState) InLockedPinboard() bool {
+	return s.ActivePinboardID != nil && s.isLocked(*s.ActivePinboardID)
+}
+
+func (s PanelState) isLocked(id PinboardID) bool {
+	pb, _ := findPinboard(s.Pinboards, id)
+	return pb.Locked
+}
+
 func (s PanelState) BuildSearchQuery(nowMs int64, limit int, offset int) SearchQuery {
 	fromMs, toMs := s.FilterDateRange.TimeBounds(nowMs)
 	hasSearch := strings.TrimSpace(s.SearchText) != ""
@@ -170,6 +194,7 @@ func (s PanelState) BuildSearchQuery(nowMs int64, limit int, offset int) SearchQ
 			SourceAppIDs: cloneSlice(s.FilterSourceAppIDs),
 			PinboardID:   clonePinboardIDPtr(s.ActivePinboardID),
 			OnlyHistory:  s.ActivePinboardID == nil && !hasSearch && !hasFilters,
+			Unlocked:     s.Unlocked && s.ActivePinboardID != nil,
 			FromMs:       fromMs,
 			ToMs:         toMs,
 			Limit:        limit,
@@ -333,6 +358,25 @@ type ActionPinItemsToPinboard struct {
 	ItemIDs    []ClipItemID
 }
 
+// ActionConfirmPin answers whether clips pinned to a locked pinboard stay
+// where they are as well.
+type ActionConfirmPin struct {
+	Move bool
+}
+
+type ActionLockPinboard struct {
+	ID PinboardID
+}
+
+type ActionRemovePinboardLock struct {
+	ID PinboardID
+}
+
+type ActionUnlock struct{}
+type ActionUnlocked struct{}
+type ActionUnlockRefused struct{}
+type ActionLockNow struct{}
+
 type ActionUnpinItem struct {
 	PinboardID PinboardID
 	ItemID     ClipItemID
@@ -399,6 +443,13 @@ func (ActionUpdateModalDraft) isPanelAction()      {}
 func (ActionConfirmModal) isPanelAction()          {}
 func (ActionEscape) isPanelAction()                {}
 func (ActionPinItemsToPinboard) isPanelAction()    {}
+func (ActionConfirmPin) isPanelAction()            {}
+func (ActionLockPinboard) isPanelAction()          {}
+func (ActionRemovePinboardLock) isPanelAction()    {}
+func (ActionUnlock) isPanelAction()                {}
+func (ActionUnlocked) isPanelAction()              {}
+func (ActionUnlockRefused) isPanelAction()         {}
+func (ActionLockNow) isPanelAction()               {}
 func (ActionUnpinItem) isPanelAction()             {}
 func (ActionReorderPinboards) isPanelAction()      {}
 func (ActionReorderPinboardItems) isPanelAction()  {}
@@ -479,7 +530,18 @@ type EffectDeletePinboard struct {
 type EffectPinItems struct {
 	PinboardID PinboardID
 	ItemIDs    []ClipItemID
+	Move       bool
 }
+
+type EffectSetPinboardLocked struct {
+	ID     PinboardID
+	Name   string
+	Locked bool
+}
+
+// EffectAuthenticate has the system ask for the user, and ends in
+// ActionUnlocked or ActionUnlockRefused.
+type EffectAuthenticate struct{}
 
 type EffectUnpinItem struct {
 	PinboardID PinboardID
@@ -514,13 +576,13 @@ func (EffectCreatePinboard) isPanelEffect()       {}
 func (EffectRenamePinboard) isPanelEffect()       {}
 func (EffectDeletePinboard) isPanelEffect()       {}
 func (EffectPinItems) isPanelEffect()             {}
+func (EffectSetPinboardLocked) isPanelEffect()    {}
+func (EffectAuthenticate) isPanelEffect()         {}
 func (EffectUnpinItem) isPanelEffect()            {}
 func (EffectReorderPinboards) isPanelEffect()     {}
 func (EffectReorderPinboardItems) isPanelEffect() {}
 
 func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs int64) (PanelState, []PanelEffect) {
-	_ = nowMs
-
 	switch a := action.(type) {
 	case ActionSummon:
 		return reduceSummon(state)
@@ -602,6 +664,19 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 		}
 		return state, nil
 
+	case ActionUnlocked:
+		return reduceUnlocked(state, cfg, nowMs)
+
+	case ActionUnlockRefused:
+		state.AfterUnlock = nil
+		return state, nil
+
+	case ActionLockNow:
+		return reduceLockNow(state)
+
+	case ActionConfirmPin:
+		return reduceConfirmPin(state, a.Move)
+
 	case ActionPreviewWindowClosed:
 		if !state.Modal.ShowsPreview() {
 			return state, nil
@@ -612,8 +687,18 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 	if state.Modal.Active() {
 		return state, nil
 	}
+	if state.needsUnlock(action) {
+		state.AfterUnlock = action
+		return state, []PanelEffect{EffectAuthenticate{}}
+	}
 
 	switch a := action.(type) {
+	case ActionLockPinboard:
+		return reduceLockPinboard(state, a.ID)
+
+	case ActionRemovePinboardLock:
+		return reduceRemovePinboardLock(state, a.ID)
+
 	case ActionMoveLeft:
 		return reduceMoveHorizontal(state, -1, a.Extend)
 
@@ -738,6 +823,7 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 			Kind:             ModalConfirmDeletePinboard,
 			TargetPinboardID: &id,
 			TargetName:       pb.Name,
+			TargetLocked:     pb.Locked,
 		}
 		state.SearchFocused = false
 		return state, nil
@@ -841,13 +927,16 @@ func reduceToggle(state PanelState, cfg PanelConfig) (PanelState, []PanelEffect)
 	if cfg.ReopenCyclesPinboard {
 		state, effects := closeModalSaving(state)
 		state.SearchFocused = false
-		state.ActivePinboardID = nextPinboardTab(state.Pinboards, state.ActivePinboardID, 1)
+		state = showPinboard(state, nextPinboardTab(state.Pinboards, state.ActivePinboardID, 1))
 		return state, append(effects, EffectQueryClips{})
 	}
 	return reduceHide(state)
 }
 
 func reduceItemsLoaded(state PanelState, incoming []ClipCardSummary) (PanelState, []PanelEffect) {
+	if state.HidesPinboard() {
+		incoming = nil
+	}
 	oldItems := state.Items
 	items := cloneSlice(incoming)
 	state.Items = items
@@ -919,7 +1008,7 @@ func reduceItemsLoaded(state PanelState, incoming []ClipCardSummary) (PanelState
 }
 
 func reduceItemsAppended(state PanelState, incoming []ClipCardSummary) (PanelState, []PanelEffect) {
-	if len(incoming) == 0 {
+	if len(incoming) == 0 || state.HidesPinboard() {
 		return state, nil
 	}
 
@@ -961,7 +1050,7 @@ func reducePinboardsLoaded(state PanelState, incoming []Pinboard) (PanelState, [
 			return state, []PanelEffect{EffectQueryClips{}}
 		}
 	}
-	return state, nil
+	return showPinboard(state, state.ActivePinboardID), nil
 }
 
 func reduceEscape(state PanelState) (PanelState, []PanelEffect) {
@@ -1237,11 +1326,15 @@ func reduceSelectPinboard(state PanelState, id *PinboardID) (PanelState, []Panel
 	if _, ok := findPinboard(state.Pinboards, *id); !ok {
 		return state, nil
 	}
-	if state.ActivePinboardID != nil && *state.ActivePinboardID == *id {
-		return state, nil
+	var effects []PanelEffect
+	if state.ActivePinboardID == nil || *state.ActivePinboardID != *id {
+		state = showPinboard(state, clonePinboardIDPtr(id))
+		effects = append(effects, EffectQueryClips{})
 	}
-	state.ActivePinboardID = clonePinboardIDPtr(id)
-	return state, []PanelEffect{EffectQueryClips{}}
+	if state.HidesPinboard() {
+		effects = append(effects, EffectAuthenticate{})
+	}
+	return state, effects
 }
 
 func reduceStepPinboard(state PanelState, delta int) (PanelState, []PanelEffect) {
@@ -1252,7 +1345,7 @@ func reduceStepPinboard(state PanelState, delta int) (PanelState, []PanelEffect)
 	if equalPinboardIDPtr(state.ActivePinboardID, next) {
 		return state, nil
 	}
-	state.ActivePinboardID = next
+	state = showPinboard(state, next)
 	return state, []PanelEffect{EffectQueryClips{}}
 }
 
@@ -1534,7 +1627,8 @@ func containsClipItem(items []ClipCardSummary, id ClipItemID) bool {
 }
 
 func reducePinItems(state PanelState, a ActionPinItemsToPinboard) (PanelState, []PanelEffect) {
-	if _, ok := findPinboard(state.Pinboards, a.PinboardID); !ok {
+	target, ok := findPinboard(state.Pinboards, a.PinboardID)
+	if !ok {
 		return state, nil
 	}
 	ids := dedupeClipItemIDs(a.ItemIDs)
@@ -1542,6 +1636,17 @@ func reducePinItems(state PanelState, a ActionPinItemsToPinboard) (PanelState, [
 		ids = resolveSelectedIDs(state)
 	}
 	if len(ids) == 0 {
+		return state, nil
+	}
+	if target.Locked && !state.InLockedPinboard() {
+		id := target.ID
+		state.Modal = ModalState{
+			Kind:             ModalPinToLocked,
+			TargetPinboardID: &id,
+			TargetName:       target.Name,
+			ClipIDs:          ids,
+		}
+		state.SearchFocused = false
 		return state, nil
 	}
 	return state, []PanelEffect{EffectPinItems{

@@ -12,10 +12,12 @@ type SearchFilters struct {
 	// ItemIDs limits the search to these items, when set.
 	ItemIDs     []ClipItemID
 	OnlyHistory bool
-	FromMs      *int64
-	ToMs        *int64
-	Limit       int
-	Offset      int
+	// Unlocked lets the search find clips in locked pinboards.
+	Unlocked bool
+	FromMs   *int64
+	ToMs     *int64
+	Limit    int
+	Offset   int
 }
 
 type SearchQuery struct {

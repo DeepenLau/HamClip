@@ -280,6 +280,7 @@ type Pinboard struct {
 	ColorHex    ColorHex
 	SortOrder   int
 	CreatedAtMs int64
+	Locked      bool
 }
 
 type ClipItem struct {

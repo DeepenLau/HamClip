@@ -375,7 +375,12 @@ func (s *PasteService) CreateTextItem(ctx context.Context, text string, pinboard
 	}
 
 	if pinboardID != nil {
-		if err := s.store.PinItem(ctx, parsedPinboardID, res.ID, nowMs); err != nil {
+		pin := s.store.MoveItem
+		if res.Deduplicated {
+			// The clip was there before, so it is not this pinboard's own.
+			pin = s.store.PinItem
+		}
+		if err := pin(ctx, parsedPinboardID, res.ID, nowMs); err != nil {
 			return "", err
 		}
 	}

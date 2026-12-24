@@ -1067,3 +1067,31 @@ func TestPasteServiceRoundTripLoopPreventionWithClipboardService(t *testing.T) {
 		t.Fatalf("row count changed after round-trip self-writes: got %d, want %d", len(afterRows), len(beforeRows))
 	}
 }
+
+func TestTextCreatedInLockedPinboardStaysOutOfTheHistory(t *testing.T) {
+	ctx := context.Background()
+	store := openTestStore(t)
+	svc, _, _ := newTestPasteService(t, store, true)
+	pb, err := store.CreatePinboard(ctx, "Private", "#2563EB", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetPinboardLocked(ctx, pb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateTextItem(ctx, "door code 4417", &pb.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		filters domain.SearchFilters
+		want    int
+	}{
+		{domain.SearchFilters{OnlyHistory: true}, 0},
+		{domain.SearchFilters{PinboardID: &pb.ID, Unlocked: true}, 1},
+	} {
+		found, err := store.SearchClips(ctx, domain.SearchQuery{Filters: tc.filters})
+		if err != nil || len(found) != tc.want {
+			t.Errorf("%+v found %d clips, %v; want %d", tc.filters, len(found), err, tc.want)
+		}
+	}
+}
