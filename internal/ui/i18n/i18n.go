@@ -299,6 +299,23 @@ const (
 	KeySettingsDemoPressAgain   Key = "settings.demo.press_again"
 	KeySettingsDemoPaused       Key = "settings.demo.paused"
 
+	KeySettingsQueueShortcut Key = "settings.shortcuts.queue"
+	KeySettingsSlotQueue Key = "settings.shortcuts.slot_queue"
+	KeySettingsCapQueue Key = "settings.cap.queue"
+	KeyQueueTitle Key = "queue.title"
+	KeyQueueOpen Key = "queue.open"
+	KeyQueueClose Key = "queue.close"
+	KeyQueueAdd Key = "queue.add"
+	KeyQueuePasteAll Key = "queue.paste_all"
+	KeyQueueReverse Key = "queue.reverse"
+	KeyQueueClear Key = "queue.clear"
+	KeyQueuePasteNow Key = "queue.paste_now"
+	KeyQueueRemove Key = "queue.remove"
+	KeyQueueEmpty Key = "queue.empty"
+	KeyQueueHintPaste Key = "queue.hint.paste"
+	KeyQueueHintPaused Key = "queue.hint.paused"
+	KeyQueueHintAccess Key = "queue.hint.access"
+
 	KeyOnboardingTitle                Key = "onboarding.title"
 	KeyOnboardingStepProgress         Key = "onboarding.step_progress"
 	KeyOnboardingSkip                 Key = "onboarding.skip"
@@ -611,6 +628,23 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsDemoPressAgain:   "press again",
 		KeySettingsDemoPaused:       "Paused",
 
+		KeySettingsQueueShortcut: "Open or Close Paste Queue",
+		KeySettingsSlotQueue: "Paste Queue",
+		KeySettingsCapQueue: "Copy several things, then press %s again and again to paste them in order.",
+		KeyQueueTitle: "Paste Queue",
+		KeyQueueOpen: "Open Paste Queue",
+		KeyQueueClose: "Close Paste Queue",
+		KeyQueueAdd: "Add to Paste Queue",
+		KeyQueuePasteAll: "Paste All",
+		KeyQueueReverse: "Reverse Order",
+		KeyQueueClear: "Clear Queue",
+		KeyQueuePasteNow: "Paste Now",
+		KeyQueueRemove: "Remove from Queue",
+		KeyQueueEmpty: "What you copy next lines up here.",
+		KeyQueueHintPaste: "%s pastes the first one",
+		KeyQueueHintPaused: "Capture is paused, so new copies stay out",
+		KeyQueueHintAccess: "Cannot paste yet",
+
 		KeyOnboardingTitle:               "Welcome to OpenPaste",
 		KeyOnboardingStepProgress:        "Step %d of %d",
 		KeyOnboardingSkip:                "Skip",
@@ -921,6 +955,23 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsDemoSharedView:   "对方看到的画面",
 		KeySettingsDemoPressAgain:   "再按一次",
 		KeySettingsDemoPaused:       "已暂停",
+
+		KeySettingsQueueShortcut: "开启或关闭粘贴队列",
+		KeySettingsSlotQueue: "粘贴队列",
+		KeySettingsCapQueue: "连续复制几样东西，再反复按 %s 依次粘贴。",
+		KeyQueueTitle: "粘贴队列",
+		KeyQueueOpen: "开启粘贴队列",
+		KeyQueueClose: "关闭粘贴队列",
+		KeyQueueAdd: "加入粘贴队列",
+		KeyQueuePasteAll: "全部粘贴",
+		KeyQueueReverse: "反转顺序",
+		KeyQueueClear: "清空队列",
+		KeyQueuePasteNow: "立即粘贴",
+		KeyQueueRemove: "移出队列",
+		KeyQueueEmpty: "接下来复制的内容会排在这里。",
+		KeyQueueHintPaste: "%s 粘贴第一条",
+		KeyQueueHintPaused: "记录已暂停，新复制的内容不会加入",
+		KeyQueueHintAccess: "暂时无法粘贴",
 
 		KeyOnboardingTitle:               "欢迎使用 OpenPaste",
 		KeyOnboardingStepProgress:        "第 %d 步，共 %d 步",

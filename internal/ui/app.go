@@ -62,6 +62,7 @@ type openPasteApp struct {
 	tray                 *mygo.Tray
 	trayPauseItem        *mygo.MenuItem
 	shortcuts            *globalShortcuts
+	queue                pasteQueueState
 	menuBeforeRecording  *mygo.Menu
 	cleanupOnce          sync.Once
 
@@ -140,6 +141,7 @@ func Run() error {
 		bgCancel:    bgCancel,
 		state:       domain.NewPanelState(),
 		panelHeight: settings.Get().PanelHeight,
+		queue:       pasteQueueState{pastes: make(chan []domain.QueuedClip, maxWaitingPastes)},
 	}
 	if runtime.GOOS == "darwin" {
 		a.installedApps = &installedApps{
@@ -170,7 +172,8 @@ func Run() error {
 		FrontApp:    a.system,
 		IconLoader:  app.MyGoFileIconLoader,
 		LinkFetcher: a.linkFetcher,
-		OnCaptured: func(storage.UpsertClipResult) {
+		OnCaptured: func(res storage.UpsertClipResult) {
+			a.queueCaptured(res.ID)
 			a.notifyStoreChanged()
 		},
 	})
@@ -187,7 +190,7 @@ func Run() error {
 		Writer:   app.NewMyGoClipboardWriter(),
 		Opener:   app.NewMyGoShellOpener(),
 		Sound:    app.NewMyGoSoundPlayer(),
-		System:   a.system,
+		System:   pasteSystem{System: a.system, app: a},
 		Settings: a.settings,
 	})
 	if err != nil {
@@ -265,6 +268,7 @@ func (a *openPasteApp) onReady() {
 
 	a.stopClipboard = a.clipboard.Start(app.SubscribeMyGoClipboard)
 	a.startBackgroundMaintenance()
+	go a.runQueuedPastes()
 	a.registerGlobalShortcuts(settings)
 	a.syncTray(settings)
 
@@ -409,8 +413,11 @@ func (a *openPasteApp) pruneExpiredHistoryAsync() {
 
 func (a *openPasteApp) registerGlobalShortcuts(settings app.Settings) {
 	a.shortcuts = newGlobalShortcuts(settings, map[shortcutSlot]func(){
-		slotToggle: func() { a.dispatch(domain.ActionToggle{}) },
-		slotPause:  a.togglePaused,
+		slotToggle:         func() { a.dispatch(domain.ActionToggle{}) },
+		slotPause:          a.togglePaused,
+		slotPasteQueue:     a.togglePasteQueue,
+		slotQueuedPaste:    a.pasteNextQueued,
+		slotQueuedPasteAll: a.pasteAllQueued,
 	}, mygo.GlobalShortcut.Register, func(acc string) { mygo.GlobalShortcut.Unregister(acc) })
 }
 
@@ -499,6 +506,13 @@ func (a *openPasteApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 			Accelerator: toggleAcc,
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.dispatch(domain.ActionSummon{})
+			},
+		},
+		{
+			Label:       queueMenuLabel(lang, a.queue.clips.IsOpen()),
+			Accelerator: strings.TrimSpace(settings.PasteQueueShortcut),
+			Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.togglePasteQueue()
 			},
 		},
 		pauseItem,
@@ -614,6 +628,9 @@ func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
 		if preview := a.previewWindow(); preview != nil {
 			preview.SetContentProtection(!next.ShowDuringScreenSharing)
 		}
+		if a.queue.win != nil {
+			a.queue.win.SetContentProtection(!next.ShowDuringScreenSharing)
+		}
 	}
 	if next.OpenAtLogin != prev.OpenAtLogin {
 		if err := mygo.App.SetOpenAtLogin(next.OpenAtLogin); err != nil {
@@ -640,7 +657,8 @@ func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
 	if next.ShowTrayIcon != prev.ShowTrayIcon {
 		a.syncTray(next)
 	} else if next.Locale != prev.Locale || next.OpenAtLogin != prev.OpenAtLogin ||
-		next.ToggleShortcut != prev.ToggleShortcut || next.PauseShortcut != prev.PauseShortcut {
+		next.ToggleShortcut != prev.ToggleShortcut || next.PauseShortcut != prev.PauseShortcut ||
+		next.PasteQueueShortcut != prev.PasteQueueShortcut {
 		a.rebuildTrayMenu(next)
 	}
 	if next.Retention != prev.Retention {
@@ -985,6 +1003,9 @@ func (a *openPasteApp) invalidateAllWindows() {
 	if w := a.previewWindow(); w != nil {
 		w.Invalidate()
 	}
+	if a.queue.win != nil {
+		a.queue.win.Invalidate()
+	}
 }
 
 func (a *openPasteApp) panelConfig() domain.PanelConfig {
@@ -1004,6 +1025,7 @@ func (a *openPasteApp) reduceAndApply(action domain.PanelAction) []domain.PanelE
 	a.state = next
 	a.applyEffects(effects)
 	a.syncPreviewWindow()
+	a.syncQueueShortcuts()
 	if a.hasMoreClips && !a.loadingMoreClips && len(a.state.Items) > 0 && a.state.FocusedIndex >= len(a.state.Items)-autoLoadTailThreshold {
 		a.loadMoreClipsAsync()
 	}
@@ -1151,19 +1173,7 @@ func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
 			PlainText: plainText,
 			CopyOnly:  copyOnly,
 			BeforeInject: func() {
-				win := a.window()
-				if win == nil {
-					return
-				}
-				done := make(chan struct{})
-				win.Update(func() {
-					a.hidePanel()
-					close(done)
-				})
-				select {
-				case <-done:
-				case <-ctx.Done():
-				}
+				a.onMain(ctx, a.hidePanel)
 			},
 		})
 		if err != nil {
@@ -1246,6 +1256,7 @@ func (a *openPasteApp) guideAccessibility() {
 						Text:                 i18n.T(a.currentLang(), i18n.KeyNoticeAccessibilityReady),
 						ShowAccessibilityCTA: false,
 					})
+					a.pasteQueueChanged()
 					a.invalidateAllWindows()
 				})
 			}
@@ -1314,6 +1325,7 @@ func (a *openPasteApp) queryClipsAsync() {
 func (a *openPasteApp) refreshLoadedClipsAsync() {
 	limit := max(maxPanelCards, len(a.state.Items))
 	a.queryClipsWithLimitAsync(limit)
+	a.refreshQueuedClips()
 }
 
 func (a *openPasteApp) queryClipsWithLimitAsync(limit int) {
@@ -1507,6 +1519,9 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 		OnAction:             a.dispatch,
 		OnLoadMore:           a.loadMoreClipsAsync,
 		OnTogglePause:        a.togglePaused,
+		QueueOpen:            a.queue.clips.IsOpen(),
+		OnToggleQueue:        a.togglePasteQueue,
+		OnQueueClips:         a.queueClips,
 		OnOpenSettings:       a.openSettings,
 		OnGuideAccessibility: a.guideAccessibility,
 		OnQuit: func() {

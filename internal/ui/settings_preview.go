@@ -138,6 +138,9 @@ func buildPreviewScene(in previewInput) previewScene {
 		if scene.Keys = shortcutKeycaps(s.PauseShortcut, in.GOOS); len(scene.Keys) > 0 {
 			scene.KeysNote = i18n.T(in.Lang, i18n.KeySettingsDemoPaused)
 		}
+	case settingQueueShortcut:
+		scene.Keys = shortcutKeycaps(s.PasteQueueShortcut, in.GOOS)
+		scene.PanelShown = false
 	case settingScreenSharing:
 		scene.SharedView = true
 		scene.PanelShown = s.ShowDuringScreenSharing
@@ -232,6 +235,8 @@ func previewCaption(in previewInput) string {
 		return i18n.Tf(in.Lang, i18n.KeySettingsCapQuickMod, modifierKeycaps(s.QuickPasteModifier, "1", in.GOOS)[0])
 	case settingPauseShortcut:
 		return onOff(s.PauseShortcut != "", i18n.KeySettingsCapPauseSet, i18n.KeySettingsCapPauseUnset)
+	case settingQueueShortcut:
+		return i18n.Tf(in.Lang, i18n.KeySettingsCapQueue, shortcutText(domain.PasteShortcut, in.GOOS))
 	case settingScreenSharing:
 		return onOff(s.ShowDuringScreenSharing, i18n.KeySettingsCapSharingOn, i18n.KeySettingsCapSharingOff)
 	case settingConfidential:

@@ -91,6 +91,9 @@ type panelViewHooks struct {
 	OnAction             func(domain.PanelAction)
 	OnLoadMore           func()
 	OnTogglePause        func()
+	QueueOpen            bool
+	OnToggleQueue        func()
+	OnQueueClips         func([]domain.ClipItemID)
 	OnOpenSettings       func()
 	OnGuideAccessibility func()
 	OnQuit               func()
@@ -851,6 +854,9 @@ func renderButtonsCapsule(
 				if m.Item(i18n.T(lang, i18n.KeyMenuSettings)).ID("more-menu-settings").Chosen() && hooks.OnOpenSettings != nil {
 					hooks.OnOpenSettings()
 				}
+				if m.Item(queueMenuLabel(lang, hooks.QueueOpen)).ID("more-menu-queue").Chosen() && hooks.OnToggleQueue != nil {
+					hooks.OnToggleQueue()
+				}
 				pauseLabel := i18n.T(lang, i18n.KeyMenuPauseCapture)
 				if state.Paused {
 					pauseLabel = i18n.T(lang, i18n.KeyMenuResumeCapture)
@@ -1567,6 +1573,7 @@ func renderPanelBody(
 							PlainMod:         modifierFromChoice(hooks.Settings.PlainTextModifier, mygoui.Shift),
 							AlwaysPlain:      hooks.Settings.AlwaysPastePlainText,
 							ShareServices:    hooks.ShareServices,
+							OnQueueClips:     hooks.OnQueueClips,
 							OnAction:         dispatch,
 							OnSelect: func(idx int, toggleMod bool, rangeShift bool) {
 								dispatch(domain.ActionSelectIndex{

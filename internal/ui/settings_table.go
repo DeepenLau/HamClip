@@ -28,6 +28,7 @@ const (
 	settingPlainModifier  settingID = "plain-modifier"
 	settingQuickModifier  settingID = "quick-modifier"
 	settingPauseShortcut  settingID = "pause-shortcut"
+	settingQueueShortcut  settingID = "queue-shortcut"
 	settingScreenSharing  settingID = "screen-sharing"
 	settingConfidential   settingID = "confidential"
 	settingTransient      settingID = "transient"
@@ -78,8 +79,7 @@ var settingsSections = []settingsSection{
 	{
 		Key: "shortcuts", Title: i18n.KeySettingsTabShortcuts, Icon: keyboardIcon,
 		State: func(s app.Settings, lang i18n.Lang, goos string) string {
-			keys := shortcutText(s.ToggleShortcut, goos)
-			return i18n.Tf(lang, i18n.KeySettingsStateShortcuts, strings.ReplaceAll(keys, " ", ""))
+			return i18n.Tf(lang, i18n.KeySettingsStateShortcuts, tightShortcutText(s.ToggleShortcut, goos))
 		},
 		Rows: []settingsRow{
 			{settingToggleShortcut, i18n.KeySettingsToggleShortcut, shortcutControl(slotToggle)},
@@ -87,6 +87,7 @@ var settingsSections = []settingsSection{
 			{settingNextPinboard, i18n.KeySettingsPinboardShortcuts, shortcutControl(slotPrevPinboard, slotNextPinboard)},
 			{settingPlainModifier, i18n.KeySettingsPlainTextModifier, choiceControl(plainModifierChoices, func(s *app.Settings) *app.ModifierChoice { return &s.PlainTextModifier })},
 			{settingQuickModifier, i18n.KeySettingsQuickPasteModifier, choiceControl(quickModifierChoices, func(s *app.Settings) *app.ModifierChoice { return &s.QuickPasteModifier })},
+			{settingQueueShortcut, i18n.KeySettingsQueueShortcut, shortcutControl(slotPasteQueue)},
 			{settingPauseShortcut, i18n.KeySettingsPauseShortcut, shortcutControl(slotPause)},
 		},
 	},
@@ -213,6 +214,11 @@ func shortcutKeycaps(raw, goos string) []string {
 
 func shortcutText(raw, goos string) string {
 	return keycapText(shortcutKeycaps(raw, goos), goos)
+}
+
+// tightShortcutText leaves out the spaces, for where there is little room.
+func tightShortcutText(raw, goos string) string {
+	return strings.ReplaceAll(shortcutText(raw, goos), " ", "")
 }
 
 // keycapText writes keycaps in a sentence the way each system does.

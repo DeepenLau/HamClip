@@ -66,6 +66,7 @@ type cardRenderOptions struct {
 	PlainMod         mygoui.Modifiers
 	AlwaysPlain      bool
 	ShareServices    func([]domain.ClipItemID) []shareMenuEntry
+	OnQueueClips     func([]domain.ClipItemID)
 }
 
 func effectiveCardLang(lang i18n.Lang) i18n.Lang {
@@ -243,6 +244,9 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 	if m.Item(i18n.T(lang, i18n.KeyCardMenuCopy)).ID("copy").Shortcut(mygoui.Cmd, mygoui.KeyC).Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionCopySelected{})
+	}
+	if m.Item(i18n.T(lang, i18n.KeyQueueAdd)).ID("queue").Chosen() && opts.OnQueueClips != nil {
+		opts.OnQueueClips(menuIDs)
 	}
 
 	m.Separator()

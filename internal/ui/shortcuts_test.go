@@ -702,7 +702,7 @@ func TestCardContextMenuLayoutAndActions(t *testing.T) {
 
 	open("first text snippet")
 	want := []string{
-		"Paste to Notes", "Paste as Plain Text", "Copy", "-",
+		"Paste to Notes", "Paste as Plain Text", "Copy", "Add to Paste Queue", "-",
 		"Edit", "Rename", "Delete", "-",
 		"Pin", "-",
 		"Preview", "Share",

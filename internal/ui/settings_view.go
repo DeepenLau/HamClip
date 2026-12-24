@@ -13,7 +13,7 @@ import (
 
 const (
 	settingsWindowWidth  = 884
-	settingsWindowHeight = 632
+	settingsWindowHeight = 677
 
 	settingsSidebarWidth float32 = 208
 	settingsPageInset    float32 = 8

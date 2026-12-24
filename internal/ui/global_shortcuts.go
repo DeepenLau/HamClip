@@ -2,6 +2,7 @@ package ui
 
 import (
 	"log"
+	"maps"
 	"slices"
 	"strings"
 
@@ -19,6 +20,12 @@ const (
 	slotPause
 	slotPrevPinboard
 	slotNextPinboard
+	slotPasteQueue
+
+	// These two have fixed keys and are only held while the paste queue has
+	// something to paste.
+	slotQueuedPaste
+	slotQueuedPasteAll
 )
 
 type shortcutSlotSpec struct {
@@ -49,12 +56,16 @@ var shortcutSlots = map[shortcutSlot]shortcutSlotSpec{
 		Setting: settingNextPinboard, Name: i18n.KeySettingsSlotNext, Default: app.DefaultNextPinboardShortcut,
 		Field: func(s *app.Settings) *string { return &s.NextPinboardShortcut },
 	},
+	slotPasteQueue: {
+		Setting: settingQueueShortcut, Name: i18n.KeySettingsSlotQueue, Default: domain.DefaultPasteQueueShortcut, Global: true,
+		Field: func(s *app.Settings) *string { return &s.PasteQueueShortcut },
+	},
 }
 
 // shortcutConflict finds the other slot that already holds the shortcut acc
 // is about to become in slot. It is the only check for duplicates.
 func shortcutConflict(settings app.Settings, slot shortcutSlot, acc domain.Accelerator, goos string) (shortcutSlot, bool) {
-	for _, other := range []shortcutSlot{slotToggle, slotPause, slotPrevPinboard, slotNextPinboard} {
+	for _, other := range slices.Sorted(maps.Keys(shortcutSlots)) {
 		if other == slot {
 			continue
 		}
@@ -93,7 +104,9 @@ func newGlobalShortcuts(
 		live:       map[shortcutSlot]string{},
 	}
 	for slot := range actions {
-		g.wanted[slot] = strings.TrimSpace(*shortcutSlots[slot].Field(&settings))
+		if spec, recorded := shortcutSlots[slot]; recorded {
+			g.wanted[slot] = strings.TrimSpace(*spec.Field(&settings))
+		}
 	}
 	g.resume()
 	return g
@@ -114,6 +127,17 @@ func (g *globalShortcuts) replace(slot shortcutSlot, acc string) error {
 	return nil
 }
 
+// hold claims acc for a slot with fixed keys, or lets go of them when acc is
+// empty. Doing so again changes nothing.
+func (g *globalShortcuts) hold(slot shortcutSlot, acc string) {
+	if g.wanted[slot] == acc {
+		return
+	}
+	g.release(slot)
+	g.wanted[slot] = acc
+	g.claim(slot)
+}
+
 func (g *globalShortcuts) suspend() {
 	g.suspended = true
 	for slot := range g.wanted {
@@ -123,12 +147,7 @@ func (g *globalShortcuts) suspend() {
 
 func (g *globalShortcuts) resume() {
 	g.suspended = false
-	slots := make([]shortcutSlot, 0, len(g.wanted))
-	for slot := range g.wanted {
-		slots = append(slots, slot)
-	}
-	slices.Sort(slots)
-	for _, slot := range slots {
+	for _, slot := range slices.Sorted(maps.Keys(g.wanted)) {
 		g.claim(slot)
 	}
 }

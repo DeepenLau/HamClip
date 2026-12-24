@@ -147,6 +147,7 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 		{"Pause Capture shortcut: Click to set", mygoui.KeyP},
 		{"Previous Collection shortcut: ⌘ ←", mygoui.KeyJ},
 		{"Next Collection shortcut: ⌘ →", mygoui.KeyK},
+		{"Paste Queue shortcut: ⇧ ⌘ C", mygoui.KeyU},
 	} {
 		w.click(step.button)
 		w.Key(mygoui.Super|mygoui.Shift, step.key)
@@ -186,6 +187,7 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 	want.ReopenBehavior, want.PlainTextModifier, want.QuickPasteModifier = app.ReopenNextPinboard, app.ModAlt, app.ModAlt
 	want.ToggleShortcut, want.PauseShortcut = "Cmd+Shift+B", "Cmd+Shift+P"
 	want.PrevPinboardShortcut, want.NextPinboardShortcut = "Cmd+Shift+J", "Cmd+Shift+K"
+	want.PasteQueueShortcut = "Cmd+Shift+U"
 	want.ShowDuringScreenSharing, want.IgnoreConfidential, want.IgnoreTransient, want.FetchLinkPreviews = true, false, false, false
 	want.IgnoredApps = []domain.AppID{"com.example.vault"}
 	want.Retention, want.AutoCheckUpdates = app.Retention1Week, false
@@ -202,8 +204,8 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 			t.Errorf("%s was not exercised", name)
 		}
 	}
-	if changed != 19 {
-		t.Errorf("changed %d settings, want 19 besides the language", changed)
+	if changed != 20 {
+		t.Errorf("changed %d settings, want 20 besides the language", changed)
 	}
 }
 
@@ -639,6 +641,7 @@ func TestSettingsFitInBothLanguages(t *testing.T) {
 			w := openSettingsWindow(t, func(s *app.Settings) {
 				s.Locale = locale
 				s.ToggleShortcut, s.PauseShortcut = "Ctrl+Alt+Shift+Cmd+PageDown", "Ctrl+Alt+Shift+Cmd+PageUp"
+				s.PasteQueueShortcut = "Ctrl+Alt+Shift+Cmd+PageUp"
 				s.PrevPinboardShortcut, s.NextPinboardShortcut = "Ctrl+Alt+Shift+Left", "Ctrl+Alt+Shift+Right"
 				s.IgnoredApps = []domain.AppID{"com.example.a-rather-long-identifier", "com.example.another-long-identifier", "com.example.third"}
 			})
@@ -647,7 +650,7 @@ func TestSettingsFitInBothLanguages(t *testing.T) {
 			w.app.settingsState.UpdateStatus = i18n.Tf(lang, i18n.KeySettingsUpdateAvailable, "10.20.30")
 
 			for i, section := range settingsSections {
-				for _, recording := range []shortcutSlot{slotNone, slotToggle, slotPause, slotPrevPinboard, slotNextPinboard} {
+				for _, recording := range []shortcutSlot{slotNone, slotToggle, slotPause, slotPrevPinboard, slotNextPinboard, slotPasteQueue} {
 					w.app.settingsState.Section, w.app.settingsState.Recording = i, recording
 					w.Frame()
 					name := fmt.Sprintf("%s %s %s, recording %d", goos, locale, section.Key, recording)
