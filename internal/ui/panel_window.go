@@ -13,8 +13,8 @@ import (
 )
 
 func (a *openPasteApp) initPanel(settings app.Settings) {
-	if err := platform.KeepMenusOnScreen(); err != nil {
-		log.Printf("openpaste: keep menus on screen: %v", err)
+	if err := platform.AdjustMenus(); err != nil {
+		log.Printf("openpaste: adjust menus: %v", err)
 	}
 
 	height := settings.PanelHeight

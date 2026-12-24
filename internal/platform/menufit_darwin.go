@@ -19,7 +19,7 @@ type nsRect struct {
 	Size   nsSize
 }
 
-var keepMenusOnce = sync.OnceValue(func() error {
+var adjustMenusOnce = sync.OnceValue(func() error {
 	if err := initDarwinFrontApp(); err != nil {
 		return err
 	}
@@ -40,6 +40,7 @@ var keepMenusOnce = sync.OnceValue(func() error {
 	// registers as the struct on arm64 and amd64.
 	var popUp func(menu objc.ID, sel objc.SEL, item objc.ID, x, y float64, view objc.ID) bool
 	previous := setImplementation(method, objc.NewIMP(func(menu objc.ID, sel objc.SEL, item objc.ID, x, y float64, view objc.ID) bool {
+		showPlainKeysOnly(menu)
 		if item == 0 {
 			y = fitMenuY(menu, x, y, view)
 		}
@@ -49,12 +50,30 @@ var keepMenusOnce = sync.OnceValue(func() error {
 	return nil
 })
 
-// KeepMenusOnScreen moves popup menus up when they do not fit below the
-// pointer. AppKit cuts such a menu short and makes it scroll, and the panel
-// sits at the bottom of the screen, where that is every card's menu. MyGo
-// offers no say in the position, so this wraps the AppKit method it calls.
-// Call it on the main thread before menus are shown.
-func KeepMenusOnScreen() error { return keepMenusOnce() }
+// AdjustMenus makes popup menus fit and keeps Return and Space for the
+// highlighted item. AppKit cuts a menu short that does not fit below the
+// pointer and makes it scroll, and the panel sits at the bottom of the
+// screen, where that is every card's menu. MyGo offers no say in this, so it
+// wraps the AppKit method that MyGo calls. Call it on the main thread before
+// menus are shown.
+func AdjustMenus() error { return adjustMenusOnce() }
+
+// showPlainKeysOnly turns the shortcuts Return and Space of a menu's items
+// into signs that look the same and that no key types. AppKit would give
+// those keys to their items even while another one is highlighted, and
+// Return also to an item that asks for Shift with it.
+func showPlainKeysOnly(menu objc.ID) {
+	// An open menu takes ↩ for Return, but not ⏎, which it draws the same.
+	signs := map[string]string{"\r": "⏎", " ": "␣"}
+	items := menu.Send(objc.RegisterName("itemArray"))
+	for i := range objc.Send[uint](items, objc.RegisterName("count")) {
+		item := items.Send(objc.RegisterName("objectAtIndex:"), i)
+		key := nsStringToGo(item.Send(objc.RegisterName("keyEquivalent")))
+		if sign, ok := signs[key]; ok {
+			item.Send(objc.RegisterName("setKeyEquivalent:"), goToNSString(sign))
+		}
+	}
+}
 
 func fitMenuY(menu objc.ID, x, y float64, view objc.ID) float64 {
 	at := nsPoint{x, y}
