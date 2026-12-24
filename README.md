@@ -2,7 +2,7 @@
 
 # OpenPaste
 
-**An open-source clipboard manager for macOS and Windows. Everything you copy, one shortcut away, and it never leaves your computer.**
+**An open-source clipboard manager for macOS and Windows. Everything you copy, one shortcut away, stored on your own computer.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8.svg)](go.mod)
@@ -99,7 +99,7 @@ go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
 
 ## Privacy
 
-- **Local only.** No account, no sync, no telemetry. History is stored in a SQLite database on your computer. It is not encrypted.
+- **Local by default.** No account, no telemetry. History is stored in a SQLite database on your computer. It is not encrypted. There is no sync today; if it is added, it will be off until you turn it on.
 - **Network access is limited to two things.** Fetching titles and images for links you copy, and checking for updates. Each can be turned off in Settings.
 - **Locking hides, it does not encrypt.** Clips in a locked collection stay out of the panel, search and Shortcuts, but anyone who can read the database file can read them.
 - **Images are read on your computer.** Text recognition uses what macOS and Windows have built in, and sends nothing anywhere.
@@ -139,7 +139,7 @@ The [technical design](docs/tech-design-p0.md) is written in Chinese.
 - First signed release, with automatic updates
 - Testing on real Windows hardware
 
-Mobile apps and cloud sync are not planned.
+Optional sync between Macs through your own iCloud is planned, and an iOS app may follow later. The Windows version stays on one computer, without sync.
 
 ## Contributing
 
