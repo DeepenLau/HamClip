@@ -53,10 +53,14 @@ OpenPaste/
 │   │   ├── classifier.go          # 多格式主类型判定纯函数（File 优先于 Image）
 │   │   ├── privacy.go             # 跨平台隐私标记与忽略应用判定纯函数
 │   │   ├── search.go              # SearchQuery、SearchFilters、CJK Bigram 分词器
-│   │   └── panel_reducer.go       # PanelState、PanelAction、PanelEffect 纯状态机
+│   │   ├── panel_reducer.go       # PanelState、PanelAction、PanelEffect 纯状态机
+│   │   ├── panel_lock.go          # 锁定收藏夹的状态与动作
+│   │   └── paste_queue.go         # 粘贴队列
 │   ├── storage/
 │   │   ├── db.go                  # WAL 读写连接分离、迁移器、PRAGMA 配置
 │   │   ├── repo.go                # ClipRepository、PinboardRepository、去重与分页查询
+│   │   ├── pin.go                 # 收藏、移动、复制条目与锁定收藏夹
+│   │   ├── image_text.go          # 图片文字的读写与索引
 │   │   ├── blob_store.go          # 内容寻址 blobs/、thumbs/、app-icons/ 与孤儿 GC
 │   │   └── bench_test.go          # 10,000 条中英文 FTS5 性能门禁测试
 │   ├── platform/
@@ -65,21 +69,31 @@ OpenPaste/
 │   │   ├── frontapp_darwin.go     # purego 调 NSWorkspace.sharedWorkspace.frontmostApplication
 │   │   ├── paste_windows.go       # syscall SendInput 发送 Ctrl+V
 │   │   ├── frontapp_windows.go    # GetForegroundWindow + QueryFullProcessImageNameW
+│   │   ├── ocr_*.go               # 图片文字识别（Vision / Windows.Media.Ocr）
+│   │   ├── auth_*.go              # 系统认证（LocalAuthentication / Windows Hello）
+│   │   ├── shortcuts_darwin.go    # 加载快捷指令动态库并注册回调
 │   │   └── stub_other.go          # 非目标平台编译占位
 │   ├── app/
 │   │   ├── clipboard_service.go   # 监听 mygo.Clipboard.OnChanged、防回环、去重入库
 │   │   ├── paste_service.go       # 多选组装、自写标记写入、隐藏面板、触发注入或降级
+│   │   ├── image_text.go          # 后台逐张识别图片文字
+│   │   ├── shortcuts.go           # 回应快捷指令动作
 │   │   ├── link_fetcher.go        # 异步网页标题/图标/预览图抓取（离线模式彻底短路）
 │   │   └── settings.go            # JSON 持久化设置、开机启动与快捷键同步
 │   └── ui/
 │       ├── panel_window.go        # Bottom Panel 创建、多屏定位、顶边 6pt 拖拽调高
 │       ├── panel_view.go          # 顶栏、搜索与多维筛选条、ScrollHorizontal 卡片流
 │       ├── card_view.go           # 6 类内容卡片渲染、来源主色头部与 DragData 拖出
+│       ├── paste_queue.go         # 队列浮窗、借用系统粘贴键
+│       ├── lock.go                # 认证、自动重锁与锁定提示
 │       ├── settings_view.go       # 4 标签设置窗口（通用、快捷键、隐私、数据与更新）
 │       ├── onboarding_view.go     # macOS 3 步（含 permissionflow）/ Windows 2 步引导
 │       └── i18n/                  # zh-Hans、en 文案资源
+├── packaging/
+│   └── macos/shortcuts/           # 快捷指令动作的 Swift 声明与文案
 ├── scripts/
 │   ├── benchmark.sh               # 运行 10k FTS5 基准与内存校验
+│   ├── build-shortcuts-macos.sh   # 编译快捷指令动态库与元数据
 │   ├── release-macos.sh           # macOS Universal 构建、Developer ID 签名、公证 DMG、更新清单
 │   └── release-windows.ps1        # Windows x64/arm64 构建、签名安装包、更新清单
 └── docs/
@@ -234,7 +248,7 @@ CREATE TABLE clip_representations (
 
 CREATE INDEX idx_clip_reps_item ON clip_representations(item_id, sort_order);
 
--- 4. 收藏夹表（P1 可通过增量迁移追加 is_locked 字段）
+-- 4. 收藏夹表
 CREATE TABLE pinboards (
 	id TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
@@ -272,6 +286,18 @@ CREATE VIRTUAL TABLE clip_items_fts USING fts5(
 	source_app_name,
 	tokenize = 'unicode61 remove_diacritics 2'
 );
+```
+
+后续迁移只追加，不改写第 1 版：
+
+```sql
+-- 第 2 版：图片里的文字。NULL 表示还没识别，空字符串表示没有文字
+ALTER TABLE clip_items ADD COLUMN image_text TEXT;
+CREATE INDEX idx_clip_items_unread_images ON clip_items(updated_at DESC)
+	WHERE kind = 'image' AND image_text IS NULL AND deleted_at IS NULL;
+
+-- 第 3 版：锁定收藏夹
+ALTER TABLE pinboards ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0;
 ```
 
 ### 4.4 中文 + 英文 FTS5 分词与清理机制
@@ -351,6 +377,29 @@ flowchart LR
 	WaitWin --> DonePaste
 ```
 
+### 5.4 粘贴队列（`domain.PasteQueue`）
+
+- 队列只在内存里，关闭即清空。打开期间新复制的内容自动排到队尾，同一条可以排多次，用 `Key` 区分。
+- 队列非空、面板隐藏且有粘贴权限时，应用把系统粘贴键（`⌘V` / `Ctrl+V`）注册成全局快捷键，按一次粘贴队首一条。任一条件不满足就立即注销，系统粘贴恢复原样。
+- 注入粘贴键之前要先放开这个快捷键，否则按键会被自己截住。因此粘贴逐条排队执行，连按不会丢失或乱序。
+
+### 5.5 图片文字识别（`app.ImageTextService`）
+
+- 后台一次识别一张，先识别最近的图片。macOS 用 Vision，Windows 通过系统自带的 PowerShell 调用 `Windows.Media.Ocr`，全部在本机完成。
+- 识别结果存入 `image_text`，并写进该条目在 `clip_items_fts` 的 `plain_text` 列，搜索不需要另走一条路径。
+- 写入时核对 `content_hash`。识别期间图片被旋转或替换，旧结果就作废，新图重新识别。
+
+### 5.6 锁定收藏夹
+
+- 只有收藏夹带锁定标记，条目是否锁定由它所在的收藏夹推算。一个条目不会同时在锁定和未锁定的收藏夹里，需要两边都有时复制一份。
+- 历史、搜索、粘贴队列和快捷指令默认都排除锁定条目，只有 `SearchFilters.Unlocked` 能放行。认证成功后，全部锁定收藏夹一起解锁。
+- 面板隐藏满 3 分钟后重新锁定。锁屏、休眠或按 `⇧⌘L` / `Ctrl+Shift+L` 时立即锁定。
+- 锁定只在界面上隐藏内容，数据库不加密。
+
+### 5.7 快捷指令动作（仅 macOS）
+
+系统只从 Swift 编译产物的元数据里发现 App Intents，所以动作声明放在一个独立的 Swift 动态库里。Go 主程序用 `purego.Dlopen` 加载它并注册一个回调，两边用 JSON 一问一答，业务逻辑全部在 `app.ShortcutsService`。主程序仍是零 CGO，缺少这个库时只是没有快捷指令动作。
+
 ## 6. 面板实现、性能护栏与打包分发
 
 ### 6.1 底部非激活面板与顶边调高
@@ -372,7 +421,7 @@ flowchart LR
 
 遵循 [AGENTS.md](../AGENTS.md) 硬规则，所有签名证书与私钥不入库，macOS 共享凭据统一从 `~/workspace/home/secrets/apple/` 读取：
 
-- **macOS**：`CGO_ENABLED=0` 分别编译 `arm64` 与 `amd64` 二进制并通过 `lipo` 合并为 Universal Binary，打包 `.app`（`LSUIElement: true`，Bundle ID `com.deepen.openpaste`），使用 Developer ID Application 证书加 `--options runtime --timestamp` 签名，打包 DMG 后执行 `xcrun notarytool submit --wait` 公证并 `stapler staple`。
+- **macOS**：`CGO_ENABLED=0` 分别编译 `arm64` 与 `amd64` 二进制并通过 `lipo` 合并为 Universal Binary，打包 `.app`（`LSUIElement: true`，Bundle ID `com.deepen.openpaste`），由 `scripts/build-shortcuts-macos.sh` 加入快捷指令动态库与元数据（需要完整 Xcode），使用 Developer ID Application 证书加 `--options runtime --timestamp` 签名，打包 DMG 后执行 `xcrun notarytool submit --wait` 公证并 `stapler staple`。
 - **Windows**：`GOOS=windows GOARCH=amd64`（及 `arm64`）零 CGO 编译并打包安装程序，签名后发布。
 - **自动更新**：使用 MyGo 内置 `updater` 签名更新机制，通过 GitHub Releases 托管版本清单与安装包。
 

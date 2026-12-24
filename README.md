@@ -26,10 +26,14 @@ OpenPaste records what you copy and shows it as a strip of cards at the bottom o
 
 - **History for every kind of content**: text, rich text, links, images, files and colors, kept for a month by default or for as long as you choose.
 - **Direct paste**: press `Return` to paste into the current app, with or without formatting, or paste any of the first nine cards by number.
+- **Paste queue**: line up several clips, then press the normal paste key once for each. Reorder them, or paste them all at once.
 - **Fast search**: full-text search that handles Chinese, Japanese and Korean, with filters for type, source app, date and collection.
+- **Text in images**: search finds images by the text in them, and you can turn that text into a new clip.
 - **Collections**: keep snippets you reuse in named collections. They stay when history is cleared or expires.
+- **Locked collections**: hide a collection from the history and search until you unlock it with Touch ID, Windows Hello or your macOS password.
 - **Preview and edit**: press `Space` to look at a clip, edit its text or rotate an image.
 - **Drag, rename and share**: drag cards out to other apps, give them titles, or send them through the macOS share menu.
+- **Shortcuts actions on macOS**: get recent clips, search, create a text clip or add one to a collection from the Shortcuts app.
 - **Made to fit in**: light and dark appearance, English and Simplified Chinese, customizable shortcuts.
 
 <div align="center">
@@ -54,6 +58,8 @@ open dist/macos
 
 Drag `OpenPaste.app` to Applications and open it. macOS asks for **Accessibility** permission, which OpenPaste needs to paste into other apps. Without it, choosing a card only copies it to the clipboard.
 
+The actions for the Shortcuts app need a full Xcode installation to build. Without it, the script prints a warning and leaves them out.
+
 macOS ties that permission to the app's signature, so an unsigned build has to be granted it again after each rebuild.
 
 ### Windows 10 or 11
@@ -74,6 +80,9 @@ go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
 | Paste the selected card | `Return` | `Enter` |
 | Paste as plain text \* | `⇧Return` | `Shift+Enter` |
 | Paste one of the first nine cards \* | `⌘1` – `⌘9` | `Ctrl+1` – `Ctrl+9` |
+| Open or close the paste queue \* | `⇧⌘C` | `Ctrl+Shift+C` |
+| Paste the next queued clip | `⌘V` | `Ctrl+V` |
+| Paste the whole queue | `⌃⌥⌘V` | `Ctrl+Alt+Shift+V` |
 | Copy without pasting | `⌘C` | `Ctrl+C` |
 | Previous or next collection \* | `⌘←` / `⌘→` | `Ctrl+←` / `Ctrl+→` |
 | Extend the selection | `⇧←` / `⇧→` | `Shift+←` / `Shift+→` |
@@ -83,6 +92,7 @@ go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
 | Rename | `⌘R` | `Ctrl+R` |
 | New text clip | `⌘N` | `Ctrl+N` |
 | Open a link or file | `⌘O` | `Ctrl+O` |
+| Lock collections now | `⇧⌘L` | `Ctrl+Shift+L` |
 | Delete, undo | `Delete`, `⌘Z` | `Delete`, `Ctrl+Z` |
 
 \* Can be changed in Settings. You can also set a shortcut there that pauses recording.
@@ -91,6 +101,8 @@ go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
 
 - **Local only.** No account, no sync, no telemetry. History is stored in a SQLite database on your computer. It is not encrypted.
 - **Network access is limited to two things.** Fetching titles and images for links you copy, and checking for updates. Each can be turned off in Settings.
+- **Locking hides, it does not encrypt.** Clips in a locked collection stay out of the panel, search and Shortcuts, but anyone who can read the database file can read them.
+- **Images are read on your computer.** Text recognition uses what macOS and Windows have built in, and sends nothing anywhere.
 - **Passwords are skipped.** Content that password managers mark as confidential or temporary is not recorded by default, and you can exclude any app.
 - **Hidden from screen sharing.** The panel stays out of screenshots, recordings and shared screens unless you allow it.
 - **Protected storage on macOS.** Signed builds keep their data in an app group container, which macOS 15 and later stops other apps from reading. Unsigned builds, macOS 14 and Windows do not have this protection.
@@ -117,6 +129,7 @@ Only one copy of OpenPaste can run at a time, so quit the installed one first. S
 | `internal/app` | Clipboard recording, pasting, link previews and settings |
 | `internal/platform` | macOS and Windows system calls |
 | `internal/ui` | Panel, settings, onboarding and translations |
+| `packaging` | macOS entitlements and the Swift library for the Shortcuts actions |
 | `scripts` | Release, local install and benchmark scripts |
 
 The [technical design](docs/tech-design-p0.md) is written in Chinese.
@@ -125,10 +138,6 @@ The [technical design](docs/tech-design-p0.md) is written in Chinese.
 
 - First signed release, with automatic updates
 - Testing on real Windows hardware
-- A paste queue, for pasting several clips in order
-- Text recognition in images, so they can be searched
-- Locked collections
-- macOS Shortcuts support
 
 Mobile apps and cloud sync are not planned.
 
