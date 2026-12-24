@@ -142,6 +142,7 @@ type Settings struct {
 	PauseShortcut        string         `json:"pause_shortcut"`
 	PrevPinboardShortcut string         `json:"prev_pinboard_shortcut"`
 	NextPinboardShortcut string         `json:"next_pinboard_shortcut"`
+	PasteQueueShortcut   string         `json:"paste_queue_shortcut"`
 	PlainTextModifier    ModifierChoice `json:"plain_text_modifier"`
 	QuickPasteModifier   ModifierChoice `json:"quick_paste_modifier"`
 
@@ -170,6 +171,7 @@ func DefaultSettings() Settings {
 		PauseShortcut:           "",
 		PrevPinboardShortcut:    DefaultPrevPinboardShortcut,
 		NextPinboardShortcut:    DefaultNextPinboardShortcut,
+		PasteQueueShortcut:      domain.DefaultPasteQueueShortcut,
 		PlainTextModifier:       ModShift,
 		QuickPasteModifier:      ModCmdOrCtrl,
 		IgnoreConfidential:      true,
@@ -221,6 +223,10 @@ func (s *Settings) Normalize() {
 	s.NextPinboardShortcut = strings.TrimSpace(s.NextPinboardShortcut)
 	if s.NextPinboardShortcut == "" {
 		s.NextPinboardShortcut = defaults.NextPinboardShortcut
+	}
+	s.PasteQueueShortcut = strings.TrimSpace(s.PasteQueueShortcut)
+	if s.PasteQueueShortcut == "" {
+		s.PasteQueueShortcut = defaults.PasteQueueShortcut
 	}
 
 	s.IgnoredApps = normalizeAppIDs(s.IgnoredApps)

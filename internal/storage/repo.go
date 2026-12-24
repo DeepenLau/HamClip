@@ -657,6 +657,15 @@ func (s *Store) SearchClips(ctx context.Context, query domain.SearchQuery) ([]do
 
 	b.WriteString(` LEFT JOIN source_apps sa ON sa.app_id = c.source_app_id WHERE c.deleted_at IS NULL`)
 
+	if query.Filters.ItemIDs != nil {
+		b.WriteString(` AND c.id IN (SELECT value FROM json_each(?))`)
+		ids, err := json.Marshal(query.Filters.ItemIDs)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, string(ids))
+	}
+
 	if query.Filters.PinboardID == nil && query.Filters.OnlyHistory {
 		b.WriteString(` AND c.in_history = 1`)
 	}

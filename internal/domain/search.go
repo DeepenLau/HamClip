@@ -9,11 +9,13 @@ type SearchFilters struct {
 	Kinds        []ClipKind
 	SourceAppIDs []AppID
 	PinboardID   *PinboardID
-	OnlyHistory  bool
-	FromMs       *int64
-	ToMs         *int64
-	Limit        int
-	Offset       int
+	// ItemIDs limits the search to these items, when set.
+	ItemIDs     []ClipItemID
+	OnlyHistory bool
+	FromMs      *int64
+	ToMs        *int64
+	Limit       int
+	Offset      int
 }
 
 type SearchQuery struct {

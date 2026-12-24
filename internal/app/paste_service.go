@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/transfer"
@@ -19,7 +20,10 @@ import (
 const (
 	defaultDarwinSettleDelay  = 35 * time.Millisecond
 	defaultWindowsSettleDelay = 30 * time.Millisecond
-	internalClipboardFormat   = transfer.Format(domain.InternalClipboardFormat)
+	// defaultPasteGap is how long an app gets to read one paste from the
+	// clipboard before the next one replaces it.
+	defaultPasteGap         = 200 * time.Millisecond
+	internalClipboardFormat = transfer.Format(domain.InternalClipboardFormat)
 )
 
 var (
@@ -104,6 +108,10 @@ type PasteService struct {
 	now      func() time.Time
 
 	SettleDelay time.Duration
+	PasteGap    time.Duration
+
+	pasteMu    sync.Mutex
+	lastPasted time.Time
 }
 
 func DefaultPasteSettleDelay() time.Duration {
@@ -141,10 +149,49 @@ func NewPasteService(cfg PasteServiceConfig) (*PasteService, error) {
 		settings:    cfg.Settings,
 		now:         nowFn,
 		SettleDelay: settleDelay,
+		PasteGap:    defaultPasteGap,
 	}, nil
 }
 
+// Paste pastes the items at once, as one piece of content.
 func (s *PasteService) Paste(ctx context.Context, req PasteRequest) (PasteOutcome, error) {
+	return s.paste(ctx, req, func(items []domain.ClipItem) [][]domain.ClipItem {
+		return [][]domain.ClipItem{items}
+	})
+}
+
+// PasteInTurn pastes the items one after the other in as few pastes as keep
+// every one of them whole: text joins the text next to it, line by line,
+// files join files, and an image goes alone.
+func (s *PasteService) PasteInTurn(ctx context.Context, req PasteRequest) (PasteOutcome, error) {
+	if s.system == nil || !s.system.HasAccessibility() {
+		// The user pastes this one, and has one paste to do it with.
+		return s.Paste(ctx, req)
+	}
+	return s.paste(ctx, req, groupForPasting)
+}
+
+func groupForPasting(items []domain.ClipItem) [][]domain.ClipItem {
+	joins := func(a, b domain.ClipKind) bool {
+		isText := func(k domain.ClipKind) bool { return k != domain.KindImage && k != domain.KindFile }
+		return isText(a) && isText(b) || a == domain.KindFile && b == domain.KindFile
+	}
+	var groups [][]domain.ClipItem
+	for i, item := range items {
+		if i > 0 && joins(items[i-1].Kind, item.Kind) {
+			groups[len(groups)-1] = append(groups[len(groups)-1], item)
+		} else {
+			groups = append(groups, []domain.ClipItem{item})
+		}
+	}
+	return groups
+}
+
+func (s *PasteService) paste(
+	ctx context.Context,
+	req PasteRequest,
+	group func([]domain.ClipItem) [][]domain.ClipItem,
+) (PasteOutcome, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -167,65 +214,78 @@ func (s *PasteService) Paste(ctx context.Context, req PasteRequest) (PasteOutcom
 		return PasteOutcome{}, storage.ErrNotFound
 	}
 
-	data, err := s.buildTransferData(items, req.PlainText)
-	if err != nil {
-		return PasteOutcome{}, err
-	}
+	s.pasteMu.Lock()
+	defer s.pasteMu.Unlock()
 
-	if err := s.writer.Write(data); err != nil {
-		return PasteOutcome{}, err
-	}
-
-	if req.BeforeInject != nil {
-		req.BeforeInject()
-	}
-
-	if req.CopyOnly {
-		s.playSound()
-		return PasteOutcome{
-			Mode:      PasteModeCopiedOnly,
-			ItemCount: len(items),
-		}, nil
-	}
-
-	if s.system == nil || !s.system.HasAccessibility() {
-		s.playSound()
-		return PasteOutcome{
-			Mode:               PasteModeFallbackAccessibility,
-			ItemCount:          len(items),
-			NeedsAccessibility: true,
-		}, nil
-	}
-
-	if s.SettleDelay > 0 {
-		timer := time.NewTimer(s.SettleDelay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return PasteOutcome{}, ctx.Err()
-		case <-timer.C:
+	outcome := PasteOutcome{ItemCount: len(items)}
+	written := false
+	var unreadable error
+	for _, part := range group(items) {
+		data, err := s.buildTransferData(part, req.PlainText)
+		if err != nil {
+			// The others can still be pasted.
+			unreadable = errors.Join(unreadable, err)
+			outcome.ItemCount -= len(part)
+			continue
 		}
-	} else if err := ctx.Err(); err != nil {
-		return PasteOutcome{}, err
+		if err := sleep(ctx, s.PasteGap-time.Since(s.lastPasted)); err != nil {
+			return PasteOutcome{}, err
+		}
+		if err := s.writer.Write(data); err != nil {
+			return PasteOutcome{}, err
+		}
+		if !written && req.BeforeInject != nil {
+			req.BeforeInject()
+		}
+		written = true
+		if outcome.Mode, err = s.inject(ctx, req.CopyOnly); err != nil {
+			return PasteOutcome{}, err
+		}
+		if outcome.Mode != PasteModeInjected {
+			break
+		}
 	}
+	if !written {
+		return PasteOutcome{}, unreadable
+	}
+	s.playSound()
+	outcome.NeedsAccessibility = outcome.Mode == PasteModeFallbackAccessibility
+	return outcome, nil
+}
 
+// inject presses the paste keys for what the clipboard holds.
+func (s *PasteService) inject(ctx context.Context, copyOnly bool) (PasteMode, error) {
+	if copyOnly {
+		return PasteModeCopiedOnly, nil
+	}
+	if s.system == nil || !s.system.HasAccessibility() {
+		return PasteModeFallbackAccessibility, nil
+	}
+	if err := sleep(ctx, s.SettleDelay); err != nil {
+		return 0, err
+	}
 	if err := s.system.SendPaste(); err != nil {
 		if errors.Is(err, platform.ErrAccessibilityDenied) {
-			s.playSound()
-			return PasteOutcome{
-				Mode:               PasteModeFallbackAccessibility,
-				ItemCount:          len(items),
-				NeedsAccessibility: true,
-			}, nil
+			return PasteModeFallbackAccessibility, nil
 		}
-		return PasteOutcome{}, err
+		return 0, err
 	}
+	s.lastPasted = time.Now()
+	return PasteModeInjected, nil
+}
 
-	s.playSound()
-	return PasteOutcome{
-		Mode:      PasteModeInjected,
-		ItemCount: len(items),
-	}, nil
+func sleep(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func (s *PasteService) OpenItem(ctx context.Context, id domain.ClipItemID) error {

@@ -4,6 +4,7 @@ package platform
 
 import (
 	"fmt"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -14,6 +15,12 @@ const (
 	winKeyEventKeyUp uint32 = 0x0002
 	winVKControl     uint16 = 0x11
 	winVKV           uint16 = 0x56
+	winVKShift       uint16 = 0x10
+	winVKAlt         uint16 = 0x12
+	winVKLeftWin     uint16 = 0x5B
+	winVKRightWin    uint16 = 0x5C
+
+	heldKeysTimeout = time.Second
 )
 
 type keybdInput struct {
@@ -37,18 +44,42 @@ const expectedKeyboardInputSize = 16 + 3*unsafe.Sizeof(uintptr(0))
 
 var _ [expectedKeyboardInputSize]byte = [unsafe.Sizeof(keyboardInput{})]byte{}
 
-var procSendInput = user32DLL.NewProc("SendInput")
+var (
+	procSendInput        = user32DLL.NewProc("SendInput")
+	procGetAsyncKeyState = user32DLL.NewProc("GetAsyncKeyState")
+)
+
+func keyHeld(vk uint16) bool {
+	state, _, _ := procGetAsyncKeyState.Call(uintptr(vk))
+	return state&0x8000 != 0
+}
+
+// WaitForHeldKeys returns once the user has let go of the keys that would
+// turn an injected Ctrl+V into another shortcut, or into several of them.
+func WaitForHeldKeys() {
+	for deadline := time.Now().Add(heldKeysTimeout); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if !keyHeld(winVKV) && !keyHeld(winVKShift) && !keyHeld(winVKAlt) && !keyHeld(winVKLeftWin) && !keyHeld(winVKRightWin) {
+			return
+		}
+	}
+}
 
 func (windowsSystem) HasAccessibility() bool {
 	return true
 }
 
 func (windowsSystem) SendPaste() error {
-	inputs := [4]keyboardInput{
+	WaitForHeldKeys()
+	inputs := []keyboardInput{
 		{inputType: winInputKeyboard, ki: keybdInput{wVk: winVKControl}},
 		{inputType: winInputKeyboard, ki: keybdInput{wVk: winVKV}},
 		{inputType: winInputKeyboard, ki: keybdInput{wVk: winVKV, dwFlags: winKeyEventKeyUp}},
 		{inputType: winInputKeyboard, ki: keybdInput{wVk: winVKControl, dwFlags: winKeyEventKeyUp}},
+	}
+	if keyHeld(winVKControl) {
+		// Releasing a Ctrl the user still holds would turn the next V
+		// into a letter.
+		inputs = inputs[1:3]
 	}
 
 	sent, _, callErr := procSendInput.Call(
