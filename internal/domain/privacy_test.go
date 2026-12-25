@@ -23,7 +23,7 @@ func TestShouldIgnoreFormats(t *testing.T) {
 		},
 		{
 			name:    "internal marker matched case-insensitively with whitespace",
-			formats: []string{" ORG.OPENPASTE.INTERNAL "},
+			formats: []string{" ORG.HAMCLIP.INTERNAL "},
 			rules:   allDisabled,
 			want:    true,
 		},

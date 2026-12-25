@@ -1,7 +1,7 @@
 {
   "name": "HamClip",
   "slug": "hamclip",
-  "identifier": "com.deepen.openpaste",
+  "identifier": "com.deepen.hamclip",
   "version": "0.1.0",
   "license": "MIT",
   "main": "./cmd/hamclip",

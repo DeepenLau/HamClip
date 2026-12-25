@@ -355,7 +355,7 @@ func TestClipboardServicePrivacyAndSelfWriteShortCircuitBeforeReadingPayload(t *
 		raw     map[string][]byte
 	}{
 		{
-			name:    "self-write org.openpaste.internal",
+			name:    "self-write org.hamclip.internal",
 			formats: []string{"text/plain", domain.InternalClipboardFormat},
 		},
 		{

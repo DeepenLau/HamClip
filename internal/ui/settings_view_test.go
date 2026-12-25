@@ -687,7 +687,7 @@ func TestSettingsFitInBothLanguages(t *testing.T) {
 				for _, section := range settingsSections {
 					check("section state", section.State(s, lang, goos), 12, 194-23-30)
 					for _, row := range section.Rows {
-						in := previewInput{Settings: s, Focus: row.ID, Lang: lang, GOOS: goos, DataDir: "~/Library/Application Support/OpenPaste"}
+						in := previewInput{Settings: s, Focus: row.ID, Lang: lang, GOOS: goos, DataDir: "~/Library/Application Support/HamClip"}
 						check("caption", previewCaption(in), 13, settingsPageWidth-48)
 					}
 				}

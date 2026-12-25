@@ -174,7 +174,7 @@ try {
 
                 $issContent = @"
 [Setup]
-AppId={{com.deepen.openpaste}}
+AppId={{com.deepen.hamclip}}
 AppName=HamClip
 AppVersion=$Version
 AppPublisher=HamClip

@@ -7,7 +7,7 @@
 	     only opens the container, and only for this team's signed apps. -->
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>QM2GFFQMAX.com.deepen.openpaste</string>
+		<string>QM2GFFQMAX.com.deepen.hamclip</string>
 	</array>
 </dict>
 </plist>

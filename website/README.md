@@ -98,8 +98,7 @@ buffer, the section tops and setters for time and pointer.
 ## Deploying
 
 The site runs on Cloudflare at <https://hamclip.deepen.dev>, as static assets
-with no Worker script. The old address, <https://openpaste.deepen.dev>, serves the
-same files. `wrangler.jsonc` holds the domain and `.assetsignore` lists
+with no Worker script. `wrangler.jsonc` holds the domain and `.assetsignore` lists
 the files that are not uploaded.
 
 ```sh

@@ -16,7 +16,7 @@ import (
 
 // DBFileName is the SQLite database at the root of the data directory. It
 // is what tells a real data directory from an empty one.
-const DBFileName = "openpaste.sqlite"
+const DBFileName = "hamclip.sqlite"
 
 const (
 	writerPragmas = "_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"

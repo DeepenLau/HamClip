@@ -1,11 +1,11 @@
 # Paste, Collections, filters, and settings
 
-Covers keyboard workflows (`Backspace` delete + `CmdOrCtrl+Z` undo, `CmdOrCtrl+C` copy with `org.openpaste.internal` loop prevention), Collection creation and persistence across Clear History, multi-dimensional filtering, `zh-Hans`/`en` localization, and skippable first-run onboarding.
+Covers keyboard workflows (`Backspace` delete + `CmdOrCtrl+Z` undo, `CmdOrCtrl+C` copy with `org.hamclip.internal` loop prevention), Collection creation and persistence across Clear History, multi-dimensional filtering, `zh-Hans`/`en` localization, and skippable first-run onboarding.
 
 ## Sub-features
 
 - `workflow-delete-undo` soft-deletes the focused card on `Backspace`/`Delete` and restores it on `CmdOrCtrl+Z`.
-- `workflow-copy-no-loopback` writes the selected card back to the system clipboard with `org.openpaste.internal`, hides the panel, and records zero duplicate rows.
+- `workflow-copy-no-loopback` writes the selected card back to the system clipboard with `org.hamclip.internal`, hides the panel, and records zero duplicate rows.
 - `pinboard-create-filter-zh` creates a Collection via `new-pinboard-btn` modal, toggles multi-dimensional filters (`filter-toggle`), and renders `zh-Hans` labels.
 - `onboarding-skip-persist` opens the first-run onboarding window when launched with `--with-onboarding` and persists `onboarding_completed: true` on `onboarding-skip`.
 

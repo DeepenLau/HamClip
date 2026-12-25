@@ -19,7 +19,7 @@ func TestShareExportsLiveOutsideTheDataDir(t *testing.T) {
 	}
 
 	leftover := filepath.Join(dataDir, "share")
-	keeper := filepath.Join(dataDir, "openpaste.sqlite")
+	keeper := filepath.Join(dataDir, "hamclip.sqlite")
 	for _, dir := range []string{shareDir, leftover} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatalf("create %s: %v", dir, err)

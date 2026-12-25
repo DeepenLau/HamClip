@@ -329,7 +329,7 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
   <key>CFBundleIconName</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>com.deepen.openpaste</string>
+  <string>com.deepen.hamclip</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>

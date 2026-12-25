@@ -19,9 +19,9 @@ const (
 	// apps, which is what keeps the clipboard history private.
 	darwinAppGroupEntitlement = "com.apple.security.application-groups"
 
-	// darwinDataDirName is the app's name before HamClip. Installed copies
-	// have their history there, so it stays.
-	darwinDataDirName = "OpenPaste"
+	// darwinDataDirName mirrors the application name, so the layout inside
+	// the container matches the old folder.
+	darwinDataDirName = "HamClip"
 )
 
 var (

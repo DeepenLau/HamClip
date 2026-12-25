@@ -98,10 +98,6 @@ type hamClipApp struct {
 	accessibilityGuideActive atomic.Bool
 }
 
-// dataDirName is the app's name before HamClip. Installed copies have their
-// history there, so it stays.
-const dataDirName = "OpenPaste"
-
 func Run() error {
 	mygo.App.SetName("HamClip")
 	mygo.App.SetVersion(AppVersion)
@@ -256,14 +252,12 @@ func resolveDataDir() (string, error) {
 		return "", err
 	}
 	if protected == "" {
-		mygo.App.SetPath(mygo.PathUserData, legacy)
 		return legacy, nil
 	}
 	if err := app.MoveDataDir(legacy, protected); err != nil {
 		// Reaching the history matters more than hiding it, and the next
 		// launch tries the move again.
 		log.Printf("hamclip: move data dir to %q: %v", protected, err)
-		mygo.App.SetPath(mygo.PathUserData, legacy)
 		return legacy, nil
 	}
 	mygo.App.SetPath(mygo.PathUserData, protected)
@@ -277,7 +271,7 @@ func legacyDataDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(config, dataDirName), nil
+	return filepath.Join(config, mygo.App.Name()), nil
 }
 
 func (a *hamClipApp) onReady() {

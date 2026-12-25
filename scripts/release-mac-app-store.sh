@@ -7,7 +7,7 @@
 # never writes there:
 #   AppleDistribution_<team>.cer / .key.pem          signs the app
 #   MacInstallerDistribution_<team>.cer / .key.pem   signs the package
-#   profiles/com.deepen.openpaste.provisionprofile   Mac App Store profile
+#   profiles/com.deepen.hamclip.provisionprofile   Mac App Store profile
 #   apple.env                                        API key, for --upload only
 #
 # Builds count up by one, as in 1.0.0 (1), 1.0.0 (2). App Store Connect takes
@@ -16,7 +16,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-BUNDLE_ID="com.deepen.openpaste"
+BUNDLE_ID="com.deepen.hamclip"
 ENTITLEMENTS="packaging/macos/AppStore.entitlements"
 OUT="dist/mac-app-store"
 SECRETS="${APPLE_SECRETS_DIR:-$HOME/workspace/home/secrets/apple}"

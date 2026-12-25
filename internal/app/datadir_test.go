@@ -36,7 +36,7 @@ func readFile(t *testing.T, path string) string {
 func TestMoveDataDirMovesEverythingAndRunsTwice(t *testing.T) {
 	root := t.TempDir()
 	from := filepath.Join(root, "old")
-	to := filepath.Join(root, "container", "Application Support", "OpenPaste")
+	to := filepath.Join(root, "container", "Application Support", "HamClip")
 	makeDataDir(t, from)
 
 	for range 2 {

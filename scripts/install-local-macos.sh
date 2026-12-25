@@ -12,12 +12,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=scripts/macos-app-group.sh
 source "./scripts/macos-app-group.sh"
 
-BUNDLE_ID="com.deepen.openpaste"
+BUNDLE_ID="com.deepen.hamclip"
 BUILT="dist/macos/HamClip.app"
 INSTALLED="/Applications/HamClip.app"
-# The app's name before HamClip. It shares the bundle identifier and the data,
-# so the two must not run side by side.
-OLD_INSTALLED="/Applications/OpenPaste.app"
 
 IDENTITY="${HAMCLIP_SIGN_IDENTITY:-$(security find-identity -v -p codesigning |
   awk '/Developer ID Application|Apple Development/ {print $2; exit}')}"
@@ -44,21 +41,18 @@ fi
 old_requirement=""
 if [[ -d "$INSTALLED" ]]; then
   old_requirement="$(requirement "$INSTALLED")"
-elif [[ -d "$OLD_INSTALLED" ]]; then
-  old_requirement="$(requirement "$OLD_INSTALLED")"
 fi
 
-for name in HamClip OpenPaste; do
-  pkill -TERM -x "$name" || continue
+if pkill -TERM -x HamClip; then
   for _ in {1..50}; do
-    pgrep -x "$name" >/dev/null || break
+    pgrep -x HamClip >/dev/null || break
     sleep 0.1
   done
-  if pgrep -x "$name" >/dev/null; then
-    echo "error: $name is still running; quit it and retry" >&2
+  if pgrep -x HamClip >/dev/null; then
+    echo "error: HamClip is still running; quit it and retry" >&2
     exit 1
   fi
-done
+fi
 
 STAGED="$(mktemp -d /Applications/.hamclip-install.XXXXXX)"
 trap 'rm -rf "$STAGED"' EXIT
@@ -73,6 +67,3 @@ fi
 
 open "$INSTALLED"
 echo "Installed $INSTALLED"
-if [[ -d "$OLD_INSTALLED" ]]; then
-  echo "Move $OLD_INSTALLED to the Trash: it is the same app under its old name."
-fi
