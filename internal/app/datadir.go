@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 // MoveDataDir moves the whole data directory from from to to, in one rename.

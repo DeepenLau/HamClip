@@ -19,7 +19,7 @@ func ServeShortcuts(handle func(request []byte) []byte) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(filepath.Dir(exe), "..", "Frameworks", "OpenPasteShortcuts.dylib")
+	path := filepath.Join(filepath.Dir(exe), "..", "Frameworks", "HamClipShortcuts.dylib")
 	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
@@ -32,7 +32,7 @@ func ServeShortcuts(handle func(request []byte) []byte) error {
 		return fmt.Errorf("platform: load libSystem: %w", err)
 	}
 	var setHandler func(uintptr)
-	purego.RegisterLibFunc(&setHandler, lib, "openpaste_set_shortcuts_handler")
+	purego.RegisterLibFunc(&setHandler, lib, "hamclip_set_shortcuts_handler")
 	// The library frees the answer, so malloc has to make it.
 	var strdup func(*byte) uintptr
 	purego.RegisterLibFunc(&strdup, libSystem, "strdup")

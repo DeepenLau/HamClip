@@ -31,7 +31,7 @@ var (
 	undoIcon     = mustSVG(`<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h5.8a3.1 3.1 0 0 1 0 6.2H5M5 2.8 2.4 5.5 5 8.2"/></svg>`)
 )
 
-// The settings preview's pictures, all drawn for OpenPaste.
+// The settings preview's pictures, all drawn for HamClip.
 var (
 	// previewWallpaper is a bay seen from a hill: sky, far capes, sea and a
 	// wooded headland that keeps the text over it readable.

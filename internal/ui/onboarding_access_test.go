@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -40,7 +40,7 @@ func TestOnboardingAccessStepFitsItsSmallestWindow(t *testing.T) {
 			if !okText || !okButtons || text.Y+text.H > buttons.Y-8 {
 				t.Errorf("%s %s: the text ends at %v, the buttons start at %v", locale, name, text.Y+text.H, buttons.Y)
 			}
-			if dir := os.Getenv("OPENPASTE_ONBOARDING_SHOTS"); dir != "" {
+			if dir := os.Getenv("HAMCLIP_ONBOARDING_SHOTS"); dir != "" {
 				f, err := os.Create(filepath.Join(dir, string(locale)+"-"+name+".png"))
 				if err != nil {
 					t.Fatal(err)

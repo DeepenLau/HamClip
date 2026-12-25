@@ -7,14 +7,14 @@ cd "$ROOT_DIR"
 # shellcheck source=scripts/macos-app-group.sh
 source "${ROOT_DIR}/scripts/macos-app-group.sh"
 
-export GOTOOLCHAIN="${OPENPASTE_GOTOOLCHAIN:-go1.27.4}"
+export GOTOOLCHAIN="${HAMCLIP_GOTOOLCHAIN:-go1.27.4}"
 export CGO_ENABLED=0
 
 usage() {
   cat <<'EOF'
 Usage: scripts/release-macos.sh [options]
 
-Builds a zero-CGO macOS Universal Binary (arm64 + x86_64), assembles OpenPaste.app,
+Builds a zero-CGO macOS Universal Binary (arm64 + x86_64), assembles HamClip.app,
 optionally signs & notarizes with Developer ID credentials from APPLE_SECRETS_DIR,
 packages both a DMG installer and a MyGo .tar.gz update archive, computes
 SHA256SUMS.txt, and emits MyGo update manifests.
@@ -22,18 +22,18 @@ SHA256SUMS.txt, and emits MyGo update manifests.
 Options:
   --version <semver>            Release version (default: mygo.json version or 0.1.0)
   --out-dir <dir>               Output directory (default: dist/macos)
-  --app-store                   Only build the unsigned OpenPaste.app of the Mac App Store edition
+  --app-store                   Only build the unsigned HamClip.app of the Mac App Store edition
                                 (used by scripts/release-mac-app-store.sh)
   --build-number <n>            CFBundleVersion (default: the version)
   --unsigned                    Skip Developer ID codesign and notarization (local dry-run)
-  --sign                        Codesign OpenPaste.app and DMG (default mode)
+  --sign                        Codesign HamClip.app and DMG (default mode)
   --notarize                    Codesign, submit to notarytool --wait, staple, and spctl --assess
   --release-base-url <url>      Base download URL for update manifests
-  --update-feed <url>           MyGo update feed URL embedded via -ldflags (or OPENPASTE_UPDATE_FEED)
-  --update-public-key <base64>  Ed25519 public key embedded via -ldflags (or OPENPASTE_UPDATE_PUBLIC_KEY)
+  --update-feed <url>           MyGo update feed URL embedded via -ldflags (or HAMCLIP_UPDATE_FEED)
+  --update-public-key <base64>  Ed25519 public key embedded via -ldflags (or HAMCLIP_UPDATE_PUBLIC_KEY)
   --notes <markdown>            Release notes string for update manifests
   --notes-file <path>           Path to Markdown release notes file
-  --update-key-file <path>      Ed25519 private key file (or set OPENPASTE_UPDATE_SIGNING_KEY)
+  --update-key-file <path>      Ed25519 private key file (or set HAMCLIP_UPDATE_SIGNING_KEY)
   -h, --help                    Show this help
 
 Credentials (never committed; loaded only for --sign / --notarize):
@@ -58,8 +58,8 @@ VERSION=""
 OUT_DIR="dist/macos"
 MODE="sign"
 RELEASE_BASE_URL=""
-UPDATE_FEED="${OPENPASTE_UPDATE_FEED:-}"
-UPDATE_PUBLIC_KEY="${OPENPASTE_UPDATE_PUBLIC_KEY:-}"
+UPDATE_FEED="${HAMCLIP_UPDATE_FEED:-}"
+UPDATE_PUBLIC_KEY="${HAMCLIP_UPDATE_PUBLIC_KEY:-}"
 NOTES=""
 NOTES_FILE=""
 UPDATE_KEY_FILE=""
@@ -135,7 +135,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ( -n "$UPDATE_FEED" && -z "$UPDATE_PUBLIC_KEY" ) || ( -z "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ) ]]; then
-  echo "error: --update-feed (OPENPASTE_UPDATE_FEED) and --update-public-key (OPENPASTE_UPDATE_PUBLIC_KEY) must both be set together" >&2
+  echo "error: --update-feed (HAMCLIP_UPDATE_FEED) and --update-public-key (HAMCLIP_UPDATE_PUBLIC_KEY) must both be set together" >&2
   exit 1
 fi
 
@@ -162,7 +162,7 @@ if [[ -z "$VERSION" ]]; then
   VERSION="$(default_version)"
 fi
 if [[ -z "$RELEASE_BASE_URL" ]]; then
-  RELEASE_BASE_URL="https://github.com/DeepenLau/OpenPaste/releases/download/v${VERSION}"
+  RELEASE_BASE_URL="https://github.com/DeepenLau/HamClip/releases/download/v${VERSION}"
 fi
 RELEASE_BASE_URL="${RELEASE_BASE_URL%/}"
 
@@ -207,7 +207,7 @@ load_apple_credentials() {
     cat >&2 <<EOF
 error: --${MODE} requested, but required Apple signing credentials are missing: ${missing[*]}
 
-OpenPaste never stores credentials in git. Provide them via environment variables
+HamClip never stores credentials in git. Provide them via environment variables
 or place them under APPLE_SECRETS_DIR (${APPLE_SECRETS_DIR}):
   DEVELOPER_ID_APP="Developer ID Application: Your Name (TEAMID)"
   APPLE_NOTARY_KEY_PATH="${APPLE_SECRETS_DIR}/AuthKey_XXXXXXXXXX.p8"
@@ -229,7 +229,7 @@ if [[ "$MODE" == "sign" || "$MODE" == "notarize" ]]; then
   load_apple_credentials
 fi
 
-WORK_DIR="$(mktemp -d /tmp/openpaste-macos-release.XXXXXX)"
+WORK_DIR="$(mktemp -d /tmp/hamclip-macos-release.XXXXXX)"
 cleanup() {
   rm -rf "$WORK_DIR"
 }
@@ -238,10 +238,10 @@ trap cleanup EXIT
 mkdir -p "$OUT_DIR"
 OUT_DIR_ABS="$(cd "$OUT_DIR" && pwd)"
 
-APP_DIR="${OUT_DIR_ABS}/OpenPaste.app"
-DMG_NAME="OpenPaste-${VERSION}-darwin-universal.dmg"
+APP_DIR="${OUT_DIR_ABS}/HamClip.app"
+DMG_NAME="HamClip-${VERSION}-darwin-universal.dmg"
 DMG_PATH="${OUT_DIR_ABS}/${DMG_NAME}"
-TAR_NAME="OpenPaste-${VERSION}-darwin-universal.tar.gz"
+TAR_NAME="HamClip-${VERSION}-darwin-universal.tar.gz"
 TAR_PATH="${OUT_DIR_ABS}/${TAR_NAME}"
 
 rm -rf "$APP_DIR" "$DMG_PATH" "$TAR_PATH"
@@ -251,7 +251,7 @@ build_ldflags() {
   local arch="$1"
   # Without production=1 mygo treats the build as a development one, and its
   # updater stays off whatever the feed.
-  local flags="-s -w -X 'github.com/egoist/mygo.production=1' -X 'github.com/egoist/mygo.packageVersion=${VERSION}' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=${VERSION}'"
+  local flags="-s -w -X 'github.com/egoist/mygo.production=1' -X 'github.com/egoist/mygo.packageVersion=${VERSION}' -X 'github.com/DeepenLau/HamClip/internal/ui.AppVersion=${VERSION}'"
   if [[ -n "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ]]; then
     local arch_feed="${UPDATE_FEED//\{arch\}/${arch}}"
     flags+=" -X 'github.com/egoist/mygo.packageUpdateFeed=${arch_feed}' -X 'github.com/egoist/mygo.packageUpdateKey=${UPDATE_PUBLIC_KEY}'"
@@ -266,13 +266,13 @@ fi
 
 echo "[1/6] Building zero-CGO darwin/arm64 and darwin/amd64 binaries (version=${VERSION}, updates=${UPDATES_STATUS})"
 GOOS=darwin GOARCH=arm64 go build -tags "$TAGS" -ldflags="$(build_ldflags arm64)" \
-  -o "${WORK_DIR}/openpaste-arm64" ./cmd/openpaste
+  -o "${WORK_DIR}/hamclip-arm64" ./cmd/hamclip
 GOOS=darwin GOARCH=amd64 go build -tags "$TAGS" -ldflags="$(build_ldflags amd64)" \
-  -o "${WORK_DIR}/openpaste-amd64" ./cmd/openpaste
+  -o "${WORK_DIR}/hamclip-amd64" ./cmd/hamclip
 
 echo "[2/6] Creating Universal Binary with lipo"
-UNIVERSAL_BIN="${APP_DIR}/Contents/MacOS/OpenPaste"
-lipo -create -output "$UNIVERSAL_BIN" "${WORK_DIR}/openpaste-arm64" "${WORK_DIR}/openpaste-amd64"
+UNIVERSAL_BIN="${APP_DIR}/Contents/MacOS/HamClip"
+lipo -create -output "$UNIVERSAL_BIN" "${WORK_DIR}/hamclip-arm64" "${WORK_DIR}/hamclip-amd64"
 chmod 0755 "$UNIVERSAL_BIN"
 
 LIPO_INFO="$(lipo -info "$UNIVERSAL_BIN")"
@@ -293,16 +293,16 @@ if xcrun --find actool >/dev/null 2>&1; then
     --app-icon AppIcon --output-partial-info-plist "${ICON_OUT}/partial.plist" \
     --output-format human-readable-text --warnings --errors
   cp "${ICON_OUT}/Assets.car" "${APP_DIR}/Contents/Resources/Assets.car"
-  cp "${ICON_OUT}/AppIcon.icns" "${APP_DIR}/Contents/Resources/OpenPaste.icns"
+  cp "${ICON_OUT}/AppIcon.icns" "${APP_DIR}/Contents/Resources/HamClip.icns"
 elif [[ "$MODE" == "unsigned" ]]; then
   echo "warning: built without the dark and tinted icons; they need Xcode 26 or later" >&2
-  ICONSET_DIR="${WORK_DIR}/OpenPaste.iconset"
+  ICONSET_DIR="${WORK_DIR}/HamClip.iconset"
   mkdir -p "$ICONSET_DIR"
   for size in 16 32 128 256 512; do
     sips -z "$size" "$size" packaging/icon/icon.png --out "${ICONSET_DIR}/icon_${size}x${size}.png" >/dev/null
     sips -z "$((size * 2))" "$((size * 2))" packaging/icon/icon.png --out "${ICONSET_DIR}/icon_${size}x${size}@2x.png" >/dev/null
   done
-  iconutil -c icns "$ICONSET_DIR" -o "${APP_DIR}/Contents/Resources/OpenPaste.icns"
+  iconutil -c icns "$ICONSET_DIR" -o "${APP_DIR}/Contents/Resources/HamClip.icns"
 else
   echo "error: the app icon needs Xcode 26 or later" >&2
   exit 1
@@ -321,11 +321,11 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
     <string>zh-Hans</string>
   </array>
   <key>CFBundleDisplayName</key>
-  <string>OpenPaste</string>
+  <string>HamClip</string>
   <key>CFBundleExecutable</key>
-  <string>OpenPaste</string>
+  <string>HamClip</string>
   <key>CFBundleIconFile</key>
-  <string>OpenPaste</string>
+  <string>HamClip</string>
   <key>CFBundleIconName</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
@@ -333,7 +333,7 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>OpenPaste</string>
+  <string>HamClip</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -367,11 +367,11 @@ if [[ "$MODE" == "app-store" ]]; then
 fi
 
 if [[ "$MODE" == "sign" || "$MODE" == "notarize" ]]; then
-  echo "[4/6] Codesigning OpenPaste.app with Developer ID Application"
+  echo "[4/6] Codesigning HamClip.app with Developer ID Application"
   codesign --force --deep --options runtime --timestamp \
-    --entitlements "$OPENPASTE_ENTITLEMENTS" --sign "$DEVELOPER_ID_APP" "$APP_DIR"
+    --entitlements "$HAMCLIP_ENTITLEMENTS" --sign "$DEVELOPER_ID_APP" "$APP_DIR"
   codesign --verify --deep --strict --verbose=2 "$APP_DIR"
-  openpaste_verify_app_group "$APP_DIR"
+  hamclip_verify_app_group "$APP_DIR"
 else
   echo "[4/6] Skipping Developer ID codesign (--unsigned)"
 fi
@@ -379,10 +379,10 @@ fi
 echo "[5/6] Packaging ${DMG_NAME} and ${TAR_NAME}"
 DMG_STAGE="${WORK_DIR}/dmg-stage"
 mkdir -p "$DMG_STAGE"
-cp -R "$APP_DIR" "${DMG_STAGE}/OpenPaste.app"
+cp -R "$APP_DIR" "${DMG_STAGE}/HamClip.app"
 ln -s /Applications "${DMG_STAGE}/Applications"
 
-hdiutil create -volname "OpenPaste" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+hdiutil create -volname "HamClip" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
 
 if [[ "$MODE" == "sign" || "$MODE" == "notarize" ]]; then
   codesign --force --timestamp --sign "$DEVELOPER_ID_APP" "$DMG_PATH"
@@ -403,8 +403,8 @@ if [[ "$MODE" == "notarize" ]]; then
   spctl --assess --type execute --verbose=2 "$APP_DIR"
 fi
 
-# Package MyGo updater archive (OpenPaste.app/ at archive root, free of macOS xattrs/AppleDouble entries).
-COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$TAR_PATH" -C "$OUT_DIR_ABS" OpenPaste.app
+# Package MyGo updater archive (HamClip.app/ at archive root, free of macOS xattrs/AppleDouble entries).
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$TAR_PATH" -C "$OUT_DIR_ABS" HamClip.app
 
 echo "[6/6] Computing SHA256SUMS.txt and emitting update manifests"
 (
@@ -421,7 +421,7 @@ if [[ -n "$NOTES_FILE" ]]; then
 fi
 if [[ -n "$UPDATE_KEY_FILE" ]]; then
   MANIFEST_ARGS+=(--key-file "$UPDATE_KEY_FILE")
-elif [[ "$MODE" == "unsigned" && -z "${OPENPASTE_UPDATE_SIGNING_KEY:-}" ]]; then
+elif [[ "$MODE" == "unsigned" && -z "${HAMCLIP_UPDATE_SIGNING_KEY:-}" ]]; then
   MANIFEST_ARGS+=(--unsigned)
 fi
 

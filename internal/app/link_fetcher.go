@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 	maxLinkAssetBytes       = 2 * 1024 * 1024
 	defaultLinkFetchWorkers = 4
 	defaultLinkFetchQueue   = 64
-	linkFetcherUserAgent    = "OpenPaste/0.1 (+https://github.com/DeepenLau/OpenPaste)"
+	linkFetcherUserAgent    = "HamClip/0.1 (+https://github.com/DeepenLau/HamClip)"
 )
 
 var (

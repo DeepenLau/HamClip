@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 type fakeClipboard struct {
@@ -149,7 +149,7 @@ func TestClipboardServiceCapturesAllSixKindsAndFileOverImage(t *testing.T) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = fmt.Fprint(w, `<html><head><title>OpenPaste Home</title></head></html>`)
+		_, _ = fmt.Fprint(w, `<html><head><title>HamClip Home</title></head></html>`)
 	}))
 	defer srv.Close()
 
@@ -203,13 +203,13 @@ func TestClipboardServiceCapturesAllSixKindsAndFileOverImage(t *testing.T) {
 	}
 
 	clip.formats = []string{"text/plain"}
-	clip.text = "Hello OpenPaste"
+	clip.text = "Hello HamClip"
 	captured, textID, err := svc.HandleChange(ctx)
 	if err != nil || !captured {
 		t.Fatalf("plain text capture failed: captured=%v err=%v", captured, err)
 	}
 	textItem, err := store.GetClipItem(ctx, textID)
-	if err != nil || textItem.Kind != domain.KindText || textItem.PlainText != "Hello OpenPaste" {
+	if err != nil || textItem.Kind != domain.KindText || textItem.PlainText != "Hello HamClip" {
 		t.Fatalf("unexpected text item: %+v err=%v", textItem, err)
 	}
 
@@ -234,7 +234,7 @@ func TestClipboardServiceCapturesAllSixKindsAndFileOverImage(t *testing.T) {
 	}
 	fetcher.Wait()
 	linkItem, err := store.GetClipItem(ctx, linkID)
-	if err != nil || linkItem.Kind != domain.KindLink || linkItem.Metadata.Link == nil || linkItem.Metadata.Link.PageTitle != "OpenPaste Home" {
+	if err != nil || linkItem.Kind != domain.KindLink || linkItem.Metadata.Link == nil || linkItem.Metadata.Link.PageTitle != "HamClip Home" {
 		t.Fatalf("unexpected link item: %+v err=%v", linkItem, err)
 	}
 

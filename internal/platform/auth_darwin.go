@@ -31,7 +31,7 @@ var loadLocalAuthentication = sync.OnceValue(func() error {
 })
 
 // Authenticate asks the system to make sure that the user is at the
-// computer. The reason completes the sentence "OpenPaste is trying to …".
+// computer. The reason completes the sentence "HamClip is trying to …".
 // It returns ErrUnsupported when the system has no way to tell, such as an
 // account without a password, and takes its dialog away when ctx ends.
 func Authenticate(ctx context.Context, reason string) error {

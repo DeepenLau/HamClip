@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 // The three capsules — search, tabs, buttons — sit as one centred group,

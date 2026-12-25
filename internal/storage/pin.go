@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 // lockedItems selects the clips in locked pinboards. Such a clip is never in

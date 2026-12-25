@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 func TestRetentionPolicyDuration(t *testing.T) {

@@ -4,24 +4,24 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-export GOTOOLCHAIN="${OPENPASTE_GOTOOLCHAIN:-go1.27.4}"
+export GOTOOLCHAIN="${HAMCLIP_GOTOOLCHAIN:-go1.27.4}"
 export CGO_ENABLED=0
 
 usage() {
   cat <<'EOF'
 Usage: scripts/benchmark.sh [options]
 
-Runs OpenPaste M6 performance and offline gates against a fresh 10,000-item DB
+Runs HamClip M6 performance and offline gates against a fresh 10,000-item DB
 and persists the full stdout report to <out-dir>/report.txt.
 
 Options:
   --out-dir <dir>   Directory for persisted report.txt
-                    (default: /tmp/openpaste-verify-artifacts/m6-benchmark)
+                    (default: /tmp/hamclip-verify-artifacts/m6-benchmark)
   -h, --help        Show this help
 EOF
 }
 
-REPORT_DIR="/tmp/openpaste-verify-artifacts/m6-benchmark"
+REPORT_DIR="/tmp/hamclip-verify-artifacts/m6-benchmark"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -45,9 +45,9 @@ mkdir -p "$REPORT_DIR"
 REPORT_DIR_ABS="$(cd "$REPORT_DIR" && pwd)"
 REPORT_FILE="${REPORT_DIR_ABS}/report.txt"
 
-CONTROL="$ROOT_DIR/.cursor/skills/verify-openpaste/scripts/control-openpaste"
+CONTROL="$ROOT_DIR/.cursor/skills/verify-hamclip/scripts/control-hamclip"
 TS="$(date +%Y%m%d-%H%M%S)-$$"
-BENCH_TMP="/tmp/openpaste-bench-${TS}"
+BENCH_TMP="/tmp/hamclip-bench-${TS}"
 DATA_DIR="${BENCH_TMP}/data"
 ARTIFACTS_DIR="${BENCH_TMP}/artifacts"
 RUN_ID="bench-10k"
@@ -84,7 +84,7 @@ cleanup() {
     "$CONTROL" cleanup --run-id "$RUN_ID" >/dev/null 2>&1 || true
     LAUNCHED=0
   fi
-  rm -rf "$BENCH_TMP" "/tmp/openpaste-verify-artifacts/${RUN_ID}" >/dev/null 2>&1 || true
+  rm -rf "$BENCH_TMP" "/tmp/hamclip-verify-artifacts/${RUN_ID}" >/dev/null 2>&1 || true
   exit "$rc"
 }
 
@@ -108,7 +108,7 @@ GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 GIT_DIRTY="$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
 
 echo "================================================================"
-echo "OpenPaste M6 Benchmark & Verification Gate"
+echo "HamClip M6 Benchmark & Verification Gate"
 echo "================================================================"
 echo "Timestamp     : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "OS            : ${OS_VERSION}"
@@ -304,13 +304,13 @@ LAUNCHED=0
 
 echo ""
 echo "[Step 4/4] Release binary size, release-build idle RSS (10k DB) & live offline zero-network audit"
-RELEASE_BIN="${BENCH_TMP}/openpaste-release"
+RELEASE_BIN="${BENCH_TMP}/hamclip-release"
 python3 - "$RELEASE_BIN" <<'PY'
 import os, subprocess, sys, time
 path = sys.argv[1]
 t0 = time.monotonic_ns()
 subprocess.check_call(
-    ["go", "build", "-tags", "mygo_noinspector", "-ldflags=-s -w", "-o", path, "./cmd/openpaste"]
+    ["go", "build", "-tags", "mygo_noinspector", "-ldflags=-s -w", "-o", path, "./cmd/hamclip"]
 )
 t1 = time.monotonic_ns()
 size_bytes = os.path.getsize(path)
@@ -331,7 +331,7 @@ if cfg.get("auto_check_updates") is not False:
 PY
 
 RELEASE_LOG="${BENCH_TMP}/release.log"
-OPENPASTE_DATA_DIR="$DATA_DIR" "$RELEASE_BIN" >"$RELEASE_LOG" 2>&1 &
+HAMCLIP_DATA_DIR="$DATA_DIR" "$RELEASE_BIN" >"$RELEASE_LOG" 2>&1 &
 RELEASE_PID=$!
 
 # Wait for release build to open the 10k DB and settle into idle state.

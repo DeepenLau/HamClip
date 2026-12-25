@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 	"github.com/egoist/mygo/transfer"
 	mygoui "github.com/egoist/mygo/ui"
 )
@@ -154,7 +154,7 @@ func TestFormatCardFooterAllSixKinds(t *testing.T) {
 				Kind: domain.KindLink,
 				Metadata: domain.ClipMetadata{
 					Link: &domain.LinkMeta{
-						URL:  "https://github.com/DeepenLau/OpenPaste",
+						URL:  "https://github.com/DeepenLau/HamClip",
 						Host: "github.com",
 					},
 				},
@@ -365,12 +365,12 @@ func TestPanelViewRenderAllSixCardKindsWithTester(t *testing.T) {
 		{
 			ID:          "clip-link",
 			Kind:        domain.KindLink,
-			PreviewText: "https://github.com/DeepenLau/OpenPaste",
+			PreviewText: "https://github.com/DeepenLau/HamClip",
 			Metadata: domain.ClipMetadata{
 				Link: &domain.LinkMeta{
-					URL:              "https://github.com/DeepenLau/OpenPaste",
+					URL:              "https://github.com/DeepenLau/HamClip",
 					Host:             "github.com",
-					PageTitle:        "OpenPaste Repository",
+					PageTitle:        "HamClip Repository",
 					FaviconHash:      faviconHash,
 					PreviewImageHash: previewHash,
 				},
@@ -454,7 +454,7 @@ func TestPanelViewRenderAllSixCardKindsWithTester(t *testing.T) {
 		"Paused",
 		"Ready for M3 verification",
 		"Release Notes",
-		"OpenPaste Repository",
+		"HamClip Repository",
 		"1920 × 1080",
 		"spec.pdf",
 		"+1 more",

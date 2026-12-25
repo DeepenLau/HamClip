@@ -94,7 +94,7 @@ func initShareDelegate() error {
 	if shareDelegate != 0 {
 		return nil
 	}
-	class, err := objc.RegisterClass("OpenPasteShareDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
+	class, err := objc.RegisterClass("HamClipShareDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
 		{
 			Cmd: objc.RegisterName("sharingService:didShareItems:"),
 			Fn:  func(_ objc.ID, _ objc.SEL, _, _ objc.ID) { giveFrontBack() },

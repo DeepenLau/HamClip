@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 // NextUnreadImage is the newest image whose text has not been read yet, or

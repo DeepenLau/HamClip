@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 // fakeBookmarker plays a sandbox: a bookmark is the path it was made of, and

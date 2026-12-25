@@ -8,18 +8,18 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/platform"
 )
 
-// The sandboxed test app starts with OPENPASTE_SPIKE_SETTINGS as its settings,
-// so that it never takes the shortcuts of an installed OpenPaste.
+// The sandboxed test app starts with HAMCLIP_SPIKE_SETTINGS as its settings,
+// so that it never takes the shortcuts of an installed HamClip.
 func init() {
-	settings := os.Getenv("OPENPASTE_SPIKE_SETTINGS")
+	settings := os.Getenv("HAMCLIP_SPIKE_SETTINGS")
 	if settings == "" {
 		return
 	}
 	dir, err := platform.ProtectedDataDir()
-	if override := os.Getenv("OPENPASTE_DATA_DIR"); override != "" {
+	if override := os.Getenv("HAMCLIP_DATA_DIR"); override != "" {
 		dir, err = override, nil
 	}
 	home, _ := os.UserHomeDir()
@@ -42,7 +42,7 @@ func init() {
 		}
 		log.Print("spike: accessibility granted")
 	}()
-	if file := os.Getenv("OPENPASTE_SPIKE_READ"); file != "" {
+	if file := os.Getenv("HAMCLIP_SPIKE_READ"); file != "" {
 		_, err := os.ReadFile(file)
 		log.Printf("spike: read a file at launch: %v", err)
 		go func() {

@@ -78,7 +78,7 @@ func TestClipMetadataJSONAndSearchHelpers(t *testing.T) {
 			Paths: []string{
 				"/Users/someone/Docs/roadmap.pdf",
 				`C:\Users\someone\Notes\spec.md`,
-				"/Users/someone/Workspace/OpenPaste/",
+				"/Users/someone/Workspace/HamClip/",
 				"/",
 			},
 			PrimaryName: "roadmap.pdf",
@@ -118,7 +118,7 @@ func TestClipMetadataJSONAndSearchHelpers(t *testing.T) {
 	if got, want := meta.LinkSearchText(), "MyGo Framework github.com https://github.com/egoist/mygo"; got != want {
 		t.Fatalf("LinkSearchText() = %q, want %q", got, want)
 	}
-	if got, want := meta.FileNamesSearchText(), "roadmap.pdf spec.md OpenPaste"; got != want {
+	if got, want := meta.FileNamesSearchText(), "roadmap.pdf spec.md HamClip"; got != want {
 		t.Fatalf("FileNamesSearchText() = %q, want %q", got, want)
 	}
 

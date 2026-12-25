@@ -1,10 +1,10 @@
 {
-  "name": "OpenPaste",
-  "slug": "openpaste",
+  "name": "HamClip",
+  "slug": "hamclip",
   "identifier": "com.deepen.openpaste",
   "version": "0.1.0",
   "license": "MIT",
-  "main": "./cmd/openpaste",
+  "main": "./cmd/hamclip",
   "out": "build",
   "icon": "packaging/icon/icon.png",
   "macos": {
@@ -15,7 +15,7 @@
     }
   },
   "windows": {
-    "displayName": "OpenPaste",
-    "installDirName": "OpenPaste"
+    "displayName": "HamClip",
+    "installDirName": "HamClip"
   }
 }

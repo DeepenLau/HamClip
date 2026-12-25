@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SRC="packaging/icon"
-WORK="$(mktemp -d /tmp/openpaste-icons.XXXXXX)"
+WORK="$(mktemp -d /tmp/hamclip-icons.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
 ICTOOL="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
@@ -39,7 +39,7 @@ for name in mono mono-paused color color-paused; do
   "$WORK/draw" "$SRC/tray-$name.svg" 64 "internal/ui/assets/tray-$name.png"
 done
 
-# go build links the .syso files into OpenPaste.exe. Windows and mygo both look
+# go build links the .syso files into HamClip.exe. Windows and mygo both look
 # for the app icon under resource 1.
 for size in 16 24 32 48 64 128 256; do
   "$WORK/draw" "$WORK/icon.png" "$size" "$WORK/$size.png"
@@ -47,4 +47,4 @@ done
 cat >"$WORK/winres.json" <<'JSON'
 {"RT_GROUP_ICON": {"#1": {"0000": ["16.png", "24.png", "32.png", "48.png", "64.png", "128.png", "256.png"]}}}
 JSON
-go run github.com/tc-hib/go-winres@v0.3.3 make --in "$WORK/winres.json" --arch amd64,arm64 --out cmd/openpaste/icon
+go run github.com/tc-hib/go-winres@v0.3.3 make --in "$WORK/winres.json" --arch amd64,arm64 --out cmd/hamclip/icon

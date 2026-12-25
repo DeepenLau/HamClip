@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -204,7 +204,7 @@ func (s *fakeSystem) HasAccessibility() bool { return s.accessible }
 func TestQueueHoldsThePasteKeyOnlyWhileItCanPaste(t *testing.T) {
 	registered := map[string]bool{}
 	system := &fakeSystem{accessible: true}
-	a := &openPasteApp{system: system, state: domain.NewPanelState()}
+	a := &hamClipApp{system: system, state: domain.NewPanelState()}
 	a.shortcuts = newGlobalShortcuts(app.DefaultSettings(), map[shortcutSlot]func(){slotQueuedPaste: func() {}, slotQueuedPasteAll: func() {}},
 		func(acc string, _ func()) error { registered[acc] = true; return nil },
 		func(acc string) { delete(registered, acc) })
@@ -254,7 +254,7 @@ func TestQueueTextsFitInBothLanguages(t *testing.T) {
 					t.Errorf("%s %s: %q at %+v leaves the window", locale, name, text, r)
 				}
 			}
-			if dir := os.Getenv("OPENPASTE_QUEUE_SHOTS"); dir != "" {
+			if dir := os.Getenv("HAMCLIP_QUEUE_SHOTS"); dir != "" {
 				f, err := os.Create(filepath.Join(dir, string(locale)+"-"+name+".png"))
 				if err != nil {
 					t.Fatal(err)

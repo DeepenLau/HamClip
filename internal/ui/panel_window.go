@@ -5,16 +5,16 @@ import (
 	"math"
 	"slices"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
-func (a *openPasteApp) initPanel(settings app.Settings) {
+func (a *hamClipApp) initPanel(settings app.Settings) {
 	if err := platform.AdjustMenus(); err != nil {
-		log.Printf("openpaste: adjust menus: %v", err)
+		log.Printf("hamclip: adjust menus: %v", err)
 	}
 
 	height := settings.PanelHeight
@@ -24,7 +24,7 @@ func (a *openPasteApp) initPanel(settings app.Settings) {
 	a.panelHeight = height
 
 	panel := mygo.NewWindow(mygo.WindowOptions{
-		Title:        "OpenPaste",
+		Title:        "HamClip",
 		Panel:        true,
 		Hidden:       true,
 		Frameless:    true,
@@ -65,7 +65,7 @@ func (a *openPasteApp) initPanel(settings app.Settings) {
 	a.panelMu.Unlock()
 }
 
-func (a *openPasteApp) showPanel() {
+func (a *hamClipApp) showPanel() {
 	panel := a.window()
 	if panel == nil {
 		return
@@ -87,7 +87,7 @@ func (a *openPasteApp) showPanel() {
 
 // frontmostAppName names the app a paste goes to. The panel never becomes
 // the active app, so it is the one in front as the panel shows.
-func (a *openPasteApp) frontmostAppName() string {
+func (a *hamClipApp) frontmostAppName() string {
 	if a.system == nil {
 		return ""
 	}
@@ -98,7 +98,7 @@ func (a *openPasteApp) frontmostAppName() string {
 	return info.DisplayName
 }
 
-func (a *openPasteApp) hidePanel() {
+func (a *hamClipApp) hidePanel() {
 	a.resizing = false
 	a.moreMenuOpen = false
 	panel := a.window()
@@ -108,7 +108,7 @@ func (a *openPasteApp) hidePanel() {
 	panel.Hide()
 }
 
-func (a *openPasteApp) beginResize() {
+func (a *hamClipApp) beginResize() {
 	a.resizing = true
 	a.resizeStartHeight = a.panelHeight
 	cursor := mygo.Screen.CursorScreenPoint()
@@ -119,7 +119,7 @@ func (a *openPasteApp) beginResize() {
 	}
 }
 
-func (a *openPasteApp) updateResize(localDY float32) {
+func (a *hamClipApp) updateResize(localDY float32) {
 	panel := a.window()
 	var desired int
 	if panel != nil {
@@ -140,7 +140,7 @@ func (a *openPasteApp) updateResize(localDY float32) {
 	}
 }
 
-func (a *openPasteApp) endResize() {
+func (a *hamClipApp) endResize() {
 	if !a.resizing {
 		return
 	}
@@ -153,7 +153,7 @@ func (a *openPasteApp) endResize() {
 		if _, err := a.settings.Update(func(s *app.Settings) {
 			s.PanelHeight = height
 		}); err != nil {
-			log.Printf("openpaste: failed to persist panel height %d: %v", height, err)
+			log.Printf("hamclip: failed to persist panel height %d: %v", height, err)
 		}
 	}()
 }

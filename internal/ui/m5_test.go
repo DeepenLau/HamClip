@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -615,7 +615,7 @@ func TestTrimClipsPageAndAutoUpdateLoop(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewSettingsStore: %v", err)
 		}
-		a := &openPasteApp{settings: settings}
+		a := &hamClipApp{settings: settings}
 		a.maybeRunAutoUpdateCheck()
 		if a.settingsState.UpdateChecking || a.settingsState.UpdateStatus != "" || a.settingsState.UpdateError != "" {
 			t.Fatalf("expected no-op when updater disabled, got %+v", a.settingsState)

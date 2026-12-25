@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +24,7 @@ type settingsWindow struct {
 	t     *testing.T
 	dir   string
 	hooks settingsViewHooks
-	app   *openPasteApp
+	app   *hamClipApp
 
 	// registered are the shortcuts the system would act on now.
 	registered map[string]bool
@@ -48,7 +48,7 @@ func openSettingsWindow(t *testing.T, mutate func(*app.Settings)) *settingsWindo
 	}); err != nil {
 		t.Fatalf("prepare settings: %v", err)
 	}
-	w := &settingsWindow{t: t, dir: dir, app: &openPasteApp{settings: store}, registered: map[string]bool{}, taken: map[string]error{}}
+	w := &settingsWindow{t: t, dir: dir, app: &hamClipApp{settings: store}, registered: map[string]bool{}, taken: map[string]error{}}
 	w.app.shortcuts = newGlobalShortcuts(store.Get(), map[shortcutSlot]func(){slotToggle: func() {}, slotPause: func() {}},
 		func(acc string, _ func()) error {
 			if err := w.taken[acc]; err != nil {
@@ -361,7 +361,7 @@ func TestShortcutsGoBackToDefaultAndPauseToNone(t *testing.T) {
 
 const (
 	captionIdle    = "Point at a setting to see what it does above."
-	captionSound   = "A soft sound when you paste or copy from OpenPaste."
+	captionSound   = "A soft sound when you paste or copy from HamClip."
 	captionMenuBar = "The icon sits at the right of the menu bar. Open it to pause capture."
 )
 
@@ -400,7 +400,7 @@ func TestPreviewFollowsTheKeyboardAtOnce(t *testing.T) {
 	}
 	w.wantText(captionSound)
 	w.Key(0, mygoui.KeySpace)
-	w.wantText("No sound when you paste or copy from OpenPaste.")
+	w.wantText("No sound when you paste or copy from HamClip.")
 }
 
 func TestPreviewScene(t *testing.T) {

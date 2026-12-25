@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 const (

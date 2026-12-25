@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 func openTestStore(t *testing.T) (*Store, string) {
@@ -547,7 +547,7 @@ func TestRenameAndMultiFilterAndFTSPunctuationSafety(t *testing.T) {
 			Link: &domain.LinkMeta{
 				URL:       "https://example.com/docs",
 				Host:      "example.com",
-				PageTitle: "OpenPaste 架构设计文档",
+				PageTitle: "HamClip 架构设计文档",
 			},
 		},
 		SourceAppID: appSafari,
@@ -803,16 +803,16 @@ func TestUpdateClipLinkMetaUpdatesSearchAndProtectsBlobs(t *testing.T) {
 	linkRes, err := store.UpsertClipItem(ctx, UpsertClipInput{
 		ContentHash: domain.HashBytes([]byte("link-meta-test")),
 		Kind:        domain.KindLink,
-		PlainText:   "https://openpaste.dev/guide",
+		PlainText:   "https://hamclip.dev/guide",
 		Metadata: domain.ClipMetadata{
 			Link: &domain.LinkMeta{
-				URL:  "https://openpaste.dev/guide",
-				Host: "openpaste.dev",
+				URL:  "https://hamclip.dev/guide",
+				Host: "hamclip.dev",
 			},
 		},
 		CreatedAtMs: 1000,
 		Representations: []RawRepresentation{
-			{Format: "text/plain", Data: []byte("https://openpaste.dev/guide")},
+			{Format: "text/plain", Data: []byte("https://hamclip.dev/guide")},
 		},
 	})
 	if err != nil {
@@ -846,7 +846,7 @@ func TestUpdateClipLinkMetaUpdatesSearchAndProtectsBlobs(t *testing.T) {
 	}
 
 	updatedLink := domain.LinkMeta{
-		PageTitle:        "OpenPaste 剪贴板指南",
+		PageTitle:        "HamClip 剪贴板指南",
 		FaviconHash:      faviconHash,
 		PreviewImageHash: previewHash,
 	}
@@ -869,9 +869,9 @@ func TestUpdateClipLinkMetaUpdatesSearchAndProtectsBlobs(t *testing.T) {
 	if got.Metadata.Link == nil {
 		t.Fatalf("expected Link metadata after update")
 	}
-	if got.Metadata.Link.URL != "https://openpaste.dev/guide" ||
-		got.Metadata.Link.Host != "openpaste.dev" ||
-		got.Metadata.Link.PageTitle != "OpenPaste 剪贴板指南" ||
+	if got.Metadata.Link.URL != "https://hamclip.dev/guide" ||
+		got.Metadata.Link.Host != "hamclip.dev" ||
+		got.Metadata.Link.PageTitle != "HamClip 剪贴板指南" ||
 		got.Metadata.Link.FaviconHash != faviconHash ||
 		got.Metadata.Link.PreviewImageHash != previewHash {
 		t.Fatalf("unexpected updated LinkMeta: %+v", got.Metadata.Link)

@@ -15,8 +15,8 @@ func TestIndexText(t *testing.T) {
 		},
 		{
 			name:  "ascii words stay intact",
-			input: "OpenPaste sqlite FTS5 #1F6FEB",
-			want:  "OpenPaste sqlite FTS5 #1F6FEB",
+			input: "HamClip sqlite FTS5 #1F6FEB",
+			want:  "HamClip sqlite FTS5 #1F6FEB",
 		},
 		{
 			name:  "single CJK rune",
@@ -35,8 +35,8 @@ func TestIndexText(t *testing.T) {
 		},
 		{
 			name:  "mixed English and Chinese without spaces",
-			input: "OpenPaste剪贴板v2",
-			want:  "OpenPaste 剪 贴 板 剪贴 贴板 v2",
+			input: "HamClip剪贴板v2",
+			want:  "HamClip 剪 贴 板 剪贴 贴板 v2",
 		},
 		{
 			name:  "Japanese Hiragana Katakana and Kanji run",
@@ -103,8 +103,8 @@ func TestBuildFTSQuery(t *testing.T) {
 		},
 		{
 			name:  "mixed Chinese and English",
-			input: "OpenPaste 剪贴板v2",
-			want:  `"OpenPaste"* AND "剪贴" AND "贴板" AND "v2"*`,
+			input: "HamClip 剪贴板v2",
+			want:  `"HamClip"* AND "剪贴" AND "贴板" AND "v2"*`,
 		},
 		{
 			name:  "FTS5 operators and special punctuation are neutralized",

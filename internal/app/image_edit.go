@@ -10,8 +10,8 @@ import (
 	"image/png"
 	"strings"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 var ErrNoImageData = errors.New("app: item has no image data")

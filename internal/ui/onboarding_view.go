@@ -3,8 +3,8 @@ package ui
 import (
 	"runtime"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -41,7 +41,7 @@ type onboardingViewHooks struct {
 	Settings         app.Settings
 	HasAccessibility bool
 	State            *onboardingViewState
-	// ChoosesPasteTargets is for a macOS where the user adds OpenPaste to the
+	// ChoosesPasteTargets is for a macOS where the user adds HamClip to the
 	// list of allowed apps themselves.
 	ChoosesPasteTargets  bool
 	OnGuideAccessibility func()

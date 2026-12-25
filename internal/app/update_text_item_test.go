@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 func newUpdateTestService(t *testing.T) (*PasteService, *storage.Store) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build OpenPaste and install it on this Mac with a stable signing identity.
+# Build HamClip and install it on this Mac with a stable signing identity.
 #
 # macOS ties the Accessibility grant to the app's designated requirement. For
 # an ad-hoc signature that is the hash of one build, so every update silently
@@ -13,13 +13,16 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source "./scripts/macos-app-group.sh"
 
 BUNDLE_ID="com.deepen.openpaste"
-BUILT="dist/macos/OpenPaste.app"
-INSTALLED="/Applications/OpenPaste.app"
+BUILT="dist/macos/HamClip.app"
+INSTALLED="/Applications/HamClip.app"
+# The app's name before HamClip. It shares the bundle identifier and the data,
+# so the two must not run side by side.
+OLD_INSTALLED="/Applications/OpenPaste.app"
 
-IDENTITY="${OPENPASTE_SIGN_IDENTITY:-$(security find-identity -v -p codesigning |
+IDENTITY="${HAMCLIP_SIGN_IDENTITY:-$(security find-identity -v -p codesigning |
   awk '/Developer ID Application|Apple Development/ {print $2; exit}')}"
 if [[ -z "$IDENTITY" ]]; then
-  echo "error: no code signing certificate found; add one in Xcode > Settings > Accounts, or set OPENPASTE_SIGN_IDENTITY" >&2
+  echo "error: no code signing certificate found; add one in Xcode > Settings > Accounts, or set HAMCLIP_SIGN_IDENTITY" >&2
   exit 1
 fi
 
@@ -29,9 +32,9 @@ requirement() {
 
 ./scripts/release-macos.sh --unsigned
 codesign --force --deep --timestamp=none --identifier "$BUNDLE_ID" \
-  --entitlements "$OPENPASTE_ENTITLEMENTS" --sign "$IDENTITY" "$BUILT"
+  --entitlements "$HAMCLIP_ENTITLEMENTS" --sign "$IDENTITY" "$BUILT"
 codesign --verify --deep --strict "$BUILT"
-openpaste_verify_app_group "$BUILT"
+hamclip_verify_app_group "$BUILT"
 
 new_requirement="$(requirement "$BUILT")"
 if [[ -z "$new_requirement" || "$new_requirement" == cdhash* ]]; then
@@ -41,29 +44,35 @@ fi
 old_requirement=""
 if [[ -d "$INSTALLED" ]]; then
   old_requirement="$(requirement "$INSTALLED")"
+elif [[ -d "$OLD_INSTALLED" ]]; then
+  old_requirement="$(requirement "$OLD_INSTALLED")"
 fi
 
-if pkill -TERM -x OpenPaste; then
+for name in HamClip OpenPaste; do
+  pkill -TERM -x "$name" || continue
   for _ in {1..50}; do
-    pgrep -x OpenPaste >/dev/null || break
+    pgrep -x "$name" >/dev/null || break
     sleep 0.1
   done
-  if pgrep -x OpenPaste >/dev/null; then
-    echo "error: OpenPaste is still running; quit it and retry" >&2
+  if pgrep -x "$name" >/dev/null; then
+    echo "error: $name is still running; quit it and retry" >&2
     exit 1
   fi
-fi
+done
 
-STAGED="$(mktemp -d /Applications/.openpaste-install.XXXXXX)"
+STAGED="$(mktemp -d /Applications/.hamclip-install.XXXXXX)"
 trap 'rm -rf "$STAGED"' EXIT
-ditto "$BUILT" "$STAGED/OpenPaste.app"
+ditto "$BUILT" "$STAGED/HamClip.app"
 rm -rf "$INSTALLED"
-mv "$STAGED/OpenPaste.app" "$INSTALLED"
+mv "$STAGED/HamClip.app" "$INSTALLED"
 
 if [[ -n "$old_requirement" && "$old_requirement" != "$new_requirement" ]]; then
   tccutil reset Accessibility "$BUNDLE_ID"
-  echo "The signing identity changed: grant OpenPaste Accessibility access once more."
+  echo "The signing identity changed: grant HamClip Accessibility access once more."
 fi
 
 open "$INSTALLED"
 echo "Installed $INSTALLED"
+if [[ -d "$OLD_INSTALLED" ]]; then
+  echo "Move $OLD_INSTALLED to the Trash: it is the same app under its old name."
+fi

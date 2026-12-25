@@ -81,10 +81,10 @@ func TestParsePinboardID(t *testing.T) {
 }
 
 func TestBlobHash(t *testing.T) {
-	sum := sha256.Sum256([]byte("openpaste"))
+	sum := sha256.Sum256([]byte("hamclip"))
 	wantHex := hex.EncodeToString(sum[:])
 
-	hashed := HashBytes([]byte("openpaste"))
+	hashed := HashBytes([]byte("hamclip"))
 	if hashed.String() != wantHex {
 		t.Fatalf("HashBytes = %q, want %q", hashed, wantHex)
 	}

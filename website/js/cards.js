@@ -96,7 +96,7 @@ function luminance(hex) {
   return r * 0.2126 + g * 0.7152 + b * 0.0722;
 }
 
-const UI_FONT = '-apple-system,"PingFang SC","Segoe UI",OPSans,sans-serif';
+const UI_FONT = '-apple-system,"PingFang SC","Segoe UI",HamClipSans,sans-serif';
 const MONO_FONT = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
 
 export function roundRect(ctx, x, y, w, h, r) {

@@ -1,4 +1,4 @@
-module github.com/DeepenLau/OpenPaste
+module github.com/DeepenLau/HamClip
 
 go 1.27.3
 

@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 var ErrNothingToShare = errors.New("app: nothing to share")
@@ -127,7 +127,7 @@ func shareFileName(title string) string {
 		name = string(runes[:maxShareNameRunes])
 	}
 	if strings.TrimSpace(name) == "" {
-		return "OpenPaste"
+		return "HamClip"
 	}
 	return name
 }

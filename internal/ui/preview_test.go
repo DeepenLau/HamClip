@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
 	mygoui "github.com/egoist/mygo/ui"
 )
 

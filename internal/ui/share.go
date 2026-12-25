@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 )
@@ -26,7 +26,7 @@ type shareMenuEntry struct {
 func resolveShareExportDir() string {
 	cache, err := mygo.App.Path(mygo.PathCache)
 	if err != nil {
-		log.Printf("openpaste: cache dir: %v", err)
+		log.Printf("hamclip: cache dir: %v", err)
 		cache = os.TempDir()
 	}
 	return shareExportDir(cache)
@@ -42,12 +42,12 @@ func shareExportDir(cacheDir string) string {
 func clearShareExports(shareDir, dataDir string) {
 	for _, dir := range []string{shareDir, filepath.Join(dataDir, "share")} {
 		if err := os.RemoveAll(dir); err != nil {
-			log.Printf("openpaste: clear shared files: %v", err)
+			log.Printf("hamclip: clear shared files: %v", err)
 		}
 	}
 }
 
-func (a *openPasteApp) shareServices(ids []domain.ClipItemID) []shareMenuEntry {
+func (a *hamClipApp) shareServices(ids []domain.ClipItemID) []shareMenuEntry {
 	if a.store == nil || a.pasteService == nil {
 		return nil
 	}
@@ -72,7 +72,7 @@ func (a *openPasteApp) shareServices(ids []domain.ClipItemID) []shareMenuEntry {
 		}
 	}
 	if err != nil {
-		log.Printf("openpaste: list sharing services: %v", err)
+		log.Printf("hamclip: list sharing services: %v", err)
 		return nil
 	}
 	out := make([]shareMenuEntry, 0, len(services))
@@ -82,7 +82,7 @@ func (a *openPasteApp) shareServices(ids []domain.ClipItemID) []shareMenuEntry {
 	return out
 }
 
-func (a *openPasteApp) shareIcon(service platform.ShareService) mygoui.MenuIcon {
+func (a *hamClipApp) shareIcon(service platform.ShareService) mygoui.MenuIcon {
 	if icon, ok := a.shareIcons[service.Title]; ok {
 		return icon
 	}
@@ -130,7 +130,7 @@ func shareProbeItems(item domain.ClipCardSummary, thumbPath func(domain.BlobHash
 	return []platform.ShareItem{{Text: item.PreviewText}}
 }
 
-func (a *openPasteApp) handleShareEffect(e domain.EffectShareItems) {
+func (a *hamClipApp) handleShareEffect(e domain.EffectShareItems) {
 	if a.pasteService == nil {
 		return
 	}
@@ -145,7 +145,7 @@ func (a *openPasteApp) handleShareEffect(e domain.EffectShareItems) {
 			})
 		}
 		if err != nil && a.bgCtx.Err() == nil {
-			log.Printf("openpaste: share %d items failed: %v", len(ids), err)
+			log.Printf("hamclip: share %d items failed: %v", len(ids), err)
 		}
 	}()
 }

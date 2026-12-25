@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 const (
@@ -59,7 +59,7 @@ func (s *ImageTextService) Run(ctx context.Context) {
 		id, err := s.store.NextUnreadImage(ctx)
 		if err != nil {
 			if !errors.Is(err, storage.ErrNotFound) && ctx.Err() == nil {
-				log.Printf("openpaste: look for unread images: %v", err)
+				log.Printf("hamclip: look for unread images: %v", err)
 			}
 			select {
 			case <-ctx.Done():
@@ -69,11 +69,11 @@ func (s *ImageTextService) Run(ctx context.Context) {
 		}
 		_, err = s.read(ctx, id)
 		if errors.Is(err, platform.ErrUnsupported) {
-			log.Printf("openpaste: images cannot be found by their text: %v", err)
+			log.Printf("hamclip: images cannot be found by their text: %v", err)
 			return
 		}
 		if err != nil && !errors.Is(err, storage.ErrNotFound) && ctx.Err() == nil {
-			log.Printf("openpaste: read image text: %v", err)
+			log.Printf("hamclip: read image text: %v", err)
 		}
 		_ = sleep(ctx, s.pause)
 	}
@@ -106,7 +106,7 @@ func (s *ImageTextService) read(ctx context.Context, id domain.ClipItemID) (stri
 	}
 	if err != nil {
 		// Recorded as having no text, or it would be tried for ever.
-		log.Printf("openpaste: no text read from image %s: %v", id, err)
+		log.Printf("hamclip: no text read from image %s: %v", id, err)
 	}
 	return text, s.store.SetImageText(ctx, id, item.ContentHash, text)
 }

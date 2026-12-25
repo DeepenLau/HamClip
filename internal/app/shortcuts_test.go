@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 type shortcutsFixture struct {

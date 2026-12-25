@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 func main() {
@@ -22,7 +22,7 @@ func main() {
 		dataDir string
 		count   int
 	)
-	flag.StringVar(&dataDir, "data-dir", "", "target OpenPaste data directory")
+	flag.StringVar(&dataDir, "data-dir", "", "target HamClip data directory")
 	flag.IntVar(&count, "count", 10000, "number of clip items to seed")
 	flag.Parse()
 
@@ -210,11 +210,11 @@ func buildSeedInputs(apps []domain.SourceApp, count int, nowMs int64) []storage.
 
 		switch kind {
 		case domain.KindLink:
-			rawURL := fmt.Sprintf("https://docs.openpaste.dev/items/%05d", i)
+			rawURL := fmt.Sprintf("https://docs.hamclip.dev/items/%05d", i)
 			plain = rawURL
 			meta.Link = &domain.LinkMeta{
 				URL:       rawURL,
-				Host:      "docs.openpaste.dev",
+				Host:      "docs.hamclip.dev",
 				PageTitle: fmt.Sprintf("%s (%s #%05d)", zh, en, i),
 			}
 		case domain.KindColor:

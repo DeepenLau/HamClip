@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Deterministic verification harness for OpenPaste (MyGo plugins/automation).
+"""Deterministic verification harness for HamClip (MyGo plugins/automation).
 
-Starts an isolated e2e-tagged OpenPaste build, checks health, drives the app
+Starts an isolated e2e-tagged HamClip build, checks health, drives the app
 over MYGO_AUTOMATION Unix domain socket, captures screenshots and accessibility
 trees, verifies macOS UIElement/non-activating behavior, and tears down only
 the PID it started while preserving proof artifacts.
@@ -21,9 +21,9 @@ import time
 import uuid
 from pathlib import Path
 
-STATE_ROOT = Path("/tmp/openpaste-verify-runs")
-ARTIFACTS_ROOT = Path("/tmp/openpaste-verify-artifacts")
-DEFAULT_GOTOOLCHAIN = os.environ.get("OPENPASTE_GOTOOLCHAIN", "go1.27.4")
+STATE_ROOT = Path("/tmp/hamclip-verify-runs")
+ARTIFACTS_ROOT = Path("/tmp/hamclip-verify-artifacts")
+DEFAULT_GOTOOLCHAIN = os.environ.get("HAMCLIP_GOTOOLCHAIN", "go1.27.4")
 
 
 def repo_root() -> Path:
@@ -141,10 +141,10 @@ def cmd_launch(args: argparse.Namespace) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     artifacts_dir.mkdir(parents=True, exist_ok=True)
 
-    bin_path = run_dir / "openpaste-e2e"
+    bin_path = run_dir / "hamclip-e2e"
     data_dir = Path(args.data_dir) if args.data_dir else (run_dir / "data")
     data_dir.mkdir(parents=True, exist_ok=True)
-    sock_path = Path(f"/tmp/openpaste-verify-{run_id}.sock")
+    sock_path = Path(f"/tmp/hamclip-verify-{run_id}.sock")
     log_path = run_dir / "app.log"
     if sock_path.exists():
         sock_path.unlink()
@@ -152,7 +152,7 @@ def cmd_launch(args: argparse.Namespace) -> None:
     env = go_env()
     t0 = time.monotonic()
     subprocess.check_call(
-        ["go", "build", "-tags", "e2e", "-o", str(bin_path), "./cmd/openpaste"],
+        ["go", "build", "-tags", "e2e", "-o", str(bin_path), "./cmd/hamclip"],
         cwd=str(root),
         env=env,
     )
@@ -160,7 +160,7 @@ def cmd_launch(args: argparse.Namespace) -> None:
 
     app_env = env.copy()
     app_env["MYGO_AUTOMATION"] = str(sock_path)
-    app_env["OPENPASTE_DATA_DIR"] = str(data_dir)
+    app_env["HAMCLIP_DATA_DIR"] = str(data_dir)
     if not args.with_onboarding:
         settings_path = data_dir / "settings.json"
         if not settings_path.exists():
@@ -182,8 +182,8 @@ def cmd_launch(args: argparse.Namespace) -> None:
         if proc.poll() is not None:
             log_text = log_path.read_text(encoding="utf-8", errors="replace").strip()
             sys.exit(
-                f"error: openpaste exited early with code {proc.returncode} "
-                f"(another OpenPaste instance may hold the single-instance lock). log={log_text!r}"
+                f"error: hamclip exited early with code {proc.returncode} "
+                f"(another HamClip instance may hold the single-instance lock). log={log_text!r}"
             )
         if sock_path.exists():
             try:
@@ -276,10 +276,10 @@ def cmd_doctor(args: argparse.Namespace) -> None:
 
 
 def cmd_summon(args: argparse.Namespace) -> None:
-    """Trigger OpenPaste's real OnSecondInstance user path by launching the built binary once."""
+    """Trigger HamClip's real OnSecondInstance user path by launching the built binary once."""
     st = load_state(args.run_id)
     if not pid_alive(st["pid"]):
-        sys.exit(f"error: primary openpaste pid={st['pid']} is not running")
+        sys.exit(f"error: primary hamclip pid={st['pid']} is not running")
     front_before = macos_frontmost_app()
     t0 = time.monotonic()
     res = subprocess.run([st["binPath"]], capture_output=True, text=True, timeout=5)
@@ -449,12 +449,12 @@ def cmd_cleanup(args: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="control-openpaste")
+    p = argparse.ArgumentParser(prog="control-hamclip")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    pl = sub.add_parser("launch", help="Build -tags e2e binary and launch isolated OpenPaste instance")
+    pl = sub.add_parser("launch", help="Build -tags e2e binary and launch isolated HamClip instance")
     pl.add_argument("--run-id", default="", help="Optional deterministic run ID")
-    pl.add_argument("--data-dir", default="", help="Optional OPENPASTE_DATA_DIR (defaults to isolated run dir)")
+    pl.add_argument("--data-dir", default="", help="Optional HAMCLIP_DATA_DIR (defaults to isolated run dir)")
     pl.add_argument("--with-onboarding", action="store_true", help="Allow first-run onboarding window to open")
     pl.add_argument("--artifacts-dir", default="", help="Optional directory to preserve proof artifacts")
     pl.add_argument("--timeout", type=float, default=10.0)
@@ -468,7 +468,7 @@ def build_parser() -> argparse.ArgumentParser:
     ps.add_argument("--run-id", required=True)
     ps.set_defaults(func=cmd_summon)
 
-    pw = sub.add_parser("windows", help="List OpenPaste windows via automation socket")
+    pw = sub.add_parser("windows", help="List HamClip windows via automation socket")
     pw.add_argument("--run-id", required=True)
     pw.set_defaults(func=cmd_windows)
 

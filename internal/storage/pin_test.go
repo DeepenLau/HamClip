@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 type lockFixture struct {

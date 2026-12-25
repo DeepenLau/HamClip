@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -93,11 +93,11 @@ func TestPinningToLockedPinboardOffersCopyAndMove(t *testing.T) {
 	}
 }
 
-// TestLockScreenshots writes pictures to OPENPASTE_QUEUE_SHOTS, if set.
+// TestLockScreenshots writes pictures to HAMCLIP_QUEUE_SHOTS, if set.
 func TestLockScreenshots(t *testing.T) {
-	dir := os.Getenv("OPENPASTE_QUEUE_SHOTS")
+	dir := os.Getenv("HAMCLIP_QUEUE_SHOTS")
 	if dir == "" {
-		t.Skip("OPENPASTE_QUEUE_SHOTS is not set")
+		t.Skip("HAMCLIP_QUEUE_SHOTS is not set")
 	}
 	for _, locale := range []app.LocaleChoice{app.LocaleZhHans, app.LocaleEn} {
 		h := newLockHarness(t, locale)

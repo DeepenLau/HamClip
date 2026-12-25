@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 )
 
 // shortcutSlot is one of the shortcuts the user can record.
@@ -158,7 +158,7 @@ func (g *globalShortcuts) claim(slot shortcutSlot) {
 		return
 	}
 	if err := g.register(acc, g.actions[slot]); err != nil {
-		log.Printf("openpaste: global shortcut %q unavailable: %v", acc, err)
+		log.Printf("hamclip: global shortcut %q unavailable: %v", acc, err)
 		return
 	}
 	g.live[slot] = acc

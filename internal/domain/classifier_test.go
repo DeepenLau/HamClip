@@ -100,8 +100,8 @@ func TestStripHTML(t *testing.T) {
 	}{
 		{
 			name: "inline tags and entities",
-			html: `<p>Hello <b>OpenPaste</b> &amp; &lt;friends&gt;!</p>`,
-			want: "Hello OpenPaste & <friends>!",
+			html: `<p>Hello <b>HamClip</b> &amp; &lt;friends&gt;!</p>`,
+			want: "Hello HamClip & <friends>!",
 		},
 		{
 			name: "block tags create line breaks",
@@ -248,7 +248,7 @@ func TestClassifyPriorityAndKinds(t *testing.T) {
 	t.Run("link from non-file URIList", func(t *testing.T) {
 		got := Classify(ClipboardProbe{
 			Formats: []string{"text/uri-list"},
-			URIList: []string{"# bookmarks", "https://github.com/DeepenLau/OpenPaste"},
+			URIList: []string{"# bookmarks", "https://github.com/DeepenLau/HamClip"},
 		})
 		if !got.Valid || got.Kind != KindLink || got.Metadata.Link == nil || got.Metadata.Link.Host != "github.com" {
 			t.Fatalf("unexpected link clip: %+v", got)

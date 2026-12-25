@@ -6,16 +6,16 @@ import (
 	"math"
 	"strings"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
 const previewEdgeMargin = 24
 
-func (a *openPasteApp) previewWindow() *mygo.Window {
+func (a *hamClipApp) previewWindow() *mygo.Window {
 	a.panelMu.RLock()
 	defer a.panelMu.RUnlock()
 	if a.closed {
@@ -24,7 +24,7 @@ func (a *openPasteApp) previewWindow() *mygo.Window {
 	return a.previewWin
 }
 
-func (a *openPasteApp) previewTargetItem() (domain.ClipCardSummary, bool) {
+func (a *hamClipApp) previewTargetItem() (domain.ClipCardSummary, bool) {
 	id := a.state.Modal.TargetClipID
 	for _, item := range a.state.Items {
 		if item.ID == id {
@@ -34,7 +34,7 @@ func (a *openPasteApp) previewTargetItem() (domain.ClipCardSummary, bool) {
 	return domain.ClipCardSummary{}, false
 }
 
-func (a *openPasteApp) previewView(c *mygoui.Context) {
+func (a *hamClipApp) previewView(c *mygoui.Context) {
 	item, _ := a.previewTargetItem()
 	var blobs *storage.BlobStore
 	if a.store != nil {
@@ -54,7 +54,7 @@ func (a *openPasteApp) previewView(c *mygoui.Context) {
 
 // syncPreviewWindow opens, moves or closes the popover to match the modal
 // state. It is the single place either happens.
-func (a *openPasteApp) syncPreviewWindow() {
+func (a *hamClipApp) syncPreviewWindow() {
 	if !a.state.Modal.ShowsPreview() {
 		a.closePreviewWindow()
 		return
@@ -91,7 +91,7 @@ func (a *openPasteApp) syncPreviewWindow() {
 	a.panelMu.Unlock()
 }
 
-func (a *openPasteApp) closePreviewWindow() {
+func (a *hamClipApp) closePreviewWindow() {
 	win := a.previewWindow()
 	if win == nil {
 		return
@@ -108,7 +108,7 @@ func (a *openPasteApp) closePreviewWindow() {
 // click, the app deactivating, or the parent going away. It never prevents
 // the close, because refusing AppKit's popoverShouldClose breaks
 // outside-click dismissal permanently.
-func (a *openPasteApp) onPreviewWindowClosed() {
+func (a *hamClipApp) onPreviewWindowClosed() {
 	if a.previewClosing {
 		return
 	}
@@ -131,7 +131,7 @@ func (a *openPasteApp) onPreviewWindowClosed() {
 	})
 }
 
-func (a *openPasteApp) previewSize() (int, int) {
+func (a *hamClipApp) previewSize() (int, int) {
 	width := previewWidth
 	height := previewHeight
 	if a.panelWidth > 0 {
@@ -146,7 +146,7 @@ func (a *openPasteApp) previewSize() (int, int) {
 // previewAnchor is the target card's box in the panel's content area,
 // clamped to the panel so a card scrolled half out of view still anchors
 // the popover inside it.
-func (a *openPasteApp) previewAnchor() mygo.Rectangle {
+func (a *hamClipApp) previewAnchor() mygo.Rectangle {
 	rect := a.focusedCardRect
 	if a.focusedCardID != a.state.Modal.TargetClipID || rect.W <= 0 {
 		return mygo.Rectangle{
@@ -177,7 +177,7 @@ func (a *openPasteApp) previewAnchor() mygo.Rectangle {
 	}
 }
 
-func (a *openPasteApp) applyPreviewAnchor(win *mygo.Window) {
+func (a *hamClipApp) applyPreviewAnchor(win *mygo.Window) {
 	anchor := a.previewAnchor()
 	if anchor == a.appliedAnchor {
 		return
@@ -188,7 +188,7 @@ func (a *openPasteApp) applyPreviewAnchor(win *mygo.Window) {
 
 // noteFocusedCardBounds keeps the popover's arrow on its card as the strip
 // scrolls or a new capture shifts the cards.
-func (a *openPasteApp) noteFocusedCardBounds(id domain.ClipItemID, rect mygoui.Rect) {
+func (a *hamClipApp) noteFocusedCardBounds(id domain.ClipItemID, rect mygoui.Rect) {
 	if a.focusedCardID == id && a.focusedCardRect == rect {
 		return
 	}
@@ -199,7 +199,7 @@ func (a *openPasteApp) noteFocusedCardBounds(id domain.ClipItemID, rect mygoui.R
 	}
 }
 
-func (a *openPasteApp) handleLoadPreviewEffect(e domain.EffectLoadPreview) {
+func (a *hamClipApp) handleLoadPreviewEffect(e domain.EffectLoadPreview) {
 	if a.store == nil {
 		return
 	}
@@ -209,7 +209,7 @@ func (a *openPasteApp) handleLoadPreviewEffect(e domain.EffectLoadPreview) {
 		item, err := a.store.GetClipItem(ctx, itemID)
 		cancel()
 		if err != nil && a.bgCtx.Err() == nil {
-			log.Printf("openpaste: load preview for %s failed: %v", itemID, err)
+			log.Printf("hamclip: load preview for %s failed: %v", itemID, err)
 		}
 
 		win := a.window()
@@ -261,7 +261,7 @@ func previewTextForItem(item domain.ClipItem) string {
 	return item.PreviewText
 }
 
-func (a *openPasteApp) handleUpdateClipTextEffect(e domain.EffectUpdateClipText) {
+func (a *hamClipApp) handleUpdateClipTextEffect(e domain.EffectUpdateClipText) {
 	if a.pasteService == nil {
 		return
 	}
@@ -274,7 +274,7 @@ func (a *openPasteApp) handleUpdateClipTextEffect(e domain.EffectUpdateClipText)
 
 // handleRotateImageEffect reloads the preview even after a failure, so a
 // popover still open goes back to showing what is stored.
-func (a *openPasteApp) handleRotateImageEffect(e domain.EffectRotateImage) {
+func (a *hamClipApp) handleRotateImageEffect(e domain.EffectRotateImage) {
 	if a.pasteService == nil {
 		return
 	}
@@ -283,7 +283,7 @@ func (a *openPasteApp) handleRotateImageEffect(e domain.EffectRotateImage) {
 		err := a.pasteService.RotateImageItem(ctx, e.ItemID, e.QuarterTurns)
 		cancel()
 		if err != nil && a.bgCtx.Err() == nil {
-			log.Printf("openpaste: rotate image %s failed: %v", e.ItemID, err)
+			log.Printf("hamclip: rotate image %s failed: %v", e.ItemID, err)
 		}
 		win := a.window()
 		if win == nil {

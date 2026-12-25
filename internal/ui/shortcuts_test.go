@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -24,13 +24,13 @@ func sampleShortcutItems(nowMs int64) []domain.ClipCardSummary {
 		{
 			ID:          "clip-2",
 			Kind:        domain.KindLink,
-			CustomTitle: "OpenPaste Docs",
+			CustomTitle: "HamClip Docs",
 			PreviewText: "https://example.com/docs",
 			Metadata: domain.ClipMetadata{
 				Link: &domain.LinkMeta{
 					URL:       "https://example.com/docs",
 					Host:      "example.com",
-					PageTitle: "OpenPaste Documentation",
+					PageTitle: "HamClip Documentation",
 				},
 			},
 			UpdatedAtMs: nowMs - 20_000,
@@ -312,7 +312,7 @@ func TestSearchFocusTabEnterAndDirectTypeToSearch(t *testing.T) {
 
 func TestAccessibilityNoticeCTAButton(t *testing.T) {
 	h := newShortcutHarness(true, app.DefaultSettings())
-	h.state.Notice = "Copied. Allow OpenPaste to paste it for you?"
+	h.state.Notice = "Copied. Allow HamClip to paste it for you?"
 	h.state.ShowAccessibilityCTA = false
 	h.tester.Frame()
 
@@ -433,7 +433,7 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 		h := newShortcutHarness(true, app.DefaultSettings())
 		h.clearActions()
 
-		if err := h.tester.Click("OpenPaste Docs"); err != nil {
+		if err := h.tester.Click("HamClip Docs"); err != nil {
 			t.Fatalf("click card title: %v", err)
 		}
 		want := []domain.PanelAction{
@@ -496,7 +496,7 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 
 		h.state.Visible = true
 		h.tester.Frame()
-		if err := h.tester.RightClick("OpenPaste Documentation"); err != nil {
+		if err := h.tester.RightClick("HamClip Documentation"); err != nil {
 			t.Fatalf("RightClick link card: %v", err)
 		}
 		h.clearActions()
@@ -511,7 +511,7 @@ func TestCardClickTitleDoubleClickAndContextMenu(t *testing.T) {
 			t.Fatalf("Open actions = %#v, want %#v", h.actions, wantOpen)
 		}
 
-		if err := h.tester.RightClick("OpenPaste Documentation"); err != nil {
+		if err := h.tester.RightClick("HamClip Documentation"); err != nil {
 			t.Fatalf("RightClick link card for pin: %v", err)
 		}
 		h.clearActions()

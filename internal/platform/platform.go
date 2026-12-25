@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 var (
@@ -23,7 +23,7 @@ type FrontmostAppProvider interface {
 	FrontmostApp() (FrontmostAppInfo, error)
 }
 
-// AccessibilityChecker tells whether OpenPaste may press the paste keys in
+// AccessibilityChecker tells whether HamClip may press the paste keys in
 // other apps. macOS keeps that permission with Accessibility.
 type AccessibilityChecker interface {
 	// HasAccessibility is about every app.

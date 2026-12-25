@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 func TestNewSystemNonNil(t *testing.T) {

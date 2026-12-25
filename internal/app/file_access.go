@@ -6,8 +6,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 // maxOpenFileClips bounds the clips whose files are held open: the system
@@ -48,7 +48,7 @@ func (f *FileAccess) Remember(ctx context.Context, id domain.ClipItemID, paths [
 	for _, path := range paths {
 		data, err := f.bookmarks.Create(path)
 		if err != nil {
-			log.Printf("openpaste: a copied file will not be readable after a restart: %v", err)
+			log.Printf("hamclip: a copied file will not be readable after a restart: %v", err)
 			continue
 		}
 		made = append(made, storage.FileBookmark{Path: path, Data: data})
@@ -57,7 +57,7 @@ func (f *FileAccess) Remember(ctx context.Context, id domain.ClipItemID, paths [
 		return
 	}
 	if err := f.store.PutFileBookmarks(ctx, id, made); err != nil {
-		log.Printf("openpaste: store access to copied files: %v", err)
+		log.Printf("hamclip: store access to copied files: %v", err)
 	}
 }
 
@@ -74,7 +74,7 @@ func (f *FileAccess) Restore(ctx context.Context, id domain.ClipItemID) {
 	}
 	stored, err := f.store.FileBookmarks(ctx, id)
 	if err != nil {
-		log.Printf("openpaste: read access to copied files: %v", err)
+		log.Printf("hamclip: read access to copied files: %v", err)
 		return
 	}
 	var releases []func()
@@ -85,7 +85,7 @@ func (f *FileAccess) Restore(ctx context.Context, id domain.ClipItemID) {
 		}
 		release, data, err := f.bookmarks.Open(b.Data)
 		if err != nil {
-			log.Printf("openpaste: a copied file cannot be read anymore: %v", err)
+			log.Printf("hamclip: a copied file cannot be read anymore: %v", err)
 			continue
 		}
 		releases = append(releases, release)
@@ -95,7 +95,7 @@ func (f *FileAccess) Restore(ctx context.Context, id domain.ClipItemID) {
 	}
 	if len(renewed) > 0 {
 		if err := f.store.PutFileBookmarks(ctx, id, renewed); err != nil {
-			log.Printf("openpaste: renew access to copied files: %v", err)
+			log.Printf("hamclip: renew access to copied files: %v", err)
 		}
 	}
 	// A clip without readable files is held too, so as not to look again.

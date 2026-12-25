@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -145,7 +145,7 @@ func TestLinkMetaFetcherParsesMetadataAndStoresBlobs(t *testing.T) {
   <!-- <title>Commented Out Title</title> -->
   <script>var s = "<title>Script Title</title>";</script>
   <title>Fallback &amp; Title</title>
-  <meta content="OpenPaste   Docs &amp; Guide" property="og:title">
+  <meta content="HamClip   Docs &amp; Guide" property="og:title">
   <meta property="og:image" content="/assets/preview.png">
   <link rel="shortcut icon" href="../icons/fav.png">
 </head>
@@ -196,8 +196,8 @@ func TestLinkMetaFetcherParsesMetadataAndStoresBlobs(t *testing.T) {
 	if got.Metadata.Link == nil {
 		t.Fatal("expected Link metadata")
 	}
-	if got.Metadata.Link.PageTitle != "OpenPaste Docs & Guide" {
-		t.Errorf("PageTitle = %q, want %q", got.Metadata.Link.PageTitle, "OpenPaste Docs & Guide")
+	if got.Metadata.Link.PageTitle != "HamClip Docs & Guide" {
+		t.Errorf("PageTitle = %q, want %q", got.Metadata.Link.PageTitle, "HamClip Docs & Guide")
 	}
 	if got.Metadata.Link.FaviconHash != domain.HashBytes(faviconPNG) {
 		t.Errorf("FaviconHash = %q, want %q", got.Metadata.Link.FaviconHash, domain.HashBytes(faviconPNG))

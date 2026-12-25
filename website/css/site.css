@@ -1,4 +1,4 @@
-@font-face{font-family:OPSans;src:url(../fonts/opsans.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:block}
+@font-face{font-family:HamClipSans;src:url(../fonts/hamclip-sans.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:block}
 /* Every ground comes from the app icon: its blue, the cheeks and the night of its dark version. A section picks one with data-tone; js/main.js
    reads --bg (six-digit hex) and paints it behind the cards. */
 :root{--gut:clamp(20px,4.6vw,72px)}
@@ -20,7 +20,7 @@
 
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;overflow-x:clip;background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--fg);font:500 17px/1.75 OPSans,"PingFang SC",sans-serif;line-break:strict;-webkit-font-smoothing:antialiased;transition:background-color .35s ease,color .35s ease}
+body{margin:0;background:var(--bg);color:var(--fg);font:500 17px/1.75 HamClipSans,"PingFang SC",sans-serif;line-break:strict;-webkit-font-smoothing:antialiased;transition:background-color .35s ease,color .35s ease}
 h1,h2,p,pre{margin:0}a{color:inherit}button{font:inherit;color:inherit}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
 /* No WebGL2, or its context was lost: the canvas would only sit there empty. */
@@ -80,7 +80,7 @@ h1{font-size:clamp(46px,6.8vw,124px)}h2{font-size:clamp(34px,4.9vw,86px)}
 .bar i{width:8px;height:8px;border-radius:4px;background:var(--d)}.bar b{font-weight:700}
 
 .key{all:unset;pointer-events:auto;cursor:pointer;margin-top:28px;width:210px;height:150px;border-radius:30px;background:var(--key-bg);color:#24170E;display:grid;place-content:center;text-align:center;font:700 58px/1 -apple-system,"Segoe UI",sans-serif;box-shadow:0 12px 0 var(--key-sh),0 18px 34px rgba(0,0,0,.16);transition:transform .09s,background .3s,color .3s,box-shadow .2s}
-.key small{font:600 15px/1 OPSans,sans-serif;margin-top:14px;opacity:.75}
+.key small{font:600 15px/1 HamClipSans,sans-serif;margin-top:14px;opacity:.75}
 .key:active{transform:translateY(9px);box-shadow:0 3px 0 var(--key-sh),0 6px 14px rgba(0,0,0,.12)}
 .key:focus-visible{outline:3px solid var(--fg);outline-offset:5px}
 

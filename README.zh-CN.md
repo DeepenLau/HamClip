@@ -1,6 +1,6 @@
 <div align="center">
 
-# OpenPaste
+# HamClip
 
 **复制过的内容，一个快捷键就能找回来。**<br>
 免费开源的剪贴板管理器，历史记录只存在你自己的电脑上。
@@ -11,26 +11,26 @@
 
 [English](README.md) · **简体中文**
 
-[**试用 macOS 测试版**](https://testflight.apple.com/join/7NVwzHEY) · [官网](https://openpaste.deepen.dev) · [功能](#功能) · [快捷键](#快捷键) · [隐私](#隐私) · [从源码构建](#从源码构建)
+[**试用 macOS 测试版**](https://testflight.apple.com/join/7NVwzHEY) · [官网](https://hamclip.deepen.dev) · [功能](#功能) · [快捷键](#快捷键) · [隐私](#隐私) · [从源码构建](#从源码构建)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-  <img alt="OpenPaste 面板：一排卡片，内容有文本、代码、图片、链接和颜色" src="docs/images/panel-light.png">
+  <img alt="HamClip 面板：一排卡片，内容有文本、代码、图片、链接和颜色" src="docs/images/panel-light.png">
 </picture>
 
 </div>
 
-按 `⇧⌘V`，复制过的内容会以一排卡片出现在屏幕底部。选中一张，OpenPaste 就把它粘贴到你正在用的应用里，那个应用始终不会失去焦点。
+按 `⇧⌘V`，复制过的内容会以一排卡片出现在屏幕底部。选中一张，HamClip 就把它粘贴到你正在用的应用里，那个应用始终不会失去焦点。
 
 ## 安装
 
 **macOS 14 及以上。** 测试版在 TestFlight 上免费提供。
 
 1. 从 App Store 安装苹果的 [TestFlight](https://apps.apple.com/app/testflight/id899247664)。
-2. 打开 [OpenPaste 测试版](https://testflight.apple.com/join/7NVwzHEY)，点**安装**。
+2. 打开 [HamClip 测试版](https://testflight.apple.com/join/7NVwzHEY)，点**安装**。
 3. 随便复制点什么，再按 `⇧⌘V`。
 
-第一次选择卡片时，OpenPaste 会请求允许它替你粘贴。不允许也能用，只是选中卡片后内容只会复制到剪贴板，要自己粘贴。
+第一次选择卡片时，HamClip 会请求允许它替你粘贴。不允许也能用，只是选中卡片后内容只会复制到剪贴板，要自己粘贴。
 
 <details>
 <summary>这项权限在 macOS 的哪里</summary>
@@ -43,7 +43,7 @@
 | 27 | **设备控制和数据访问** |
 | 27.3 及以上 | 英文名为 **System & App Protection Override** |
 
-如果只想复制、不要自动粘贴，在 OpenPaste 设置里关掉**直接粘贴**。
+如果只想复制、不要自动粘贴，在 HamClip 设置里关掉**直接粘贴**。
 
 </details>
 
@@ -70,7 +70,7 @@
 
 **配合系统**
 
-- **和其他应用配合。** 可以把卡片拖出去，通过 macOS 共享菜单发送，或在“快捷指令”里使用 OpenPaste 的操作。
+- **和其他应用配合。** 可以把卡片拖出去，通过 macOS 共享菜单发送，或在“快捷指令”里使用 HamClip 的操作。
 - **外观和语言。** 支持浅色和深色外观、英文和简体中文，快捷键可以修改。
 
 <div align="center">
@@ -131,41 +131,41 @@
 **macOS**
 
 ```bash
-git clone https://github.com/DeepenLau/OpenPaste.git
-cd OpenPaste
+git clone https://github.com/DeepenLau/HamClip.git
+cd HamClip
 ./scripts/release-macos.sh --unsigned
 open dist/macos
 ```
 
-把 `OpenPaste.app` 拖到“应用程序”里再打开。macOS 的粘贴权限和应用签名绑定，所以每次重新构建未签名版本后都要再授权一次。“快捷指令”的操作需要完整安装 Xcode 才能构建。没有 Xcode 时，脚本会给出警告并跳过这部分。
+把 `HamClip.app` 拖到“应用程序”里再打开。macOS 的粘贴权限和应用签名绑定，所以每次重新构建未签名版本后都要再授权一次。“快捷指令”的操作需要完整安装 Xcode 才能构建。没有 Xcode 时，脚本会给出警告并跳过这部分。
 
 **Windows**
 
 ```powershell
-git clone https://github.com/DeepenLau/OpenPaste.git
-cd OpenPaste
+git clone https://github.com/DeepenLau/HamClip.git
+cd HamClip
 $env:CGO_ENABLED = "0"
-go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
-.\OpenPaste.exe
+go build -ldflags "-H=windowsgui" -o HamClip.exe ./cmd/hamclip
+.\HamClip.exe
 ```
 
 ## 开发
 
-OpenPaste 用纯 Go 编写，不使用 cgo。界面由 [MyGo](https://github.com/egoist/mygo) 在 GPU 上绘制，存储使用 [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) 和 FTS5。
+HamClip 用纯 Go 编写，不使用 cgo。界面由 [MyGo](https://github.com/egoist/mygo) 在 GPU 上绘制，存储使用 [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) 和 FTS5。
 
 ```bash
 export CGO_ENABLED=0
-go run ./cmd/openpaste   # 从源码运行
+go run ./cmd/hamclip   # 从源码运行
 go test ./...            # 运行测试
 go vet ./...
-GOOS=windows go build -o /dev/null ./cmd/openpaste   # 检查 Windows 版能否编译
+GOOS=windows go build -o /dev/null ./cmd/hamclip   # 检查 Windows 版能否编译
 ```
 
-OpenPaste 同时只能运行一份，所以要先退出已安装的版本。把 `OPENPASTE_DATA_DIR` 设为一个临时文件夹，测试时就不会动到你真实的历史记录。
+HamClip 同时只能运行一份，所以要先退出已安装的版本。把 `HAMCLIP_DATA_DIR` 设为一个临时文件夹，测试时就不会动到你真实的历史记录。
 
 | 路径 | 内容 |
 |---|---|
-| `cmd/openpaste` | 程序入口 |
+| `cmd/hamclip` | 程序入口 |
 | `internal/domain` | 核心类型和状态逻辑，不依赖界面 |
 | `internal/storage` | SQLite、搜索索引和文件存储，不依赖界面 |
 | `internal/app` | 剪贴板记录、粘贴、链接预览和设置 |
@@ -173,7 +173,7 @@ OpenPaste 同时只能运行一份，所以要先退出已安装的版本。把 
 | `internal/ui` | 面板、设置、新手引导和翻译 |
 | `packaging` | macOS 权限声明，以及“快捷指令”操作用的 Swift 库 |
 | `scripts` | 发布、本机安装和性能测试脚本 |
-| `website` | 官网 openpaste.deepen.dev |
+| `website` | 官网 hamclip.deepen.dev |
 
 架构和数据库设计见[技术设计文档](docs/tech-design-p0.md)。
 
@@ -187,7 +187,7 @@ OpenPaste 同时只能运行一份，所以要先退出已安装的版本。把 
 
 ## 参与贡献
 
-欢迎反馈问题和提交 PR。改动较大时，请先[开一个 issue](https://github.com/DeepenLau/OpenPaste/issues)，商量好做法再动手。
+欢迎反馈问题和提交 PR。改动较大时，请先[开一个 issue](https://github.com/DeepenLau/HamClip/issues)，商量好做法再动手。
 
 提交 PR 之前：
 
@@ -196,7 +196,7 @@ OpenPaste 同时只能运行一份，所以要先退出已安装的版本。把 
 3. 新增界面文字时，英文和简体中文都要写。
 4. 图标、音效和图片只用原创的，不要提交证书或密钥。
 
-发现安全问题请通过[私密报告表单](https://github.com/DeepenLau/OpenPaste/security/advisories/new)告诉我们，不要开公开的 issue。
+发现安全问题请通过[私密报告表单](https://github.com/DeepenLau/HamClip/security/advisories/new)告诉我们，不要开公开的 issue。
 
 ## 许可证
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build or verify fonts/opsans.woff2, the Noto Sans SC subset the site ships.
+"""Build or verify fonts/hamclip-sans.woff2, the Noto Sans SC subset the site ships.
 
 Build:  subset-font.py --font /path/to/NotoSansSC.ttf
 Check:  subset-font.py --check
@@ -19,7 +19,7 @@ import tempfile
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent
-FONT = SITE / 'fonts' / 'opsans.woff2'
+FONT = SITE / 'fonts' / 'hamclip-sans.woff2'
 
 # Deliberately system-font: modifier keys and arrows.
 SYSTEM_FONT_CHARS = set('⇧⌘⌥⌃↩←→')

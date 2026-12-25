@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"github.com/DeepenLau/OpenPaste/internal/ui"
+	"github.com/DeepenLau/HamClip/internal/ui"
 )
 
 func main() {

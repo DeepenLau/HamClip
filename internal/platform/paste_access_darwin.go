@@ -19,7 +19,7 @@ const (
 	hidAccessUnknown    uint32 = 2
 )
 
-// darwinPasteAccess answers whether OpenPaste may press ⌘V in other apps.
+// darwinPasteAccess answers whether HamClip may press ⌘V in other apps.
 //
 // It asks for sending keys only, which is less than Accessibility and is open
 // to sandboxed apps. The answer about that stays what it was when the app
@@ -175,7 +175,7 @@ func (darwinSystem) RequestAccessibility() bool {
 }
 
 // ChoosesPasteTargets reports whether this macOS lets the user allow pasting
-// into single apps, and leaves it to them to add OpenPaste to the list.
+// into single apps, and leaves it to them to add HamClip to the list.
 func ChoosesPasteTargets() bool {
 	access, err := loadDarwinPasteAccess()
 	return err == nil && access.trusted != nil

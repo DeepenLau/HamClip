@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -202,7 +202,7 @@ func modifierKeycaps(choice app.ModifierChoice, key, goos string) []string {
 }
 
 // shortcutKeycaps spells a stored shortcut, or shows it as it is when it is
-// not one OpenPaste can read.
+// not one HamClip can read.
 func shortcutKeycaps(raw, goos string) []string {
 	if strings.TrimSpace(raw) == "" {
 		return nil

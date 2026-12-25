@@ -6,9 +6,9 @@ import (
 	"log"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +24,7 @@ var askSystem = platform.Authenticate
 
 // authenticate asks for the user, with the panel staying up behind the
 // system's dialog.
-func (a *openPasteApp) authenticate() {
+func (a *hamClipApp) authenticate() {
 	if a.authenticating {
 		return
 	}
@@ -49,7 +49,7 @@ func (a *openPasteApp) authenticate() {
 			case errors.Is(err, platform.ErrUnsupported):
 				a.dispatch(domain.ActionSetNotice{Text: i18n.T(a.currentLang(), i18n.KeyLockUnsupported)})
 			case err != nil && !errors.Is(err, platform.ErrAuthRefused):
-				log.Printf("openpaste: authenticate: %v", err)
+				log.Printf("hamclip: authenticate: %v", err)
 			}
 			if a.state.Visible {
 				panel.Show()
@@ -58,7 +58,7 @@ func (a *openPasteApp) authenticate() {
 	}()
 }
 
-func (a *openPasteApp) handleSetPinboardLocked(e domain.EffectSetPinboardLocked) {
+func (a *hamClipApp) handleSetPinboardLocked(e domain.EffectSetPinboardLocked) {
 	notice := ""
 	if e.Locked {
 		notice = i18n.Tf(a.currentLang(), i18n.KeyLockDone, e.Name)
@@ -69,7 +69,7 @@ func (a *openPasteApp) handleSetPinboardLocked(e domain.EffectSetPinboardLocked)
 }
 
 // syncRelock locks pinboards again some time after the panel went away.
-func (a *openPasteApp) syncRelock() {
+func (a *hamClipApp) syncRelock() {
 	if !a.state.Unlocked || a.state.Visible {
 		if a.relock != nil {
 			a.relock.Stop()

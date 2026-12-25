@@ -9,7 +9,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 func encodeTestPNG(t *testing.T, img image.Image) []byte {

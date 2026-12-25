@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -363,7 +363,7 @@ func TestLooksLikeCode(t *testing.T) {
 		{"git log --oneline main..HEAD", true},
 		{"CGO_ENABLED=0 go build ./...", true},
 		{"make either/or a rule.", false},
-		{`{"name": "openpaste", "version": "0.3.0"}`, true},
+		{`{"name": "hamclip", "version": "0.3.0"}`, true},
 		{"#!/bin/sh\nset -eu", true},
 		{"const total = items.filter(x => x.done).length;", true},
 		{"rm -rf node_modules", true},
@@ -384,12 +384,12 @@ func TestLooksLikeCode(t *testing.T) {
 	}
 }
 
-// TestWritePanelScreenshots is a tool, not a check: set OPENPASTE_PANEL_SHOTS
+// TestWritePanelScreenshots is a tool, not a check: set HAMCLIP_PANEL_SHOTS
 // to a directory to render the panel light and dark for a visual compare.
 func TestWritePanelScreenshots(t *testing.T) {
-	dir := os.Getenv("OPENPASTE_PANEL_SHOTS")
+	dir := os.Getenv("HAMCLIP_PANEL_SHOTS")
 	if dir == "" {
-		t.Skip("set OPENPASTE_PANEL_SHOTS to render the panel")
+		t.Skip("set HAMCLIP_PANEL_SHOTS to render the panel")
 	}
 	for _, mode := range []struct {
 		name string

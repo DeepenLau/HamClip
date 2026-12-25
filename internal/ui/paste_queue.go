@@ -7,10 +7,10 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/storage"
 	"github.com/egoist/mygo"
 	mygoui "github.com/egoist/mygo/ui"
 )
@@ -37,7 +37,7 @@ type pasteQueueState struct {
 	pastes chan []domain.QueuedClip
 }
 
-func (a *openPasteApp) togglePasteQueue() {
+func (a *hamClipApp) togglePasteQueue() {
 	if a.queue.clips.IsOpen() {
 		a.closePasteQueue()
 		return
@@ -47,14 +47,14 @@ func (a *openPasteApp) togglePasteQueue() {
 	a.rebuildTrayMenu(a.settings.Get())
 }
 
-func (a *openPasteApp) closePasteQueue() {
+func (a *hamClipApp) closePasteQueue() {
 	a.queue.clips.Close()
 	a.pasteQueueChanged()
 	a.rebuildTrayMenu(a.settings.Get())
 }
 
 // queueClips puts clips the user chose at the end of the queue.
-func (a *openPasteApp) queueClips(ids []domain.ClipItemID) {
+func (a *hamClipApp) queueClips(ids []domain.ClipItemID) {
 	if !a.queue.clips.IsOpen() {
 		a.togglePasteQueue()
 	}
@@ -63,7 +63,7 @@ func (a *openPasteApp) queueClips(ids []domain.ClipItemID) {
 }
 
 // queueCaptured lines up what was just copied, if a queue is open.
-func (a *openPasteApp) queueCaptured(id domain.ClipItemID) {
+func (a *hamClipApp) queueCaptured(id domain.ClipItemID) {
 	if panel := a.window(); panel != nil {
 		panel.Update(func() {
 			if a.queue.clips.IsOpen() {
@@ -76,7 +76,7 @@ func (a *openPasteApp) queueCaptured(id domain.ClipItemID) {
 
 // pasteQueueChanged brings the window, the shortcuts and the cards in step
 // with the queue. Every change of the queue ends here.
-func (a *openPasteApp) pasteQueueChanged() {
+func (a *hamClipApp) pasteQueueChanged() {
 	a.syncQueueShortcuts()
 	a.syncQueueWindow()
 	for _, entry := range a.queue.clips.Entries() {
@@ -89,7 +89,7 @@ func (a *openPasteApp) pasteQueueChanged() {
 
 // refreshQueuedClips reads the queued clips again and drops those that are
 // gone or locked.
-func (a *openPasteApp) refreshQueuedClips() {
+func (a *hamClipApp) refreshQueuedClips() {
 	if a.queue.clips.Len() == 0 || a.store == nil {
 		return
 	}
@@ -108,7 +108,7 @@ func (a *openPasteApp) refreshQueuedClips() {
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: read queued clips: %v", err)
+				log.Printf("hamclip: read queued clips: %v", err)
 			}
 			return
 		}
@@ -142,7 +142,7 @@ func (a *openPasteApp) refreshQueuedClips() {
 
 // syncQueueShortcuts borrows the system's paste key while pressing it means
 // the queue's next clip, and gives it back the moment it does not.
-func (a *openPasteApp) syncQueueShortcuts() {
+func (a *hamClipApp) syncQueueShortcuts() {
 	if a.shortcuts == nil {
 		return
 	}
@@ -154,7 +154,7 @@ func (a *openPasteApp) syncQueueShortcuts() {
 	a.shortcuts.hold(slotQueuedPasteAll, all)
 }
 
-func (a *openPasteApp) syncQueueWindow() {
+func (a *hamClipApp) syncQueueWindow() {
 	win := a.queue.win
 	if !a.queue.clips.IsOpen() {
 		if win != nil {
@@ -165,7 +165,7 @@ func (a *openPasteApp) syncQueueWindow() {
 	size := mygo.Rectangle{Width: queueWindowWidth, Height: queueWindowHeight(a.queue.clips.Len())}
 	if win == nil {
 		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:         "OpenPaste",
+			Title:         "HamClip",
 			Panel:         true,
 			Hidden:        true,
 			Frameless:     true,
@@ -203,7 +203,7 @@ func (a *openPasteApp) syncQueueWindow() {
 	win.Invalidate()
 }
 
-func (a *openPasteApp) pasteQueueView(c *mygoui.Context) {
+func (a *hamClipApp) pasteQueueView(c *mygoui.Context) {
 	settings := a.settings.Get()
 	var blobs *storage.BlobStore
 	if a.store != nil {
@@ -230,26 +230,26 @@ func (a *openPasteApp) pasteQueueView(c *mygoui.Context) {
 	})
 }
 
-func (a *openPasteApp) takeQueued(key int) []domain.QueuedClip {
+func (a *hamClipApp) takeQueued(key int) []domain.QueuedClip {
 	if entry, ok := a.queue.clips.Take(key); ok {
 		return []domain.QueuedClip{entry}
 	}
 	return nil
 }
 
-func (a *openPasteApp) pasteNextQueued() {
+func (a *hamClipApp) pasteNextQueued() {
 	if entry, ok := a.queue.clips.TakeNext(); ok {
 		a.pasteQueued([]domain.QueuedClip{entry})
 	}
 }
 
-func (a *openPasteApp) pasteAllQueued() {
+func (a *hamClipApp) pasteAllQueued() {
 	a.pasteQueued(a.queue.clips.TakeAll())
 }
 
 // pasteQueued pastes entries already taken from the queue, after those taken
 // before them.
-func (a *openPasteApp) pasteQueued(taken []domain.QueuedClip) {
+func (a *hamClipApp) pasteQueued(taken []domain.QueuedClip) {
 	if len(taken) == 0 {
 		return
 	}
@@ -261,7 +261,7 @@ func (a *openPasteApp) pasteQueued(taken []domain.QueuedClip) {
 	a.pasteQueueChanged()
 }
 
-func (a *openPasteApp) runQueuedPastes() {
+func (a *hamClipApp) runQueuedPastes() {
 	for {
 		select {
 		case <-a.bgCtx.Done():
@@ -272,7 +272,7 @@ func (a *openPasteApp) runQueuedPastes() {
 	}
 }
 
-func (a *openPasteApp) pasteTaken(taken []domain.QueuedClip) {
+func (a *hamClipApp) pasteTaken(taken []domain.QueuedClip) {
 	ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout+time.Duration(len(taken))*pasteTimePerItem)
 	defer cancel()
 
@@ -290,7 +290,7 @@ func (a *openPasteApp) pasteTaken(taken []domain.QueuedClip) {
 		return
 	}
 	if err != nil && a.bgCtx.Err() == nil {
-		log.Printf("openpaste: paste %d queued clips: %v", len(taken), err)
+		log.Printf("hamclip: paste %d queued clips: %v", len(taken), err)
 	}
 	if outcome.Unreached > 0 {
 		a.onMain(a.bgCtx, func() {
@@ -302,7 +302,7 @@ func (a *openPasteApp) pasteTaken(taken []domain.QueuedClip) {
 
 // returnKeyboard gives the keyboard back to the app the user is in, which
 // loses it to the queue's window when they click there.
-func (a *openPasteApp) returnKeyboard() {
+func (a *hamClipApp) returnKeyboard() {
 	if win := a.queue.win; win != nil && win.IsFocused() {
 		win.Hide()
 		win.ShowInactive()
@@ -310,7 +310,7 @@ func (a *openPasteApp) returnKeyboard() {
 }
 
 // onMain runs fn on the main thread and waits for it.
-func (a *openPasteApp) onMain(ctx context.Context, fn func()) {
+func (a *hamClipApp) onMain(ctx context.Context, fn func()) {
 	win := a.window()
 	if win == nil {
 		return
@@ -326,11 +326,11 @@ func (a *openPasteApp) onMain(ctx context.Context, fn func()) {
 	}
 }
 
-// pasteSystem keeps the paste keys OpenPaste injects from coming back to it:
+// pasteSystem keeps the paste keys HamClip injects from coming back to it:
 // Windows hands them to whoever registered them, and that is the open queue.
 type pasteSystem struct {
 	platform.System
-	app *openPasteApp
+	app *hamClipApp
 }
 
 func (s pasteSystem) SendPaste() error {

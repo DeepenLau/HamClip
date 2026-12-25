@@ -19,12 +19,12 @@ Pressing `Space` on the focused card opens a macOS-style popover directly above 
 - Right-click any card and choose `Preview` (`预览`), or `Edit` (`编辑`) to land in edit mode. `CmdOrCtrl+E` on the focused card does the same.
 - In the popover: press `CmdOrCtrl+E` or click `Edit` (`编辑`) to edit, `CmdOrCtrl+Enter` or `Save` to save, `Escape` or `Cancel` to discard, `Return` to paste the clip, `Space` / `Escape` / the close button to dismiss.
 
-## Driving it with control-openpaste
+## Driving it with control-hamclip
 
 Preconditions:
 
-- OpenPaste was started with `.cursor/skills/verify-openpaste/scripts/control-openpaste launch --run-id <run-id>`.
-- At least three clips were copied so `←` / `→` have somewhere to go, and `control-openpaste doctor --run-id <run-id>` reports `"ok": true`.
+- HamClip was started with `.cursor/skills/verify-hamclip/scripts/control-hamclip launch --run-id <run-id>`.
+- At least three clips were copied so `←` / `→` have somewhere to go, and `control-hamclip doctor --run-id <run-id>` reports `"ok": true`.
 
 - **Open the preview above the focused card.** Run `summon`, then `key --run-id <run-id> --key Space`, then `idle`. `windows --run-id <run-id>` now lists a second visible window; `capture --run-id <run-id> --out preview-open.png` shows the popover above the focused card with its arrow on that card, and `tree --run-id <run-id> --out preview-open.tree.json` contains `preview-close`, `preview-edit` and a footer text node matching `characters` / `个字符`.
 - **Step to the neighbouring clip.** Send `key --run-id <run-id> --key Right`, run `idle`, and capture again. The popover body now shows the next card's text and the arrow points at that card; the panel's focused card moved with it.
@@ -32,7 +32,7 @@ Preconditions:
 - **Discard with Escape.** Re-enter edit mode, `setValue` some other text, send `key --run-id <run-id> --key Escape`, and assert `plain_text` in SQLite is unchanged and the popover is back in read-only preview (the `preview-edit` button is present again).
 - **Outside click saves.** Re-enter edit mode, `setValue` a new text, then dismiss the popover by clicking the panel (`act` on a card) instead of pressing `Escape`. Assert `plain_text` in SQLite is the new text and the panel still has keyboard focus (`key --key Right` still moves the selection).
 - **Space still types in search.** Send `key --run-id <run-id> --key CmdOrCtrl+F`, then `input --run-id <run-id> --text "a b"`, and assert the search field value contains the space and that `windows` lists no preview window.
-- **Clean up.** Run `.cursor/skills/verify-openpaste/scripts/control-openpaste cleanup --run-id <run-id>`.
+- **Clean up.** Run `.cursor/skills/verify-hamclip/scripts/control-hamclip cleanup --run-id <run-id>`.
 
 ## Gotchas
 

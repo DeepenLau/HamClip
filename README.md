@@ -1,6 +1,6 @@
 <div align="center">
 
-# OpenPaste
+# HamClip
 
 **Everything you copy, one shortcut away.**<br>
 A free, open-source clipboard manager that keeps your history on your own computer.
@@ -11,26 +11,26 @@ A free, open-source clipboard manager that keeps your history on your own comput
 
 **English** · [简体中文](README.zh-CN.md)
 
-[**Try the macOS beta**](https://testflight.apple.com/join/7NVwzHEY) · [Website](https://openpaste.deepen.dev) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Build from source](#build-from-source)
+[**Try the macOS beta**](https://testflight.apple.com/join/7NVwzHEY) · [Website](https://hamclip.deepen.dev) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Build from source](#build-from-source)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-  <img alt="The OpenPaste panel: a row of cards with copied text, code, an image, a link and a color" src="docs/images/panel-light.png">
+  <img alt="The HamClip panel: a row of cards with copied text, code, an image, a link and a color" src="docs/images/panel-light.png">
 </picture>
 
 </div>
 
-Press `⇧⌘V` and what you copied appears as a row of cards at the bottom of the screen. Pick a card, and OpenPaste pastes it into the app you were using. That app keeps its focus the whole time.
+Press `⇧⌘V` and what you copied appears as a row of cards at the bottom of the screen. Pick a card, and HamClip pastes it into the app you were using. That app keeps its focus the whole time.
 
 ## Install
 
 **macOS 14 or later.** The beta is free on TestFlight.
 
 1. Install Apple's [TestFlight](https://apps.apple.com/app/testflight/id899247664) from the App Store.
-2. Open the [OpenPaste beta](https://testflight.apple.com/join/7NVwzHEY) and choose **Install**.
+2. Open the [HamClip beta](https://testflight.apple.com/join/7NVwzHEY) and choose **Install**.
 3. Copy something, then press `⇧⌘V`.
 
-The first time you choose a card, OpenPaste asks for permission to paste for you. Without it, choosing a card only copies it to the clipboard.
+The first time you choose a card, HamClip asks for permission to paste for you. Without it, choosing a card only copies it to the clipboard.
 
 <details>
 <summary>Where macOS keeps that permission</summary>
@@ -43,7 +43,7 @@ Open **System Settings**, then **Privacy & Security**. The name of the list depe
 | 27 | **Device Control and Data Access** |
 | 27.3 and later | **System & App Protection Override** |
 
-To always copy without pasting, turn off **Paste Directly** in the OpenPaste settings.
+To always copy without pasting, turn off **Paste Directly** in the HamClip settings.
 
 </details>
 
@@ -116,8 +116,8 @@ To always copy without pasting, turn off **Paste Directly** in the OpenPaste set
 ## Privacy
 
 - **Your history stays on your computer.** There is no account, no telemetry and no sync.
-- **Two things use the network.** OpenPaste fetches titles and images for links you copy, and checks for updates. You can turn off each one. The TestFlight version leaves updates to TestFlight.
-- **Passwords are skipped.** OpenPaste does not record content that password managers mark as confidential or temporary. You can also exclude any app.
+- **Two things use the network.** HamClip fetches titles and images for links you copy, and checks for updates. You can turn off each one. The TestFlight version leaves updates to TestFlight.
+- **Passwords are skipped.** HamClip does not record content that password managers mark as confidential or temporary. You can also exclude any app.
 - **Screen sharing does not show the panel.** It stays out of screenshots and recordings too, unless you allow it.
 - **Text recognition runs on your computer.** It uses what macOS and Windows have built in.
 
@@ -131,41 +131,41 @@ You need [Go](https://go.dev/dl/) 1.27.3 or later. You do not need a C compiler.
 **macOS**
 
 ```bash
-git clone https://github.com/DeepenLau/OpenPaste.git
-cd OpenPaste
+git clone https://github.com/DeepenLau/HamClip.git
+cd HamClip
 ./scripts/release-macos.sh --unsigned
 open dist/macos
 ```
 
-Drag `OpenPaste.app` to Applications and open it. macOS ties the paste permission to the app's signature, so you have to grant it again after each unsigned build. The actions for the Shortcuts app need a full Xcode installation. Without it, the script prints a warning and leaves them out.
+Drag `HamClip.app` to Applications and open it. macOS ties the paste permission to the app's signature, so you have to grant it again after each unsigned build. The actions for the Shortcuts app need a full Xcode installation. Without it, the script prints a warning and leaves them out.
 
 **Windows**
 
 ```powershell
-git clone https://github.com/DeepenLau/OpenPaste.git
-cd OpenPaste
+git clone https://github.com/DeepenLau/HamClip.git
+cd HamClip
 $env:CGO_ENABLED = "0"
-go build -ldflags "-H=windowsgui" -o OpenPaste.exe ./cmd/openpaste
-.\OpenPaste.exe
+go build -ldflags "-H=windowsgui" -o HamClip.exe ./cmd/hamclip
+.\HamClip.exe
 ```
 
 ## Development
 
-OpenPaste is written in pure Go without cgo. The interface is drawn on the GPU by [MyGo](https://github.com/egoist/mygo), and storage uses [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) with FTS5.
+HamClip is written in pure Go without cgo. The interface is drawn on the GPU by [MyGo](https://github.com/egoist/mygo), and storage uses [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) with FTS5.
 
 ```bash
 export CGO_ENABLED=0
-go run ./cmd/openpaste   # run from source
+go run ./cmd/hamclip   # run from source
 go test ./...            # run the tests
 go vet ./...
-GOOS=windows go build -o /dev/null ./cmd/openpaste   # check the Windows build
+GOOS=windows go build -o /dev/null ./cmd/hamclip   # check the Windows build
 ```
 
-Only one copy of OpenPaste can run at a time, so quit the installed one first. Set `OPENPASTE_DATA_DIR` to a scratch folder to keep your real history out of testing.
+Only one copy of HamClip can run at a time, so quit the installed one first. Set `HAMCLIP_DATA_DIR` to a scratch folder to keep your real history out of testing.
 
 | Path | Contents |
 |---|---|
-| `cmd/openpaste` | Entry point |
+| `cmd/hamclip` | Entry point |
 | `internal/domain` | Core types and state logic, with no UI dependency |
 | `internal/storage` | SQLite, search index and file storage, with no UI dependency |
 | `internal/app` | Clipboard recording, pasting, link previews and settings |
@@ -173,7 +173,7 @@ Only one copy of OpenPaste can run at a time, so quit the installed one first. S
 | `internal/ui` | Panel, settings, onboarding and translations |
 | `packaging` | macOS entitlements and the Swift library for the Shortcuts actions |
 | `scripts` | Release, local install and benchmark scripts |
-| `website` | The website at openpaste.deepen.dev |
+| `website` | The website at hamclip.deepen.dev |
 
 The [technical design](docs/tech-design-p0.md) is written in Chinese.
 
@@ -187,7 +187,7 @@ An iOS app may follow later. The Windows version stays on one computer, without 
 
 ## Contributing
 
-Bug reports and pull requests are welcome. For larger changes, please [open an issue](https://github.com/DeepenLau/OpenPaste/issues) first so we can agree on the approach.
+Bug reports and pull requests are welcome. For larger changes, please [open an issue](https://github.com/DeepenLau/HamClip/issues) first so we can agree on the approach.
 
 Before sending a pull request:
 
@@ -196,7 +196,7 @@ Before sending a pull request:
 3. Add both English and Simplified Chinese for any new interface text.
 4. Use only original icons, sounds and images, and never commit certificates or keys.
 
-To report a security problem, use the [private report form](https://github.com/DeepenLau/OpenPaste/security/advisories/new) instead of an issue.
+To report a security problem, use the [private report form](https://github.com/DeepenLau/HamClip/security/advisories/new) instead of an issue.
 
 ## License
 

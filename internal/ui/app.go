@@ -14,11 +14,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/permissionflow"
 	mygoui "github.com/egoist/mygo/ui"
@@ -34,10 +34,10 @@ const (
 )
 
 // AppVersion is injected at release build time via:
-// -ldflags "-X github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=..."
+// -ldflags "-X github.com/DeepenLau/HamClip/internal/ui.AppVersion=..."
 var AppVersion = "0.1.0"
 
-type openPasteApp struct {
+type hamClipApp struct {
 	dataDir      string
 	shareDir     string
 	store        *storage.Store
@@ -98,8 +98,12 @@ type openPasteApp struct {
 	accessibilityGuideActive atomic.Bool
 }
 
+// dataDirName is the app's name before HamClip. Installed copies have their
+// history there, so it stays.
+const dataDirName = "OpenPaste"
+
 func Run() error {
-	mygo.App.SetName("OpenPaste")
+	mygo.App.SetName("HamClip")
 	mygo.App.SetVersion(AppVersion)
 	mygo.App.SetLanguages(string(i18n.LangEn), string(i18n.LangZhHans))
 	// The sandbox has no room for the lock, and the store edition does not need
@@ -112,23 +116,23 @@ func Run() error {
 
 	dataDir, err := resolveDataDir()
 	if err != nil {
-		return fmt.Errorf("openpaste: resolve data dir: %w", err)
+		return fmt.Errorf("hamclip: resolve data dir: %w", err)
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return fmt.Errorf("openpaste: create data dir %q: %w", dataDir, err)
+		return fmt.Errorf("hamclip: create data dir %q: %w", dataDir, err)
 	}
 
 	initCtx, initCancel := context.WithTimeout(context.Background(), startupShutdownTimeout)
 	store, err := storage.Open(initCtx, dataDir)
 	initCancel()
 	if err != nil {
-		return fmt.Errorf("openpaste: open store: %w", err)
+		return fmt.Errorf("hamclip: open store: %w", err)
 	}
 
 	settings, err := app.NewSettingsStore(dataDir)
 	if err != nil {
 		_ = store.Close()
-		return fmt.Errorf("openpaste: load settings: %w", err)
+		return fmt.Errorf("hamclip: load settings: %w", err)
 	}
 
 	shareDir := resolveShareExportDir()
@@ -136,7 +140,7 @@ func Run() error {
 
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
-	a := &openPasteApp{
+	a := &hamClipApp{
 		dataDir:     dataDir,
 		shareDir:    shareDir,
 		store:       store,
@@ -190,7 +194,7 @@ func Run() error {
 		a.linkFetcher.Close()
 		_ = a.store.Close()
 		bgCancel()
-		return fmt.Errorf("openpaste: init clipboard service: %w", err)
+		return fmt.Errorf("hamclip: init clipboard service: %w", err)
 	}
 	a.clipboard = clipSvc
 
@@ -207,13 +211,13 @@ func Run() error {
 		a.linkFetcher.Close()
 		_ = a.store.Close()
 		bgCancel()
-		return fmt.Errorf("openpaste: init paste service: %w", err)
+		return fmt.Errorf("hamclip: init paste service: %w", err)
 	}
 	a.pasteService = pasteSvc
 	a.imageText = app.NewImageTextService(a.store, platform.RecognizeText)
 	shortcuts := app.NewShortcutsService(a.store, a.pasteService, a.notifyStoreChanged)
 	if err := platform.ServeShortcuts(func(request []byte) []byte { return shortcuts.Handle(a.bgCtx, request) }); err != nil {
-		log.Printf("openpaste: %v", err)
+		log.Printf("hamclip: %v", err)
 	}
 
 	mygo.App.OnSecondInstance(func([]string, string) {
@@ -238,7 +242,7 @@ func Run() error {
 // resolveDataDir prefers the folder the system keeps other apps out of, and
 // takes the history along the first time it finds one.
 func resolveDataDir() (string, error) {
-	if envDir := strings.TrimSpace(os.Getenv("OPENPASTE_DATA_DIR")); envDir != "" {
+	if envDir := strings.TrimSpace(os.Getenv("HAMCLIP_DATA_DIR")); envDir != "" {
 		return envDir, nil
 	}
 	legacy, err := legacyDataDir()
@@ -252,12 +256,14 @@ func resolveDataDir() (string, error) {
 		return "", err
 	}
 	if protected == "" {
+		mygo.App.SetPath(mygo.PathUserData, legacy)
 		return legacy, nil
 	}
 	if err := app.MoveDataDir(legacy, protected); err != nil {
 		// Reaching the history matters more than hiding it, and the next
 		// launch tries the move again.
-		log.Printf("openpaste: move data dir to %q: %v", protected, err)
+		log.Printf("hamclip: move data dir to %q: %v", protected, err)
+		mygo.App.SetPath(mygo.PathUserData, legacy)
 		return legacy, nil
 	}
 	mygo.App.SetPath(mygo.PathUserData, protected)
@@ -271,10 +277,10 @@ func legacyDataDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(config, mygo.App.Name()), nil
+	return filepath.Join(config, dataDirName), nil
 }
 
-func (a *openPasteApp) onReady() {
+func (a *hamClipApp) onReady() {
 	settings := a.settings.Get()
 
 	a.initPanel(settings)
@@ -295,25 +301,25 @@ func (a *openPasteApp) onReady() {
 	}
 }
 
-func (a *openPasteApp) loadInitialState() {
+func (a *hamClipApp) loadInitialState() {
 	ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
 	defer cancel()
 
 	if pinboards, err := a.store.ListPinboards(ctx); err != nil {
-		log.Printf("openpaste: list initial pinboards: %v", err)
+		log.Printf("hamclip: list initial pinboards: %v", err)
 	} else {
 		a.dispatch(domain.ActionPinboardsLoaded{Pinboards: pinboards})
 	}
 
 	if sourceApps, err := a.store.ListSourceApps(ctx); err != nil {
-		log.Printf("openpaste: list initial source apps: %v", err)
+		log.Printf("hamclip: list initial source apps: %v", err)
 	} else {
 		a.sourceApps = sourceApps
 	}
 
 	query := a.state.BuildSearchQuery(time.Now().UnixMilli(), maxPanelCards+1, 0)
 	if items, err := a.store.SearchClips(ctx, query); err != nil {
-		log.Printf("openpaste: load initial clips: %v", err)
+		log.Printf("hamclip: load initial clips: %v", err)
 	} else {
 		page, hasMore := trimClipsPage(items)
 		a.hasMoreClips = hasMore
@@ -322,7 +328,7 @@ func (a *openPasteApp) loadInitialState() {
 	}
 }
 
-func (a *openPasteApp) currentLang() i18n.Lang {
+func (a *hamClipApp) currentLang() i18n.Lang {
 	choice := app.LocaleAuto
 	if a.settings != nil {
 		choice = a.settings.Get().Locale
@@ -330,7 +336,7 @@ func (a *openPasteApp) currentLang() i18n.Lang {
 	return i18n.Resolve(string(choice), mygo.App.Locale())
 }
 
-func (a *openPasteApp) syncLocale(settings app.Settings) {
+func (a *hamClipApp) syncLocale(settings app.Settings) {
 	switch settings.Locale {
 	case app.LocaleZhHans:
 		mygo.App.SetLocale(string(i18n.LangZhHans))
@@ -341,12 +347,12 @@ func (a *openPasteApp) syncLocale(settings app.Settings) {
 	}
 }
 
-func (a *openPasteApp) startBackgroundMaintenance() {
+func (a *hamClipApp) startBackgroundMaintenance() {
 	go func() {
 		pruneRes, err := a.clipboard.PruneExpiredHistory(a.bgCtx)
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: startup history prune failed: %v", err)
+				log.Printf("hamclip: startup history prune failed: %v", err)
 			}
 		} else if pruneRes.DeletedCount > 0 || pruneRes.RetainedInPinboards > 0 {
 			a.notifyStoreChanged()
@@ -356,7 +362,7 @@ func (a *openPasteApp) startBackgroundMaintenance() {
 			return
 		}
 		if _, err := a.store.GCOrphanBlobs(a.bgCtx); err != nil && a.bgCtx.Err() == nil {
-			log.Printf("openpaste: startup orphan blob gc failed: %v", err)
+			log.Printf("hamclip: startup orphan blob gc failed: %v", err)
 		}
 	}()
 
@@ -392,7 +398,7 @@ func startAutoUpdateLoop(ctx context.Context, initialDelay, interval time.Durati
 	}()
 }
 
-func (a *openPasteApp) maybeRunAutoUpdateCheck() {
+func (a *hamClipApp) maybeRunAutoUpdateCheck() {
 	if a.settings == nil || !a.settings.Get().AutoCheckUpdates || !mygo.Updater.Enabled() {
 		return
 	}
@@ -411,7 +417,7 @@ func (a *openPasteApp) maybeRunAutoUpdateCheck() {
 	})
 }
 
-func (a *openPasteApp) pruneExpiredHistoryAsync() {
+func (a *hamClipApp) pruneExpiredHistoryAsync() {
 	if a.clipboard == nil {
 		return
 	}
@@ -419,7 +425,7 @@ func (a *openPasteApp) pruneExpiredHistoryAsync() {
 		pruneRes, err := a.clipboard.PruneExpiredHistory(a.bgCtx)
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: history prune failed: %v", err)
+				log.Printf("hamclip: history prune failed: %v", err)
 			}
 			return
 		}
@@ -429,7 +435,7 @@ func (a *openPasteApp) pruneExpiredHistoryAsync() {
 	}()
 }
 
-func (a *openPasteApp) registerGlobalShortcuts(settings app.Settings) {
+func (a *hamClipApp) registerGlobalShortcuts(settings app.Settings) {
 	a.shortcuts = newGlobalShortcuts(settings, map[shortcutSlot]func(){
 		slotToggle:         func() { a.dispatch(domain.ActionToggle{}) },
 		slotPause:          a.togglePaused,
@@ -441,7 +447,7 @@ func (a *openPasteApp) registerGlobalShortcuts(settings app.Settings) {
 
 // applyShortcut stores acc in slot and puts it to work at once. On an error
 // the slot keeps the shortcut it had.
-func (a *openPasteApp) applyShortcut(slot shortcutSlot, acc string) error {
+func (a *hamClipApp) applyShortcut(slot shortcutSlot, acc string) error {
 	spec, settings := shortcutSlots[slot], a.settings.Get()
 	old := *spec.Field(&settings)
 	if spec.Global {
@@ -452,7 +458,7 @@ func (a *openPasteApp) applyShortcut(slot shortcutSlot, acc string) error {
 	if err := a.updateSettings(func(s *app.Settings) { *spec.Field(s) = acc }); err != nil {
 		if spec.Global {
 			if rollbackErr := a.shortcuts.replace(slot, old); rollbackErr != nil {
-				log.Printf("openpaste: restore global shortcut %q: %v", old, rollbackErr)
+				log.Printf("hamclip: restore global shortcut %q: %v", old, rollbackErr)
 			}
 		}
 		return err
@@ -463,7 +469,7 @@ func (a *openPasteApp) applyShortcut(slot shortcutSlot, acc string) error {
 // recordingShortcut keeps the system from acting on the keys while the
 // settings record them: the global shortcuts let go, and so does macOS's
 // app menu, whose Cmd+Q, Cmd+W and Cmd+H never reach the window otherwise.
-func (a *openPasteApp) recordingShortcut(active bool) {
+func (a *hamClipApp) recordingShortcut(active bool) {
 	if active {
 		a.shortcuts.suspend()
 		if runtime.GOOS == "darwin" {
@@ -478,11 +484,11 @@ func (a *openPasteApp) recordingShortcut(active bool) {
 	}
 }
 
-func (a *openPasteApp) stopRecordingShortcut() {
+func (a *hamClipApp) stopRecordingShortcut() {
 	a.settingsState.record(slotNone, a.recordingShortcut)
 }
 
-func (a *openPasteApp) syncTray(settings app.Settings) {
+func (a *hamClipApp) syncTray(settings app.Settings) {
 	if !settings.ShowTrayIcon {
 		if a.tray != nil {
 			a.tray.Destroy()
@@ -498,7 +504,7 @@ func (a *openPasteApp) syncTray(settings app.Settings) {
 	a.setupTray(settings)
 }
 
-func (a *openPasteApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
+func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 	lang := a.currentLang()
 	toggleAcc := strings.TrimSpace(settings.ToggleShortcut)
 	if toggleAcc == "" {
@@ -550,7 +556,7 @@ func (a *openPasteApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 				if err := a.updateSettings(func(s *app.Settings) {
 					s.OpenAtLogin = checked
 				}); err != nil {
-					log.Printf("openpaste: failed to update open at login: %v", err)
+					log.Printf("hamclip: failed to update open at login: %v", err)
 				}
 			},
 		},
@@ -559,7 +565,7 @@ func (a *openPasteApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 	})
 }
 
-func (a *openPasteApp) rebuildTrayMenu(settings app.Settings) {
+func (a *hamClipApp) rebuildTrayMenu(settings app.Settings) {
 	if a.tray == nil {
 		return
 	}
@@ -572,7 +578,7 @@ func (a *openPasteApp) rebuildTrayMenu(settings app.Settings) {
 	}
 }
 
-func (a *openPasteApp) setupTray(settings app.Settings) {
+func (a *hamClipApp) setupTray(settings app.Settings) {
 	lang := a.currentLang()
 	menu := a.buildTrayMenu(settings)
 
@@ -582,20 +588,20 @@ func (a *openPasteApp) setupTray(settings app.Settings) {
 		tooltip = i18n.T(lang, i18n.KeyTrayTooltipPaused)
 	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
-		ID:             "openpaste",
+		ID:             "hamclip",
 		Icon:           trayIconPNG(isMac, a.state.Paused),
 		IconIsTemplate: isMac,
 		ToolTip:        tooltip,
 		Menu:           menu,
 	})
 	if err != nil {
-		log.Printf("openpaste: failed to create tray icon: %v", err)
+		log.Printf("hamclip: failed to create tray icon: %v", err)
 		return
 	}
 	a.tray = tray
 }
 
-func (a *openPasteApp) togglePaused() {
+func (a *hamClipApp) togglePaused() {
 	if a.clipboard == nil {
 		return
 	}
@@ -603,7 +609,7 @@ func (a *openPasteApp) togglePaused() {
 	a.syncPausedUI(paused)
 }
 
-func (a *openPasteApp) syncPausedUI(paused bool) {
+func (a *hamClipApp) syncPausedUI(paused bool) {
 	a.dispatch(domain.ActionSetPaused{Paused: paused})
 	lang := a.currentLang()
 
@@ -618,7 +624,7 @@ func (a *openPasteApp) syncPausedUI(paused bool) {
 	if a.tray != nil {
 		isMac := runtime.GOOS == "darwin"
 		if err := a.tray.SetIcon(trayIconPNG(isMac, paused), isMac); err != nil {
-			log.Printf("openpaste: failed to update tray icon: %v", err)
+			log.Printf("hamclip: failed to update tray icon: %v", err)
 		}
 		if paused {
 			a.tray.SetToolTip(i18n.T(lang, i18n.KeyTrayTooltipPaused))
@@ -628,14 +634,14 @@ func (a *openPasteApp) syncPausedUI(paused bool) {
 	}
 }
 
-func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
+func (a *hamClipApp) updateSettings(mutate func(*app.Settings)) error {
 	if a.settings == nil {
 		return nil
 	}
 	prev := a.settings.Get()
 	next, err := a.settings.Update(mutate)
 	if err != nil {
-		log.Printf("openpaste: update settings failed: %v", err)
+		log.Printf("hamclip: update settings failed: %v", err)
 		return err
 	}
 
@@ -652,7 +658,7 @@ func (a *openPasteApp) updateSettings(mutate func(*app.Settings)) error {
 	}
 	if next.OpenAtLogin != prev.OpenAtLogin {
 		if err := mygo.App.SetOpenAtLogin(next.OpenAtLogin); err != nil {
-			log.Printf("openpaste: set open at login (%v) failed: %v", next.OpenAtLogin, err)
+			log.Printf("hamclip: set open at login (%v) failed: %v", next.OpenAtLogin, err)
 			if rolledBack, rbErr := a.settings.Update(func(s *app.Settings) {
 				s.OpenAtLogin = prev.OpenAtLogin
 			}); rbErr == nil {
@@ -701,7 +707,7 @@ func listInstalledApps() ([]domain.SourceApp, error) {
 	return apps, nil
 }
 
-func (a *openPasteApp) openSettings() {
+func (a *hamClipApp) openSettings() {
 	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
@@ -751,7 +757,7 @@ func (a *openPasteApp) openSettings() {
 	mygo.App.Focus()
 }
 
-func (a *openPasteApp) openOnboarding(step onboardingStepID) {
+func (a *hamClipApp) openOnboarding(step onboardingStepID) {
 	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
@@ -786,7 +792,7 @@ func (a *openPasteApp) openOnboarding(step onboardingStepID) {
 	mygo.App.Focus()
 }
 
-func (a *openPasteApp) completeOnboarding() {
+func (a *hamClipApp) completeOnboarding() {
 	_ = a.updateSettings(func(s *app.Settings) {
 		s.OnboardingCompleted = true
 	})
@@ -795,7 +801,7 @@ func (a *openPasteApp) completeOnboarding() {
 	}
 }
 
-func (a *openPasteApp) checkForUpdates() {
+func (a *hamClipApp) checkForUpdates() {
 	lang := a.currentLang()
 	if !mygo.Updater.Enabled() {
 		a.settingsState.UpdateChecking = false
@@ -848,7 +854,7 @@ func (a *openPasteApp) checkForUpdates() {
 	}()
 }
 
-func (a *openPasteApp) installPendingUpdate() {
+func (a *hamClipApp) installPendingUpdate() {
 	if a.pendingUpdate == nil || a.settingsState.UpdateInstalling {
 		return
 	}
@@ -883,7 +889,7 @@ func (a *openPasteApp) installPendingUpdate() {
 	}()
 }
 
-func (a *openPasteApp) settingsView(c *mygoui.Context) {
+func (a *hamClipApp) settingsView(c *mygoui.Context) {
 	hooks := settingsViewHooks{
 		GOOS:             runtime.GOOS,
 		Version:          AppVersion,
@@ -917,7 +923,7 @@ func (a *openPasteApp) settingsView(c *mygoui.Context) {
 	renderSettingsView(c, hooks)
 }
 
-func (a *openPasteApp) onboardingView(c *mygoui.Context) {
+func (a *hamClipApp) onboardingView(c *mygoui.Context) {
 	hasAccessibility := false
 	if a.system != nil {
 		hasAccessibility = a.system.HasAccessibility()
@@ -939,7 +945,7 @@ func (a *openPasteApp) onboardingView(c *mygoui.Context) {
 	})
 }
 
-func (a *openPasteApp) cleanup() {
+func (a *hamClipApp) cleanup() {
 	a.cleanupOnce.Do(func() {
 		a.panelMu.Lock()
 		a.closed = true
@@ -966,11 +972,11 @@ func (a *openPasteApp) cleanup() {
 		if a.store != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			if _, _, err := a.store.PurgeSoftDeleted(ctx); err != nil {
-				log.Printf("openpaste: purge soft-deleted on quit failed: %v", err)
+				log.Printf("hamclip: purge soft-deleted on quit failed: %v", err)
 			}
 			cancel()
 			if err := a.store.Close(); err != nil {
-				log.Printf("openpaste: close store failed: %v", err)
+				log.Printf("hamclip: close store failed: %v", err)
 			}
 		}
 		if a.bitmaps != nil {
@@ -984,7 +990,7 @@ func (a *openPasteApp) cleanup() {
 	})
 }
 
-func (a *openPasteApp) window() *mygo.Window {
+func (a *hamClipApp) window() *mygo.Window {
 	a.panelMu.RLock()
 	defer a.panelMu.RUnlock()
 	if a.closed {
@@ -993,7 +999,7 @@ func (a *openPasteApp) window() *mygo.Window {
 	return a.panel
 }
 
-func (a *openPasteApp) settingsWindow() *mygo.Window {
+func (a *hamClipApp) settingsWindow() *mygo.Window {
 	a.panelMu.RLock()
 	defer a.panelMu.RUnlock()
 	if a.closed {
@@ -1002,7 +1008,7 @@ func (a *openPasteApp) settingsWindow() *mygo.Window {
 	return a.settingsWin
 }
 
-func (a *openPasteApp) onboardingWindow() *mygo.Window {
+func (a *hamClipApp) onboardingWindow() *mygo.Window {
 	a.panelMu.RLock()
 	defer a.panelMu.RUnlock()
 	if a.closed {
@@ -1011,7 +1017,7 @@ func (a *openPasteApp) onboardingWindow() *mygo.Window {
 	return a.onboardingWin
 }
 
-func (a *openPasteApp) invalidateAllWindows() {
+func (a *hamClipApp) invalidateAllWindows() {
 	if w := a.window(); w != nil {
 		w.Invalidate()
 	}
@@ -1029,7 +1035,7 @@ func (a *openPasteApp) invalidateAllWindows() {
 	}
 }
 
-func (a *openPasteApp) panelConfig() domain.PanelConfig {
+func (a *hamClipApp) panelConfig() domain.PanelConfig {
 	s := a.settings.Get()
 	return domain.PanelConfig{
 		AlwaysPastePlainText: s.AlwaysPastePlainText,
@@ -1037,11 +1043,11 @@ func (a *openPasteApp) panelConfig() domain.PanelConfig {
 	}
 }
 
-func (a *openPasteApp) dispatch(action domain.PanelAction) {
+func (a *hamClipApp) dispatch(action domain.PanelAction) {
 	_ = a.reduceAndApply(action)
 }
 
-func (a *openPasteApp) reduceAndApply(action domain.PanelAction) []domain.PanelEffect {
+func (a *hamClipApp) reduceAndApply(action domain.PanelAction) []domain.PanelEffect {
 	next, effects := domain.ReducePanel(a.state, action, a.panelConfig(), time.Now().UnixMilli())
 	relocked := a.state.Unlocked && !next.Unlocked
 	a.state = next
@@ -1061,7 +1067,7 @@ func (a *openPasteApp) reduceAndApply(action domain.PanelAction) []domain.PanelE
 	return effects
 }
 
-func (a *openPasteApp) applyEffects(effects []domain.PanelEffect) {
+func (a *hamClipApp) applyEffects(effects []domain.PanelEffect) {
 	for _, ef := range effects {
 		switch e := ef.(type) {
 		case domain.EffectShowPanel:
@@ -1192,7 +1198,7 @@ func (a *openPasteApp) applyEffects(effects []domain.PanelEffect) {
 	}
 }
 
-func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
+func (a *hamClipApp) handlePasteEffect(e domain.EffectPaste) {
 	if a.pasteService == nil {
 		return
 	}
@@ -1214,7 +1220,7 @@ func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
 		})
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: paste failed (%d items, plainText=%v, copyOnly=%v): %v",
+				log.Printf("hamclip: paste failed (%d items, plainText=%v, copyOnly=%v): %v",
 					len(itemIDs), plainText, copyOnly, err)
 			}
 			return
@@ -1230,7 +1236,7 @@ func (a *openPasteApp) handlePasteEffect(e domain.EffectPaste) {
 	}()
 }
 
-func (a *openPasteApp) handleOpenItemEffect(e domain.EffectOpenItem) {
+func (a *hamClipApp) handleOpenItemEffect(e domain.EffectOpenItem) {
 	if a.pasteService == nil {
 		return
 	}
@@ -1241,7 +1247,7 @@ func (a *openPasteApp) handleOpenItemEffect(e domain.EffectOpenItem) {
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: open item %s failed: %v", itemID, err)
+				log.Printf("hamclip: open item %s failed: %v", itemID, err)
 			}
 			return
 		}
@@ -1253,7 +1259,7 @@ func (a *openPasteApp) handleOpenItemEffect(e domain.EffectOpenItem) {
 	}()
 }
 
-func (a *openPasteApp) handleCreateTextItemEffect(e domain.EffectCreateTextItem) {
+func (a *hamClipApp) handleCreateTextItemEffect(e domain.EffectCreateTextItem) {
 	if a.pasteService == nil {
 		return
 	}
@@ -1269,9 +1275,9 @@ func (a *openPasteApp) handleCreateTextItemEffect(e domain.EffectCreateTextItem)
 	}, true, false)
 }
 
-// guideAccessibility helps the user let OpenPaste paste into other apps. Where
+// guideAccessibility helps the user let HamClip paste into other apps. Where
 // they have to find it in a list themselves, the welcome guide says how.
-func (a *openPasteApp) guideAccessibility() {
+func (a *hamClipApp) guideAccessibility() {
 	if platform.ChoosesPasteTargets() {
 		a.openOnboarding(onboardingStepMacAccess)
 		return
@@ -1279,7 +1285,7 @@ func (a *openPasteApp) guideAccessibility() {
 	a.requestAccessibility()
 }
 
-func (a *openPasteApp) requestAccessibility() {
+func (a *hamClipApp) requestAccessibility() {
 	if a.system == nil {
 		return
 	}
@@ -1289,7 +1295,7 @@ func (a *openPasteApp) requestAccessibility() {
 	go func() {
 		if !a.system.HasAccessibility() && !a.system.RequestAccessibility() {
 			if err := permissionflow.OpenSettings(permissionflow.Accessibility); err != nil {
-				log.Printf("openpaste: open the settings for pasting: %v", err)
+				log.Printf("hamclip: open the settings for pasting: %v", err)
 			}
 		}
 		if !a.accessibilityGuideActive.CompareAndSwap(false, true) {
@@ -1306,7 +1312,7 @@ func (a *openPasteApp) requestAccessibility() {
 	}()
 }
 
-func (a *openPasteApp) waitForAccessibility() bool {
+func (a *hamClipApp) waitForAccessibility() bool {
 	ctx, cancel := context.WithTimeout(a.bgCtx, accessibilityWait)
 	defer cancel()
 	ticker := time.NewTicker(accessibilityPoll)
@@ -1321,13 +1327,13 @@ func (a *openPasteApp) waitForAccessibility() bool {
 	return true
 }
 
-func (a *openPasteApp) chooseCopyOnly() {
+func (a *hamClipApp) chooseCopyOnly() {
 	_ = a.updateSettings(func(s *app.Settings) { s.PasteDirectly = false })
 	a.dispatch(domain.ActionSetNotice{})
 	a.dispatch(domain.ActionHide{})
 }
 
-func (a *openPasteApp) notifyStoreChanged() {
+func (a *hamClipApp) notifyStoreChanged() {
 	panel := a.window()
 	if panel == nil {
 		return
@@ -1338,7 +1344,7 @@ func (a *openPasteApp) notifyStoreChanged() {
 	})
 }
 
-func (a *openPasteApp) reloadSourceAppsAsync() {
+func (a *hamClipApp) reloadSourceAppsAsync() {
 	if a.store == nil {
 		return
 	}
@@ -1348,7 +1354,7 @@ func (a *openPasteApp) reloadSourceAppsAsync() {
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: list source apps failed: %v", err)
+				log.Printf("hamclip: list source apps failed: %v", err)
 			}
 			return
 		}
@@ -1377,18 +1383,18 @@ func trimClipsPage(items []domain.ClipCardSummary) ([]domain.ClipCardSummary, bo
 	return trimClipsPageLimit(items, maxPanelCards)
 }
 
-func (a *openPasteApp) queryClipsAsync() {
+func (a *hamClipApp) queryClipsAsync() {
 	a.queryClipsWithLimitAsync(maxPanelCards)
 }
 
-func (a *openPasteApp) refreshLoadedClipsAsync() {
+func (a *hamClipApp) refreshLoadedClipsAsync() {
 	limit := max(maxPanelCards, len(a.state.Items))
 	a.queryClipsWithLimitAsync(limit)
 	a.refreshQueuedClips()
 	a.imageText.Wake()
 }
 
-func (a *openPasteApp) queryClipsWithLimitAsync(limit int) {
+func (a *hamClipApp) queryClipsWithLimitAsync(limit int) {
 	if a.store == nil {
 		return
 	}
@@ -1410,7 +1416,7 @@ func (a *openPasteApp) queryClipsWithLimitAsync(limit int) {
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: query clips failed: %v", err)
+				log.Printf("hamclip: query clips failed: %v", err)
 			}
 			return
 		}
@@ -1430,7 +1436,7 @@ func (a *openPasteApp) queryClipsWithLimitAsync(limit int) {
 	}()
 }
 
-func (a *openPasteApp) loadMoreClipsAsync() {
+func (a *hamClipApp) loadMoreClipsAsync() {
 	if !a.hasMoreClips || a.loadingMoreClips || a.store == nil {
 		return
 	}
@@ -1451,7 +1457,7 @@ func (a *openPasteApp) loadMoreClipsAsync() {
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: load more clips (offset=%d) failed: %v", offset, err)
+				log.Printf("hamclip: load more clips (offset=%d) failed: %v", offset, err)
 			}
 			if win := a.window(); win != nil {
 				win.Update(func() {
@@ -1480,7 +1486,7 @@ func (a *openPasteApp) loadMoreClipsAsync() {
 	}()
 }
 
-func (a *openPasteApp) reloadPinboardsAsync() {
+func (a *hamClipApp) reloadPinboardsAsync() {
 	if a.store == nil {
 		return
 	}
@@ -1490,7 +1496,7 @@ func (a *openPasteApp) reloadPinboardsAsync() {
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: list pinboards failed: %v", err)
+				log.Printf("hamclip: list pinboards failed: %v", err)
 			}
 			return
 		}
@@ -1504,7 +1510,7 @@ func (a *openPasteApp) reloadPinboardsAsync() {
 	}()
 }
 
-func (a *openPasteApp) runStoreMutation(
+func (a *hamClipApp) runStoreMutation(
 	op string,
 	fn func(ctx context.Context) error,
 	refreshClips bool,
@@ -1513,7 +1519,7 @@ func (a *openPasteApp) runStoreMutation(
 	a.runStoreMutationWithNotice(op, fn, refreshClips, refreshPinboards, "")
 }
 
-func (a *openPasteApp) runStoreMutationWithNotice(
+func (a *hamClipApp) runStoreMutationWithNotice(
 	op string,
 	fn func(ctx context.Context) error,
 	refreshClips bool,
@@ -1529,7 +1535,7 @@ func (a *openPasteApp) runStoreMutationWithNotice(
 		cancel()
 		if err != nil {
 			if a.bgCtx.Err() == nil {
-				log.Printf("openpaste: %s failed: %v", op, err)
+				log.Printf("hamclip: %s failed: %v", op, err)
 			}
 			successNotice = ""
 		}
@@ -1551,7 +1557,7 @@ func (a *openPasteApp) runStoreMutationWithNotice(
 	}()
 }
 
-func (a *openPasteApp) view(c *mygoui.Context) {
+func (a *hamClipApp) view(c *mygoui.Context) {
 	var blobs *storage.BlobStore
 	if a.store != nil {
 		blobs = a.store.Blobs()

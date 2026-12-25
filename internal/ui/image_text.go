@@ -5,17 +5,17 @@ import (
 	"log"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 )
 
 // readingNoticeDelay keeps the notice away when the text is there at once.
 const readingNoticeDelay = 400 * time.Millisecond
 
 // extractImageText turns the text in an image into a clip of its own.
-func (a *openPasteApp) extractImageText(id domain.ClipItemID) {
+func (a *hamClipApp) extractImageText(id domain.ClipItemID) {
 	reading := time.AfterFunc(readingNoticeDelay, func() { a.showNotice(i18n.KeyNoticeReadingImage) })
 	// The text in a hidden image stays as hidden as the image.
 	var pinboardID *domain.PinboardID
@@ -37,14 +37,14 @@ func (a *openPasteApp) extractImageText(id domain.ClipItemID) {
 			a.showNotice(i18n.KeyNoticeCannotReadImages)
 		default:
 			if !errors.Is(err, app.ErrNoImageText) {
-				log.Printf("openpaste: extract text from image %s: %v", id, err)
+				log.Printf("hamclip: extract text from image %s: %v", id, err)
 			}
 			a.showNotice(i18n.KeyNoticeNoImageText)
 		}
 	}()
 }
 
-func (a *openPasteApp) showNotice(key i18n.Key) {
+func (a *hamClipApp) showNotice(key i18n.Key) {
 	if panel := a.window(); panel != nil {
 		panel.Update(func() {
 			a.dispatch(domain.ActionSetNotice{Text: i18n.T(a.currentLang(), key)})

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 func seedTextClip(t *testing.T, s *Store, text string, createdAtMs int64, appID domain.AppID) domain.ClipItemID {

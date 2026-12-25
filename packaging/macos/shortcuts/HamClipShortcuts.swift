@@ -1,4 +1,4 @@
-// OpenPaste's actions in the Shortcuts app. macOS finds App Intents only in
+// HamClip's actions in the Shortcuts app. macOS finds App Intents only in
 // compiled Swift, so this small library declares them; what they do is in
 // internal/app/shortcuts.go, which answers one JSON request with one reply.
 import AppIntents
@@ -11,7 +11,7 @@ public typealias Handler = @convention(c) (UnsafePointer<CChar>) -> UnsafeMutabl
 // Set once, before the app runs and any action can.
 nonisolated(unsafe) private var handler: Handler?
 
-@_cdecl("openpaste_set_shortcuts_handler")
+@_cdecl("hamclip_set_shortcuts_handler")
 public func setShortcutsHandler(_ new: @escaping Handler) { handler = new }
 
 private struct Request: Encodable {
@@ -38,7 +38,7 @@ private enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
   case failed(String)
   var localizedStringResource: LocalizedStringResource {
     switch self {
-    case .failed(let why): "OpenPaste could not do this: \(why)"
+    case .failed(let why): "HamClip could not do this: \(why)"
     }
   }
 }

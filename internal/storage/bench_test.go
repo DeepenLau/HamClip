@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 type searchPerfCase struct {
@@ -168,8 +168,8 @@ func seed10kStore(tb testing.TB) *Store {
 		switch kind {
 		case domain.KindLink:
 			meta.Link = &domain.LinkMeta{
-				URL:       fmt.Sprintf("https://docs.openpaste.dev/p/%d", i),
-				Host:      "docs.openpaste.dev",
+				URL:       fmt.Sprintf("https://docs.hamclip.dev/p/%d", i),
+				Host:      "docs.hamclip.dev",
 				PageTitle: zh,
 			}
 		case domain.KindFile:

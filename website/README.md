@@ -1,8 +1,8 @@
-# OpenPaste website
+# HamClip website
 
 The marketing site: plain static files, native ES modules, no bundler, no npm, no
 framework and nothing fetched from a CDN at runtime. Copy the folder onto any
-static host and it works, including under a sub-path such as `/OpenPaste/`.
+static host and it works, including under a sub-path such as `/HamClip/`.
 
 ## Run it locally
 
@@ -34,10 +34,10 @@ js/layout.js   viewport metrics, text fitting, section tops, the flat fallback,
 js/dodge.js    projects a card to the screen and keeps it off the copy
 js/renderer.js WebGL2 setup, shaders, the instanced cards and the hamster among
                them. Knows nothing about the page.
-js/theme.js    the dark/light switch (localStorage key `op-theme`)
+js/theme.js    the dark/light switch (localStorage key `hamclip-theme`)
 js/main.js     interaction state, the frame loop, and the wiring
 img/           the four card photos and the app icon
-fonts/         opsans.woff2, a subset of Noto Sans SC, with its OFL licence
+fonts/         hamclip-sans.woff2, a subset of Noto Sans SC, with its OFL licence
 scripts/       the two checks below
 ```
 
@@ -97,8 +97,9 @@ buffer, the section tops and setters for time and pointer.
 
 ## Deploying
 
-The site runs on Cloudflare at <https://openpaste.deepen.dev>, as static assets
-with no Worker script. `wrangler.jsonc` holds the domain and `.assetsignore` lists
+The site runs on Cloudflare at <https://hamclip.deepen.dev>, as static assets
+with no Worker script. The old address, <https://openpaste.deepen.dev>, serves the
+same files. `wrangler.jsonc` holds the domain and `.assetsignore` lists
 the files that are not uploaded.
 
 ```sh

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Build OpenPaste's Shortcuts actions into an app bundle.
+# Build HamClip's Shortcuts actions into an app bundle.
 #
-# Usage: scripts/build-shortcuts-macos.sh <OpenPaste.app>
+# Usage: scripts/build-shortcuts-macos.sh <HamClip.app>
 #
 # Exits with 3 when this Mac has no full Xcode, whose tool writes the metadata
 # that Shortcuts reads the actions from.
 set -euo pipefail
 
-APP="${1:?usage: scripts/build-shortcuts-macos.sh <OpenPaste.app>}"
+APP="${1:?usage: scripts/build-shortcuts-macos.sh <HamClip.app>}"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../packaging/macos/shortcuts" && pwd)"
-MODULE="OpenPasteShortcuts"
+MODULE="HamClipShortcuts"
 MINIMUM="14.0"
 
 if ! xcrun --find appintentsmetadataprocessor >/dev/null 2>&1; then
@@ -20,7 +20,7 @@ SDK="$(xcrun --sdk macosx --show-sdk-path)"
 TOOLCHAIN="$(cd "$(dirname "$(xcrun --find swiftc)")/../.." && pwd)"
 XCODE_BUILD="$(xcodebuild -version | awk '/Build version/ {print $3}')"
 
-WORK="$(mktemp -d /tmp/openpaste-shortcuts.XXXXXX)"
+WORK="$(mktemp -d /tmp/hamclip-shortcuts.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
 cat >"$WORK/protocols.json" <<'EOF'

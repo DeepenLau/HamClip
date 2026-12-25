@@ -1,7 +1,7 @@
 // Dark / light switch. The head of index.html already picked the starting theme
 // from localStorage so the page never flashes; this keeps it in step afterwards.
 
-const STORAGE_KEY = 'op-theme';
+const STORAGE_KEY = 'hamclip-theme';
 const root = document.documentElement;
 const button = document.getElementById('themeBtn');
 const label = document.getElementById('themeLbl');

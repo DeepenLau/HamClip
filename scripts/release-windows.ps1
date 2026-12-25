@@ -33,20 +33,20 @@ try {
     }
 
     if ([string]::IsNullOrWhiteSpace($ReleaseBaseUrl)) {
-        $ReleaseBaseUrl = "https://github.com/DeepenLau/OpenPaste/releases/download/v$Version"
+        $ReleaseBaseUrl = "https://github.com/DeepenLau/HamClip/releases/download/v$Version"
     }
     $ReleaseBaseUrl = $ReleaseBaseUrl.TrimEnd("/")
 
-    if ([string]::IsNullOrWhiteSpace($UpdateFeed) -and -not [string]::IsNullOrWhiteSpace($env:OPENPASTE_UPDATE_FEED)) {
-        $UpdateFeed = $env:OPENPASTE_UPDATE_FEED
+    if ([string]::IsNullOrWhiteSpace($UpdateFeed) -and -not [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_FEED)) {
+        $UpdateFeed = $env:HAMCLIP_UPDATE_FEED
     }
-    if ([string]::IsNullOrWhiteSpace($UpdatePublicKey) -and -not [string]::IsNullOrWhiteSpace($env:OPENPASTE_UPDATE_PUBLIC_KEY)) {
-        $UpdatePublicKey = $env:OPENPASTE_UPDATE_PUBLIC_KEY
+    if ([string]::IsNullOrWhiteSpace($UpdatePublicKey) -and -not [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_PUBLIC_KEY)) {
+        $UpdatePublicKey = $env:HAMCLIP_UPDATE_PUBLIC_KEY
     }
     $hasFeed = -not [string]::IsNullOrWhiteSpace($UpdateFeed)
     $hasKey = -not [string]::IsNullOrWhiteSpace($UpdatePublicKey)
     if ($hasFeed -ne $hasKey) {
-        throw "-UpdateFeed (OPENPASTE_UPDATE_FEED) and -UpdatePublicKey (OPENPASTE_UPDATE_PUBLIC_KEY) must both be set together."
+        throw "-UpdateFeed (HAMCLIP_UPDATE_FEED) and -UpdatePublicKey (HAMCLIP_UPDATE_PUBLIC_KEY) must both be set together."
     }
 
     $TarCmd = Get-Command "tar.exe" -ErrorAction SilentlyContinue
@@ -59,8 +59,8 @@ try {
 
     $env:CGO_ENABLED = "0"
     if ([string]::IsNullOrWhiteSpace($env:GOTOOLCHAIN)) {
-        if (-not [string]::IsNullOrWhiteSpace($env:OPENPASTE_GOTOOLCHAIN)) {
-            $env:GOTOOLCHAIN = $env:OPENPASTE_GOTOOLCHAIN
+        if (-not [string]::IsNullOrWhiteSpace($env:HAMCLIP_GOTOOLCHAIN)) {
+            $env:GOTOOLCHAIN = $env:HAMCLIP_GOTOOLCHAIN
         } else {
             $env:GOTOOLCHAIN = "go1.27.4"
         }
@@ -107,7 +107,7 @@ try {
     }
     New-Item -ItemType Directory -Force -Path $OutDirAbs | Out-Null
 
-    $WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("openpaste-win-release-" + [System.Guid]::NewGuid().ToString("N"))
+    $WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("hamclip-win-release-" + [System.Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 
     try {
@@ -120,11 +120,11 @@ try {
         foreach ($arch in $Arches) {
             $stageDir = Join-Path $WorkDir "stage-$arch"
             New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
-            $exePath = Join-Path $stageDir "OpenPaste.exe"
+            $exePath = Join-Path $stageDir "HamClip.exe"
 
             # Without production=1 mygo treats the build as a development one, and its
             # updater stays off whatever the feed.
-            $ldflags = "-s -w -H=windowsgui -X 'github.com/egoist/mygo.production=1' -X 'github.com/egoist/mygo.packageVersion=$Version' -X 'github.com/DeepenLau/OpenPaste/internal/ui.AppVersion=$Version'"
+            $ldflags = "-s -w -H=windowsgui -X 'github.com/egoist/mygo.production=1' -X 'github.com/egoist/mygo.packageVersion=$Version' -X 'github.com/DeepenLau/HamClip/internal/ui.AppVersion=$Version'"
             if ($hasFeed -and $hasKey) {
                 $archFeed = $UpdateFeed.Replace("{arch}", $arch)
                 $ldflags += " -X 'github.com/egoist/mygo.packageUpdateFeed=$archFeed' -X 'github.com/egoist/mygo.packageUpdateKey=$UpdatePublicKey'"
@@ -132,24 +132,24 @@ try {
 
             $env:GOOS = "windows"
             $env:GOARCH = $arch
-            & go build -tags mygo_noinspector "-ldflags=$ldflags" -o $exePath ./cmd/openpaste
+            & go build -tags mygo_noinspector "-ldflags=$ldflags" -o $exePath ./cmd/hamclip
             if ($LASTEXITCODE -ne 0) {
                 throw "go build failed for windows/$arch (exit $LASTEXITCODE)"
             }
 
             Invoke-AuthenticodeSign -TargetPath $exePath
 
-            $zipName = "OpenPaste-$Version-windows-$arch.zip"
+            $zipName = "HamClip-$Version-windows-$arch.zip"
             $zipPath = Join-Path $OutDirAbs $zipName
             if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
             Compress-Archive -Path $exePath -DestinationPath $zipPath -CompressionLevel Optimal
             $Artifacts.Add($zipName)
 
-            # Package MyGo updater archive (OpenPaste.exe at archive root, matching update.ExtractArchive + swapFiles).
-            $tarName = "OpenPaste-$Version-windows-$arch.tar.gz"
+            # Package MyGo updater archive (HamClip.exe at archive root, matching update.ExtractArchive + swapFiles).
+            $tarName = "HamClip-$Version-windows-$arch.tar.gz"
             $tarPath = Join-Path $OutDirAbs $tarName
             if (Test-Path $tarPath) { Remove-Item -Force $tarPath }
-            & $TarCmd.Source -czf $tarPath -C $stageDir OpenPaste.exe
+            & $TarCmd.Source -czf $tarPath -C $stageDir HamClip.exe
             if ($LASTEXITCODE -ne 0) {
                 throw "tar failed creating $tarName (exit $LASTEXITCODE)"
             }
@@ -167,19 +167,19 @@ try {
 
         if ($iscc) {
             foreach ($arch in $Arches) {
-                $stageExe = Join-Path (Join-Path $WorkDir "stage-$arch") "OpenPaste.exe"
+                $stageExe = Join-Path (Join-Path $WorkDir "stage-$arch") "HamClip.exe"
                 $archAllowed = if ($arch -eq "arm64") { "arm64" } else { "x64compatible" }
-                $setupBase = "OpenPaste-$Version-windows-$arch-setup"
+                $setupBase = "HamClip-$Version-windows-$arch-setup"
                 $issPath = Join-Path $WorkDir "$setupBase.iss"
 
                 $issContent = @"
 [Setup]
 AppId={{com.deepen.openpaste}}
-AppName=OpenPaste
+AppName=HamClip
 AppVersion=$Version
-AppPublisher=OpenPaste
-DefaultDirName={autopf}\OpenPaste
-DefaultGroupName=OpenPaste
+AppPublisher=HamClip
+DefaultDirName={autopf}\HamClip
+DefaultGroupName=HamClip
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=$archAllowed
 ArchitecturesInstallIn64BitMode=$archAllowed
@@ -194,10 +194,10 @@ WizardStyle=modern
 Source: "$stageExe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\OpenPaste"; Filename: "{app}\OpenPaste.exe"
+Name: "{autoprograms}\HamClip"; Filename: "{app}\HamClip.exe"
 
 [Run]
-Filename: "{app}\OpenPaste.exe"; Description: "Launch OpenPaste"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\HamClip.exe"; Description: "Launch HamClip"; Flags: nowait postinstall skipifsilent
 "@
                 Set-Content -Path $issPath -Value $issContent -Encoding UTF8
                 & $iscc.Source $issPath
@@ -211,18 +211,18 @@ Filename: "{app}\OpenPaste.exe"; Description: "Launch OpenPaste"; Flags: nowait 
                 Write-Host "  built Inno Setup installer $setupFile"
             }
         } elseif ($wix) {
-            $stageExe = Join-Path (Join-Path $WorkDir "stage-amd64") "OpenPaste.exe"
-            $wxsPath = Join-Path $WorkDir "OpenPaste.wxs"
-            $msiName = "OpenPaste-$Version-windows-amd64.msi"
+            $stageExe = Join-Path (Join-Path $WorkDir "stage-amd64") "HamClip.exe"
+            $wxsPath = Join-Path $WorkDir "HamClip.wxs"
+            $msiName = "HamClip-$Version-windows-amd64.msi"
             $msiPath = Join-Path $OutDirAbs $msiName
             $msiVersion = ($Version -replace '-.*$', '')
             $wxsContent = @"
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="OpenPaste" Manufacturer="OpenPaste" Version="$msiVersion" UpgradeCode="6F1E9D90-6C4A-4A9E-9A5D-9E6A4E5D2B10">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of OpenPaste is already installed." />
+  <Package Name="HamClip" Manufacturer="HamClip" Version="$msiVersion" UpgradeCode="6F1E9D90-6C4A-4A9E-9A5D-9E6A4E5D2B10">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of HamClip is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="OpenPaste">
+      <Directory Id="INSTALLFOLDER" Name="HamClip">
         <Component Id="MainExecutable" Guid="*">
           <File Source="$stageExe" KeyPath="yes" />
         </Component>
@@ -274,7 +274,7 @@ Filename: "{app}\OpenPaste.exe"; Description: "Launch OpenPaste"; Flags: nowait 
             }
             if (-not [string]::IsNullOrWhiteSpace($UpdateKeyFile)) {
                 $goArgs += @("--key-file", $UpdateKeyFile)
-            } elseif ($UnsignedManifest -or ((-not $Sign) -and [string]::IsNullOrWhiteSpace($env:OPENPASTE_UPDATE_SIGNING_KEY))) {
+            } elseif ($UnsignedManifest -or ((-not $Sign) -and [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_SIGNING_KEY))) {
                 $goArgs += @("--unsigned")
             }
 

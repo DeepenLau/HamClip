@@ -8,9 +8,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/DeepenLau/OpenPaste/internal/app"
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/ui/i18n"
+	"github.com/DeepenLau/HamClip/internal/app"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/ui/i18n"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -62,7 +62,7 @@ func (i *installedApps) refresh() {
 	go func() {
 		apps, err := i.list()
 		if err != nil {
-			log.Printf("openpaste: list installed apps: %v", err)
+			log.Printf("hamclip: list installed apps: %v", err)
 			return
 		}
 		i.mu.Lock()

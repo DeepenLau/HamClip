@@ -16,9 +16,9 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
-	"github.com/DeepenLau/OpenPaste/internal/platform"
-	"github.com/DeepenLau/OpenPaste/internal/storage"
+	"github.com/DeepenLau/HamClip/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/platform"
+	"github.com/DeepenLau/HamClip/internal/storage"
 )
 
 type fakeClipboardWriter struct {
@@ -195,9 +195,9 @@ func TestPasteServiceSingleRichTextRestoresAllFormatsAndOrdersBeforeInject(t *te
 	ctx := context.Background()
 	store := openTestStore(t)
 
-	htmlBytes := []byte("<p><strong>Hello</strong> OpenPaste</p>")
-	rtfBytes := []byte(`{\rtf1\ansi {\b Hello} OpenPaste}`)
-	plainBytes := []byte("Hello OpenPaste")
+	htmlBytes := []byte("<p><strong>Hello</strong> HamClip</p>")
+	rtfBytes := []byte(`{\rtf1\ansi {\b Hello} HamClip}`)
+	plainBytes := []byte("Hello HamClip")
 
 	richID := mustUpsertClip(t, store, storage.UpsertClipInput{
 		ContentHash: domain.HashBytes([]byte("rich-item-1")),
@@ -296,11 +296,11 @@ func TestPasteServicePlainTextStripsRichFormattingAndUsesFallbacks(t *testing.T)
 		Kind:        domain.KindLink,
 		PlainText:   "",
 		Metadata: domain.ClipMetadata{
-			Link: &domain.LinkMeta{URL: "https://openpaste.dev/docs", Host: "openpaste.dev"},
+			Link: &domain.LinkMeta{URL: "https://hamclip.dev/docs", Host: "hamclip.dev"},
 		},
 		CreatedAtMs: 1700000002000,
 		Representations: []storage.RawRepresentation{
-			{Format: "text/uri-list", Data: []byte("https://openpaste.dev/docs")},
+			{Format: "text/uri-list", Data: []byte("https://hamclip.dev/docs")},
 		},
 	})
 
@@ -348,7 +348,7 @@ func TestPasteServicePlainTextStripsRichFormattingAndUsesFallbacks(t *testing.T)
 		wantText string
 	}{
 		{name: "rich text strips HTML and RTF", id: richID, wantText: "Clean text"},
-		{name: "link falls back to URL", id: linkID, wantText: "https://openpaste.dev/docs"},
+		{name: "link falls back to URL", id: linkID, wantText: "https://hamclip.dev/docs"},
 		{name: "color falls back to hex", id: colorID, wantText: "#3B82F6"},
 		{name: "file falls back to joined paths", id: fileID, wantText: path1 + "\n" + path2},
 	}
@@ -839,9 +839,9 @@ func TestPasteServiceOpenItemDispatchesLinkFileAndRejectsText(t *testing.T) {
 	linkID := mustUpsertClip(t, store, storage.UpsertClipInput{
 		ContentHash: domain.HashBytes([]byte("open-link")),
 		Kind:        domain.KindLink,
-		PlainText:   "https://github.com/DeepenLau/OpenPaste",
+		PlainText:   "https://github.com/DeepenLau/HamClip",
 		Metadata: domain.ClipMetadata{
-			Link: &domain.LinkMeta{URL: "https://github.com/DeepenLau/OpenPaste", Host: "github.com"},
+			Link: &domain.LinkMeta{URL: "https://github.com/DeepenLau/HamClip", Host: "github.com"},
 		},
 		CreatedAtMs: 1700000060001,
 	})
@@ -880,8 +880,8 @@ func TestPasteServiceOpenItemDispatchesLinkFileAndRejectsText(t *testing.T) {
 	if err := svc.OpenItem(ctx, linkID); err != nil {
 		t.Fatalf("OpenItem(link): %v", err)
 	}
-	if !slices.Equal(opener.urls, []string{"https://github.com/DeepenLau/OpenPaste"}) {
-		t.Fatalf("opened URLs = %v, want [https://github.com/DeepenLau/OpenPaste]", opener.urls)
+	if !slices.Equal(opener.urls, []string{"https://github.com/DeepenLau/HamClip"}) {
+		t.Fatalf("opened URLs = %v, want [https://github.com/DeepenLau/HamClip]", opener.urls)
 	}
 
 	if err := svc.OpenItem(ctx, fileID); err != nil {
@@ -917,7 +917,7 @@ func TestPasteServiceCreateTextItemPersistsAndOptionallyPins(t *testing.T) {
 		t.Fatalf("whitespace text err = %v, want ErrEmptyTextItem", err)
 	}
 
-	noteText := "https://openpaste.dev\nsecond line"
+	noteText := "https://hamclip.dev\nsecond line"
 	noteID, err := svc.CreateTextItem(ctx, noteText, nil)
 	if err != nil {
 		t.Fatalf("CreateTextItem(history): %v", err)

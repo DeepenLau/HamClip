@@ -54,7 +54,7 @@ func main() {
 	flag.StringVar(&downloadURL, "url", "", "download URL for the release artifact")
 	flag.StringVar(&filePath, "file", "", "path to release artifact to hash and sign/verify")
 	flag.StringVar(&outPath, "out", "", "output manifest JSON path")
-	flag.StringVar(&keyFile, "key-file", "", "path to base64 Ed25519 private key file (falls back to OPENPASTE_UPDATE_SIGNING_KEY)")
+	flag.StringVar(&keyFile, "key-file", "", "path to base64 Ed25519 private key file (falls back to HAMCLIP_UPDATE_SIGNING_KEY)")
 	flag.BoolVar(&unsigned, "unsigned", false, "emit manifest with empty signature for local dry-run")
 	flag.BoolVar(&verifyMode, "verify", false, "verify --manifest against --file and --public-key")
 	flag.StringVar(&manifestPath, "manifest", "", "manifest JSON path to verify")
@@ -259,11 +259,11 @@ func loadPrivateKey(keyFile string) (ed25519.PrivateKey, error) {
 		}
 		raw = string(b)
 	} else {
-		raw = os.Getenv("OPENPASTE_UPDATE_SIGNING_KEY")
+		raw = os.Getenv("HAMCLIP_UPDATE_SIGNING_KEY")
 	}
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return nil, errors.New("missing signing key: pass --key-file, set OPENPASTE_UPDATE_SIGNING_KEY, or pass --unsigned for dry-run")
+		return nil, errors.New("missing signing key: pass --key-file, set HAMCLIP_UPDATE_SIGNING_KEY, or pass --unsigned for dry-run")
 	}
 	b, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil || len(b) != ed25519.PrivateKeySize {

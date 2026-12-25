@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 
-	"github.com/DeepenLau/OpenPaste/internal/domain"
+	"github.com/DeepenLau/HamClip/internal/domain"
 )
 
 // FileBookmark is the stored right to read one file of a clip.

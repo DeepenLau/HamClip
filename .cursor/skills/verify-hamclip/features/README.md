@@ -1,27 +1,27 @@
-# OpenPaste verification map
+# HamClip verification map
 
-This directory is the maintained source for verifying the user-facing behavior of OpenPaste. Read this index before driving the app, then follow the matching feature file as the recipe.
+This directory is the maintained source for verifying the user-facing behavior of HamClip. Read this index before driving the app, then follow the matching feature file as the recipe.
 
 ## Baseline preconditions
 
-- No other OpenPaste instance is running on the desktop session (OpenPaste holds a single-instance lock).
+- No other HamClip instance is running on the desktop session (HamClip holds a single-instance lock).
 - `GOTOOLCHAIN=go1.27.4` (or another Go `>= 1.27.3` toolchain) and `python3` are available.
-- Launch an isolated `-tags e2e` build via `.cursor/skills/verify-openpaste/scripts/control-openpaste launch --run-id <run-id>`.
-- Run `control-openpaste doctor --run-id <run-id>` and require `"ok": true`, matching git revision, and `noDockIcon: true` on macOS.
-- Always run `control-openpaste cleanup --run-id <run-id>` after every run, including failed runs.
+- Launch an isolated `-tags e2e` build via `.cursor/skills/verify-hamclip/scripts/control-hamclip launch --run-id <run-id>`.
+- Run `control-hamclip doctor --run-id <run-id>` and require `"ok": true`, matching git revision, and `noDockIcon: true` on macOS.
+- Always run `control-hamclip cleanup --run-id <run-id>` after every run, including failed runs.
 
 ## Driving conventions
 
 - Start every recipe from the baseline hidden menu-bar state unless its preconditions say otherwise.
-- Prefer `control-openpaste` subcommands (`summon`, `tree`, `act`, `key`, `input`, `capture`) and stable accessibility `key`/`label` handles over pixel coordinates.
+- Prefer `control-hamclip` subcommands (`summon`, `tree`, `act`, `key`, `input`, `capture`) and stable accessibility `key`/`label` handles over pixel coordinates.
 - Treat every command as literal and keep flags unchanged.
 - Never kill processes by name; always clean up by `--run-id`.
-- Never remove `/tmp/openpaste-verify-artifacts/<run-id>/` during cleanup.
+- Never remove `/tmp/hamclip-verify-artifacts/<run-id>/` during cleanup.
 
 ## Proof and skip reporting
 
 - Capture both the user action and the resulting state, not only the final screenshot.
-- UI proof includes a PNG screenshot (`capture`) and an accessibility tree (`tree --out`) with `OpenPaste` identity visible.
+- UI proof includes a PNG screenshot (`capture`) and an accessibility tree (`tree --out`) with `HamClip` identity visible.
 - Background and focus proof includes `doctor` JSON and `summon` JSON (`preservedFrontmostApp: true`).
 - Build proof includes exact command, stdout, stderr, and exit code.
 - Report an unreachable or unimplemented entry point with the exact unmet precondition. Do not claim a feature passed through a shortcut or weaker assertion.
@@ -32,7 +32,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 1. `Sub-features` lists short IDs with one line for each behavior.
 2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with control-openpaste` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result.
+3. `Driving it with control-hamclip` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result.
 4. `Gotchas` lists traps that can waste or invalidate a verification run.
 
 ## Features

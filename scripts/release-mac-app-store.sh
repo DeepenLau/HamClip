@@ -44,7 +44,7 @@ for file in "$APP_CERT.cer" "$APP_CERT.key.pem" "$PKG_CERT.cer" "$PKG_CERT.key.p
 done
 [[ "$missing" == 0 ]] || exit 1
 
-WORK="$(mktemp -d /tmp/openpaste-store.XXXXXX)"
+WORK="$(mktemp -d /tmp/hamclip-store.XXXXXX)"
 chmod 700 "$WORK"
 KEYCHAIN="$WORK/signing.keychain-db"
 SEARCH_LIST=()
@@ -64,8 +64,8 @@ if [[ "$allowed" != "$TEAM.$BUNDLE_ID" ]]; then
 fi
 
 ./scripts/release-macos.sh --app-store --version "$VERSION" --build-number "$BUILD_NUMBER" --out-dir "$OUT"
-APP="$OUT/OpenPaste.app"
-PKG="$OUT/OpenPaste-${VERSION}-${BUILD_NUMBER}.pkg"
+APP="$OUT/HamClip.app"
+PKG="$OUT/HamClip-${VERSION}-${BUILD_NUMBER}.pkg"
 rm -f "$PKG"
 
 # The certificates go into a keychain that lives as long as this script.

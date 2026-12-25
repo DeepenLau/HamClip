@@ -1,6 +1,6 @@
 # Cross-platform zero-CGO build
 
-Cross-platform zero-CGO build verifies that OpenPaste's pure-Go domain logic passes all unit tests, passes `go vet`, and compiles cleanly for both macOS and Windows `amd64` with `CGO_ENABLED=0`.
+Cross-platform zero-CGO build verifies that HamClip's pure-Go domain logic passes all unit tests, passes `go vet`, and compiles cleanly for both macOS and Windows `amd64` with `CGO_ENABLED=0`.
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ Cross-platform zero-CGO build verifies that OpenPaste's pure-Go domain logic pas
 
 - Developers and CI run Go test, vet, and cross-build commands from the repository root before committing or cutting a release.
 
-## Driving it with control-openpaste
+## Driving it with control-hamclip
 
 Preconditions:
 
