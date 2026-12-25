@@ -95,11 +95,9 @@ npx wrangler deploy
 
 ## Placeholder links
 
-Two download links are placeholders, each marked with an HTML comment in
-`index.html`:
+`#testflight` in the `#get` section is a placeholder, marked with an HTML comment
+in `index.html`. Point it at the public TestFlight link. The Windows entry is a
+plain "Coming soon" label until there is a build to link to.
 
-- `#download-macos` in the `#get` section
-- `#download-windows` in the same row
-
-Point them at the real installers. The GitHub links (`DeepenLau/OpenPaste`, its
-`/releases` and `/issues`) only open for visitors once the repository is public.
+The GitHub links (`DeepenLau/OpenPaste`, its `/releases` and `/issues`) only open
+for visitors once the repository is public.

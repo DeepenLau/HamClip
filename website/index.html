@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OpenPaste：复制过的，转一圈又回来</title>
-<meta name="description" content="OpenPaste 是开源的剪贴板管理器，支持 macOS 和 Windows。纯 Go 零 CGO，数据留在本地。">
+<meta name="description" content="OpenPaste 是开源的 macOS 剪贴板管理器，可通过 TestFlight 免费体验，Windows 版即将推出。纯 Go 零 CGO，数据留在本地。">
 <link rel="icon" href="./img/icon.png">
 <script>
 /* Runs before the stylesheet paints so a dark visitor never sees a light flash. */
@@ -23,16 +23,16 @@
     <span id="themeLbl">深色</span>
   </button>
 </nav>
-<section id="hero"><div class="pin hero"><div class="copy"><h1>复制过的，<br>转一圈又回来</h1><p class="p">OpenPaste 是免费开源的剪贴板管理器，支持 macOS 和 Windows。文字、图片、链接、文件和颜色，复制过就留在手边。</p><div class="row"><a class="btn" href="#get" style="text-decoration:none">立即下载</a><!-- TODO: 替换为仓库地址 --><a class="btn o" href="https://github.com/DeepenLau/OpenPaste">GitHub 源码</a></div></div></div></section>
+<section id="hero"><div class="pin hero"><div class="copy"><h1>复制过的，<br>转一圈又回来</h1><p class="p">OpenPaste 是免费开源的 macOS 剪贴板管理器，Windows 版即将推出。文字、图片、链接、文件和颜色，复制过就留在手边。</p><div class="row"><a class="btn" href="#get" style="text-decoration:none">立即下载</a><!-- TODO: 替换为仓库地址 --><a class="btn o" href="https://github.com/DeepenLau/OpenPaste">GitHub 源码</a></div></div></div></section>
 <section id="paste"><div class="pin t split"><div class="copy"><h2>按下快捷键，<br>它们站成一排</h2></div><div class="bar" aria-hidden="true"><span>搜索…</span><span><b>剪贴板历史</b></span><span><i style="--d:#12b981"></i>常用回复</span><span><i style="--d:#1296db"></i>命令</span><span><i style="--d:#e58a1f"></i>配色</span></div><div class="copy"><p class="p">macOS 上按 ⇧⌘V，Windows 上按 Ctrl+Shift+V。面板从屏幕底部出来，正在用的窗口不会失去焦点。选好按回车，内容落在光标的位置。前九张可以直接按编号粘贴。</p></div></div></section>
 <section id="queue"><div class="pin r"><div class="copy"><h2>排好队，<br>一张一张贴</h2><p class="p">打开粘贴队列，把要用的东西一口气复制完。每按一次平时的粘贴键，就贴出下一条。顺序可以调，也可以一次全部粘贴。</p><button class="key" id="qk">⌘V<small id="ql">贴出下一张</small></button></div></div></section>
 <section id="find"><div class="pin"><div class="copy"><h2>记得一点，<br>就能找到</h2><p class="p">全文搜索认得中文、日文和韩文，图片里的字也搜得到，识别不联网。也能按类型、来源应用、日期和收藏夹筛选。</p><div class="row" id="fl"></div></div></div></section>
 <section id="lock"><div class="pin r"><div class="copy"><h2>锁上，<br>全都背过身去</h2><p class="p">私密的内容放进收藏夹再锁上，面板和搜索里都不出现，用 Touch ID、Windows Hello 或系统密码打开。锁定是隐藏，不是加密。</p><div class="row"><button class="btn" id="lk">锁上</button></div></div></div></section>
 <section id="priv"><div class="pin"><div class="copy copy-wide"><h2>一整摞，<br>都在这台电脑里</h2><div class="facts"><p><b>没有账号，没有同步，没有统计</b>历史是本机的 SQLite 数据库，默认保留一个月，没有加密。</p><p><b>两件事会联网</b>为链接抓取标题和图片，以及检查更新。都能关掉。</p><p><b>密码默认跳过</b>密码管理器标为机密的内容不记录，也可以排除任何应用。</p><p><b>共享屏幕时看不到面板</b>截图和录屏里默认也没有它。</p></div></div></div></section>
 <section id="keys"><div class="pin"><div class="copy copy-full"><h2>手不离键盘</h2><div class="row" id="os"><button class="k" aria-pressed="true">macOS</button><button class="k" aria-pressed="false">Windows</button></div><div class="kl" id="kl"></div></div></div></section>
-<section id="get"><div class="pin"><div class="copy"><h2>现在下载，<br>马上就能用</h2><p class="p">免费开源，无需注册账号，安装后立即开始记录剪贴板历史。原生支持 macOS 14 及以上与 Windows 10 和 11，也可以在 GitHub Releases 获取全部版本。</p>
-<div class="row"><!-- TODO: 替换为实际 macOS / Windows 安装包下载链接 --><a class="btn" href="#download-macos" style="text-decoration:none">下载 macOS 版</a><a class="btn o" href="#download-windows" style="text-decoration:none">下载 Windows 版</a><a class="btn o" href="https://github.com/DeepenLau/OpenPaste/releases" style="text-decoration:none">全部版本</a></div>
-<p class="dl-meta">支持 macOS 14 及以上（Apple Silicon 与 Intel）及 Windows 10 / 11 64 位，采用 MIT 开源协议。</p>
+<section id="get"><div class="pin"><div class="copy"><h2>现在下载，<br>马上就能用</h2><p class="p">macOS 版正在 TestFlight 上测试，可以免费体验，装好就开始记录剪贴板历史。Windows 版还在准备。</p>
+<div class="row"><!-- TODO: replace #testflight with the public TestFlight link --><a class="btn" href="#testflight" style="text-decoration:none">TestFlight 免费体验 macOS 版</a><span class="btn o soon">Windows 版 Coming soon</span><a class="btn o" href="https://github.com/DeepenLau/OpenPaste/releases" style="text-decoration:none">全部版本</a></div>
+<p class="dl-meta">需要 macOS 14 及以上，先从 App Store 安装苹果的 TestFlight。采用 MIT 开源协议。</p>
 <footer><span>MIT 许可</span><a href="https://github.com/DeepenLau/OpenPaste">源码</a><a href="https://github.com/DeepenLau/OpenPaste/issues">反馈问题</a><a href="https://github.com/DeepenLau/OpenPaste/releases">更新日志</a></footer></div></div></section>
 <script type="module" src="./js/main.js"></script>
 </body></html>
