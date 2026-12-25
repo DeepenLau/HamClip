@@ -16,6 +16,9 @@ export { FLOATS_PER_CARD, quatRotate };
 const BG_LIGHT = [236 / 255, 238 / 255, 242 / 255];
 const BG_DARK = [11 / 255, 12 / 255, 16 / 255];
 
+// How long a lost GPU context may take to come back before the page stops waiting.
+const CONTEXT_WAIT_MS = 3000;
+
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const root = document.documentElement;
 const renderer = createRenderer(document.getElementById('gl'));
@@ -72,6 +75,38 @@ function refit() {
   layout.measureViewport();
   layout.fitText();
   layout.measureObstacles();
+}
+
+// The browser can take the GPU context away at any time: a driver reset, sleep,
+// too many tabs. Hide the dead canvas at once, since it would paint a blank page.
+// If no new context arrives, use the same flat page as without WebGL2.
+let contextTimer = 0;
+let cardImages = null;
+
+function setFlat(on) {
+  layout.keepingPlace(() => {
+    layout.setFlatOnly(on);
+    refit();
+  });
+}
+
+renderer?.watchContext(
+  () => {
+    root.classList.add('nogl');
+    contextTimer = setTimeout(setFlat, CONTEXT_WAIT_MS, true);
+  },
+  () => {
+    clearTimeout(contextTimer);
+    renderer.setup();
+    renderer.allocate(instances.byteLength);
+    setFlat(false);
+    if (cardImages) uploadAtlas();
+    root.classList.remove('nogl');
+  },
+);
+
+function uploadAtlas() {
+  renderer.setAtlas(buildAtlas(cardImages, renderer.atlasTileSize()));
 }
 
 addEventListener('resize', refit);
@@ -164,7 +199,8 @@ function frame(t) {
 // Resolves once the cards can actually be drawn, or straight away without a scene.
 export const ready = Promise.all([loadImages(), document.fonts.ready]).then(([images]) => {
   if (!renderer) return;
-  renderer.setAtlas(buildAtlas(images, renderer.atlasTileSize()));
+  cardImages = images;
+  uploadAtlas();
 });
 
 if (renderer) {

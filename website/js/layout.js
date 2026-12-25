@@ -11,7 +11,7 @@ const pasteSection = sections[screenIndex('paste')];
 const findPin = pins[screenIndex('find')];
 const navMasked = pins.map(() => false);
 
-// Set once, when there is no WebGL2 and the scene will never run.
+// On while there is no scene to scroll through: no WebGL2, or its context is gone.
 let flatOnly = false;
 
 export const metrics = {
@@ -31,6 +31,21 @@ export let obstacles = [];
 
 export function setFlatOnly(on) {
   flatOnly = on;
+}
+
+// Runs a change that moves the sections, then scrolls so that whatever the
+// visitor was reading stays where it was on screen.
+export function keepingPlace(change) {
+  const middle = innerHeight / 2;
+  const distance = copy => {
+    const box = copy.getBoundingClientRect();
+    return Math.max(box.top - middle, middle - box.bottom, 0);
+  };
+  const copies = pins.flatMap(pin => [...pin.querySelectorAll('.copy')]);
+  const reading = copies.reduce((best, copy) => (distance(copy) < distance(best) ? copy : best));
+  const before = reading.getBoundingClientRect().top;
+  change();
+  scrollBy({ top: reading.getBoundingClientRect().top - before, behavior: 'instant' });
 }
 
 export function measureViewport() {

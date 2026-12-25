@@ -9,6 +9,8 @@ Serves website/ on a free local port and drives it with Playwright:
           screen.
   live    real wheel scrolling with animation on, checked on every frame.
   nogl    the page with WebGL2 taken away: it must still load and lay out flat.
+  lost    the WebGL context dropped midway: the scene must come back exactly as
+          it was, and the page must turn flat, in place, when it does not.
 
 Exits non-zero if anything overlaps, anything is clipped, or the page errors.
 
@@ -303,6 +305,66 @@ def check_nogl(browser, url, width, height, scheme):
     return f"nogl   {width}x{height} {scheme}: {state}", bad, errors
 
 
+LOST_JS = """() => {
+  const gl = document.getElementById('gl').getContext('webgl2');
+  const ext = window.__loseContext ||= gl.getExtension('WEBGL_lose_context');
+  const copy = document.querySelector('#priv .copy');
+  return {
+    flat: document.documentElement.classList.contains('flat'),
+    hidden: getComputedStyle(document.getElementById('gl')).display === 'none',
+    lost: gl.isContextLost(),
+    top: Math.round(copy.getBoundingClientRect().top),
+  };
+}"""
+
+
+def check_lost(browser, url, width, height, scheme):
+    page, errors = open_page(browser, width, height, scheme, reduced=True)
+    page.goto(url)
+    page.evaluate("""async () => {
+      const m = await import('./js/main.js');
+      await m.ready;
+      m.setTime(4);
+      const copy = document.querySelector('#priv .copy').getBoundingClientRect();
+      scrollTo({ top: scrollY + copy.top - (innerHeight - copy.height) / 2, behavior: 'instant' });
+    }""")
+    page.wait_for_timeout(1500)
+    start = page.evaluate(LOST_JS)
+    drawn = page.screenshot()
+    bad = {}
+
+    def expect(step, flat, hidden):
+        now = page.evaluate(LOST_JS)
+        if (now['flat'], now['hidden'], now['lost']) != (flat, hidden, hidden):
+            bad[f'{step}: wrong state'] = now
+        if abs(now['top'] - start['top']) > 2:
+            bad[f'{step}: the copy moved'] = f"{start['top']} -> {now['top']}"
+
+    def lose():
+        page.evaluate('__loseContext.loseContext()')
+        page.wait_for_timeout(300)
+
+    def restore(step):
+        page.evaluate('__loseContext.restoreContext()')
+        page.wait_for_timeout(1500)
+        expect(step, flat=False, hidden=False)
+        if page.screenshot() != drawn:
+            bad[f'{step}: the scene looks different'] = 1
+
+    expect('start', flat=False, hidden=False)
+    lose()
+    expect('just lost', flat=False, hidden=True)
+    if page.screenshot() == drawn:
+        bad['no cards were on screen to lose'] = 1
+    restore('quick restore')
+    lose()
+    page.wait_for_timeout(3300)
+    expect('not restored', flat=True, hidden=True)
+    restore('late restore')
+    page.context.close()
+    return f"lost   {width}x{height} {scheme}: copy top={start['top']}", bad, errors
+
+
 def run(job):
     mode, url, width, height, scheme, step, shots = job
     with sync_playwright() as p:
@@ -312,6 +374,8 @@ def run(job):
                 return check_static(browser, url, width, height, scheme)
             if mode == 'live':
                 return check_live(browser, url, width, height, scheme, step, shots)
+            if mode == 'lost':
+                return check_lost(browser, url, width, height, scheme)
             return check_nogl(browser, url, width, height, scheme)
         finally:
             browser.close()
@@ -320,7 +384,7 @@ def run(job):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('viewports', nargs='*', default=DEFAULT_VIEWPORTS, help='WxH, repeatable')
-    parser.add_argument('--mode', choices=['all', 'static', 'live', 'nogl'], default='all')
+    parser.add_argument('--mode', choices=['all', 'static', 'live', 'nogl', 'lost'], default='all')
     parser.add_argument('--dark', action='store_true', help='run in the dark theme')
     parser.add_argument('--step', type=float, default=0.2, help='live scroll step, in viewport heights')
     parser.add_argument('--jobs', type=int, default=4, help='browsers at once, at most 4')
@@ -338,6 +402,7 @@ def main() -> int:
     if args.mode == 'all':
         # One viewport is enough: the fallback is the same page everywhere.
         jobs.append(('nogl', url, *sizes[0], scheme, args.step, args.shots))
+        jobs += [('lost', url, w, h, scheme, args.step, args.shots) for w, h in sizes]
 
     failed = False
     try:

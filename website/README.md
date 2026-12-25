@@ -40,7 +40,9 @@ scripts/       the two checks below
 
 Without WebGL2 the scene never starts: the canvas is hidden, the page falls back
 to the `flat` layout, and the theme switch, the search filters, the OS switch and
-every link keep working. A missing image or font cannot break the page either.
+every link keep working. If the browser drops the WebGL context midway, the canvas
+is hidden at once and the scene is rebuilt when the context returns. After three
+seconds without one, the page switches to the same flat layout. A missing image or font cannot break the page either.
 
 ## Editing the copy
 

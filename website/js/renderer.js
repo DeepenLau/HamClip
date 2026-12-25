@@ -64,40 +64,62 @@ export function createRenderer(canvas) {
     return shader;
   };
 
-  const program = gl.createProgram();
-  gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX_SHADER));
-  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
-  gl.linkProgram(program);
-  gl.useProgram(program);
-  const uMatrix = gl.getUniformLocation(program, 'M');
-  const uBackground = gl.getUniformLocation(program, 'B');
-  const uDark = gl.getUniformLocation(program, 'U');
-  const uScreen = gl.getUniformLocation(program, 'S');
+  let uMatrix, uBackground, uDark, uScreen, instanceBuffer;
+  let hasAtlas = false;
 
-  // One unit quad, drawn once per card as an instance.
-  const quadBuffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  // Everything the GPU holds. A lost context takes all of it, so this runs
+  // again after a restore.
+  function setup() {
+    hasAtlas = false;
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX_SHADER));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    uMatrix = gl.getUniformLocation(program, 'M');
+    uBackground = gl.getUniformLocation(program, 'B');
+    uDark = gl.getUniformLocation(program, 'U');
+    uScreen = gl.getUniformLocation(program, 'S');
 
-  const instanceBuffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, 0, gl.DYNAMIC_DRAW);
-  for (let i = 0; i < 3; i++) {
-    gl.enableVertexAttribArray(i + 1);
-    gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, FLOATS_PER_CARD * 4, i * 16);
-    gl.vertexAttribDivisor(i + 1, 1);
+    // One unit quad, drawn once per card as an instance.
+    const quadBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    instanceBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, 0, gl.DYNAMIC_DRAW);
+    for (let i = 0; i < 3; i++) {
+      gl.enableVertexAttribArray(i + 1);
+      gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, FLOATS_PER_CARD * 4, i * 16);
+      gl.vertexAttribDivisor(i + 1, 1);
+    }
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   }
 
-  gl.enable(gl.DEPTH_TEST);
-  gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  setup();
 
   let pixelHeight = 0;
   let cssHeight = 1;
-  let hasAtlas = false;
 
   return {
+    // After a restore, follow with allocate, resize and setAtlas.
+    setup,
+
+    // onLost fires when the browser drops the GPU context, onRestored if it
+    // offers a new one, which it only does because of preventDefault.
+    watchContext(onLost, onRestored) {
+      canvas.addEventListener('webglcontextlost', e => {
+        e.preventDefault();
+        onLost();
+      });
+      canvas.addEventListener('webglcontextrestored', onRestored);
+    },
+
     // Side of one atlas tile that this GPU can hold, 4 tiles to a row.
     atlasTileSize() {
       const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
