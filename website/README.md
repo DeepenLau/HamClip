@@ -98,6 +98,3 @@ npx wrangler deploy
 The macOS button in the `#get` section opens the public link of the external
 TestFlight group. The Windows entry is a plain "Coming soon" label until there is
 a build to link to.
-
-The GitHub links (`DeepenLau/OpenPaste`, its `/releases` and `/issues`) only open
-for visitors once the repository is public.

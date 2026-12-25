@@ -8,7 +8,7 @@
 [![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8.svg)](go.mod)
 ![Platforms: macOS 14+ and Windows 10/11](https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Windows%2010%2F11-lightgrey.svg)
 
-[Features](#features) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Development](#development) · [Contributing](#contributing)
+[Website](https://openpaste.deepen.dev) · [Features](#features) · [Install](#install) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Development](#development) · [Contributing](#contributing)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
@@ -20,7 +20,7 @@
 OpenPaste records what you copy and shows it as a strip of cards at the bottom of the screen. Pick a card and it is pasted into the app you were using, which keeps its focus the whole time.
 
 > [!NOTE]
-> OpenPaste is in active development and has no published release yet. The macOS version works. The Windows version compiles, but has not been tested on a real machine.
+> OpenPaste is in active development. The macOS version is in beta and free to try on [TestFlight](https://testflight.apple.com/join/7NVwzHEY). The Windows version is coming soon: it compiles, but has not been tested on a real machine.
 
 ## Features
 
@@ -45,9 +45,22 @@ OpenPaste records what you copy and shows it as a strip of cards at the bottom o
 
 ## Install
 
-There are no prebuilt downloads yet. Once released, they will be on the [Releases](https://github.com/DeepenLau/OpenPaste/releases) page. Until then, build from source with [Go](https://go.dev/dl/) 1.27.3 or later. No C compiler is needed.
-
 ### macOS 14 or later
+
+1. Install Apple's [TestFlight](https://apps.apple.com/app/testflight/id899247664) from the App Store.
+2. Open the [OpenPaste beta](https://testflight.apple.com/join/7NVwzHEY) and choose **Install**.
+
+The first time you choose a card, OpenPaste asks whether it may paste for you. macOS keeps that permission under Privacy & Security, in **Accessibility**, **Device Control and Data Access** (macOS 27) or **System & App Protection Override** (macOS 27.3 and later). Without it, or with **Paste Directly** turned off in Settings, choosing a card only copies it to the clipboard.
+
+### Windows 10 or 11
+
+Coming soon. Until then you can build it from source.
+
+### Build from source
+
+You need [Go](https://go.dev/dl/) 1.27.3 or later. No C compiler is needed.
+
+On macOS:
 
 ```bash
 git clone https://github.com/DeepenLau/OpenPaste.git
@@ -56,13 +69,11 @@ cd OpenPaste
 open dist/macos
 ```
 
-Drag `OpenPaste.app` to Applications and open it. The first time you choose a card, OpenPaste asks whether it may paste for you. macOS keeps that permission under Privacy & Security, in **Accessibility**, **Device Control and Data Access** (macOS 27) or **System & App Protection Override** (macOS 27.3 and later). Without it, or with **Paste Directly** turned off in Settings, choosing a card only copies it to the clipboard.
+Drag `OpenPaste.app` to Applications and open it. macOS ties the paste permission to the app's signature, so an unsigned build has to be granted it again after each rebuild.
 
 The actions for the Shortcuts app need a full Xcode installation to build. Without it, the script prints a warning and leaves them out.
 
-macOS ties that permission to the app's signature, so an unsigned build has to be granted it again after each rebuild.
-
-### Windows 10 or 11
+On Windows:
 
 ```powershell
 git clone https://github.com/DeepenLau/OpenPaste.git
@@ -131,12 +142,13 @@ Only one copy of OpenPaste can run at a time, so quit the installed one first. S
 | `internal/ui` | Panel, settings, onboarding and translations |
 | `packaging` | macOS entitlements and the Swift library for the Shortcuts actions |
 | `scripts` | Release, local install and benchmark scripts |
+| `website` | The website at openpaste.deepen.dev |
 
 The [technical design](docs/tech-design-p0.md) is written in Chinese.
 
 ## Roadmap
 
-- First signed release, with automatic updates
+- First stable macOS release
 - Testing on real Windows hardware
 
 Optional sync between Macs through your own iCloud is planned, and an iOS app may follow later. The Windows version stays on one computer, without sync.
