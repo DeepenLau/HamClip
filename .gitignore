@@ -35,3 +35,13 @@ coverage.out
 *.key
 *.mobileprovision
 *.provisionprofile
+
+# Local agent tools, their output and work logs
+/.agents/
+/.claude/
+/.codex/
+/.oil-ui/
+/.taste-skill/
+/skills-lock.json
+/decisions.tsv
+/design-demos/
