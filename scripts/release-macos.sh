@@ -282,122 +282,31 @@ if [[ "$LIPO_INFO" != *"arm64"* || "$LIPO_INFO" != *"x86_64"* ]]; then
   exit 1
 fi
 
-echo "[3/6] Generating original OpenPaste.icns and Contents/Info.plist"
-ICONSET_DIR="${WORK_DIR}/OpenPaste.iconset"
-mkdir -p "$ICONSET_DIR"
-
-python3 - "$ICONSET_DIR" <<'PY'
-import math
-import os
-import struct
-import sys
-import zlib
-
-iconset_dir = sys.argv[1]
-
-
-def write_png(path: str, size: int) -> None:
-    # Original OpenPaste clipboard-card squircle icon rendered with stdlib only.
-    rows = []
-    cx = (size - 1) / 2.0
-    cy = (size - 1) / 2.0
-    pad = size * 0.08
-    half = size / 2.0 - pad
-    radius = size * 0.22
-
-    # Card stack geometry (normalized 0..1)
-    def in_rrect(x, y, x0, y0, x1, y1, r):
-        if x < x0 or x > x1 or y < y0 or y > y1:
-            return False
-        dx = max(x0 + r - x, 0.0, x - (x1 - r))
-        dy = max(y0 + r - y, 0.0, y - (y1 - r))
-        return (dx * dx + dy * dy) <= r * r
-
-    for y in range(size):
-        row = bytearray([0])  # filter type 0
-        ny = y / float(size)
-        for x in range(size):
-            nx = x / float(size)
-            # Outer squircle mask
-            dx = max(abs(x - cx) - (half - radius), 0.0)
-            dy = max(abs(y - cy) - (half - radius), 0.0)
-            dist = math.hypot(dx, dy) - radius
-            if dist > 0.75:
-                row.extend((0, 0, 0, 0))
-                continue
-            alpha = 1.0 if dist <= -0.75 else max(0.0, min(1.0, (0.75 - dist) / 1.5))
-
-            # Background diagonal gradient: deep slate-indigo -> ocean teal
-            t = max(0.0, min(1.0, 0.55 * nx + 0.45 * ny))
-            r = int(28 + (14 - 28) * t)
-            g = int(46 + (165 - 46) * t)
-            b = int(98 + (233 - 98) * t)
-
-            # Back card (soft translucent white)
-            if in_rrect(nx, ny, 0.22, 0.24, 0.68, 0.76, 0.07):
-                r = int(r * 0.62 + 230 * 0.38)
-                g = int(g * 0.62 + 242 * 0.38)
-                b = int(b * 0.62 + 255 * 0.38)
-
-            # Front card (crisp white)
-            if in_rrect(nx, ny, 0.32, 0.28, 0.78, 0.80, 0.07):
-                r, g, b = 248, 251, 255
-                # Accent card header bar
-                if ny < 0.41:
-                    r, g, b = 16, 185, 129
-                # Subtle content lines on front card
-                elif (
-                    (0.49 <= ny <= 0.54 and 0.40 <= nx <= 0.70)
-                    or (0.59 <= ny <= 0.64 and 0.40 <= nx <= 0.64)
-                    or (0.69 <= ny <= 0.74 and 0.40 <= nx <= 0.56)
-                ):
-                    r, g, b = 148, 163, 184
-
-            # Clipboard clasp at top center
-            if in_rrect(nx, ny, 0.43, 0.17, 0.67, 0.26, 0.03):
-                r, g, b = 241, 245, 249
-
-            row.extend((r, g, b, int(round(alpha * 255))))
-        rows.append(bytes(row))
-
-    raw = b"".join(rows)
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(data))
-            + tag
-            + data
-            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-        )
-
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    png = (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", ihdr)
-        + chunk(b"IDAT", zlib.compress(raw, 6))
-        + chunk(b"IEND", b"")
-    )
-    with open(path, "wb") as f:
-        f.write(png)
-
-
-specs = [
-    ("icon_16x16.png", 16),
-    ("icon_16x16@2x.png", 32),
-    ("icon_32x32.png", 32),
-    ("icon_32x32@2x.png", 64),
-    ("icon_128x128.png", 128),
-    ("icon_128x128@2x.png", 256),
-    ("icon_256x256.png", 256),
-    ("icon_256x256@2x.png", 512),
-    ("icon_512x512.png", 512),
-    ("icon_512x512@2x.png", 1024),
-]
-for name, sz in specs:
-    write_png(os.path.join(iconset_dir, name), sz)
-PY
-
-iconutil -c icns "$ICONSET_DIR" -o "${APP_DIR}/Contents/Resources/OpenPaste.icns"
+echo "[3/6] Compiling the app icon and writing Contents/Info.plist"
+# Assets.car carries the light, dark, clear and tinted looks of macOS 26 and
+# later; the .icns is for older versions.
+ICON_OUT="${WORK_DIR}/icon"
+mkdir -p "$ICON_OUT"
+if xcrun --find actool >/dev/null 2>&1; then
+  xcrun actool packaging/icon/AppIcon.icon --compile "$ICON_OUT" \
+    --platform macosx --target-device mac --minimum-deployment-target 14.0 \
+    --app-icon AppIcon --output-partial-info-plist "${ICON_OUT}/partial.plist" \
+    --output-format human-readable-text --warnings --errors
+  cp "${ICON_OUT}/Assets.car" "${APP_DIR}/Contents/Resources/Assets.car"
+  cp "${ICON_OUT}/AppIcon.icns" "${APP_DIR}/Contents/Resources/OpenPaste.icns"
+elif [[ "$MODE" == "unsigned" ]]; then
+  echo "warning: built without the dark and tinted icons; they need Xcode 26 or later" >&2
+  ICONSET_DIR="${WORK_DIR}/OpenPaste.iconset"
+  mkdir -p "$ICONSET_DIR"
+  for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" packaging/icon/icon.png --out "${ICONSET_DIR}/icon_${size}x${size}.png" >/dev/null
+    sips -z "$((size * 2))" "$((size * 2))" packaging/icon/icon.png --out "${ICONSET_DIR}/icon_${size}x${size}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET_DIR" -o "${APP_DIR}/Contents/Resources/OpenPaste.icns"
+else
+  echo "error: the app icon needs Xcode 26 or later" >&2
+  exit 1
+fi
 
 cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -417,6 +326,8 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
   <string>OpenPaste</string>
   <key>CFBundleIconFile</key>
   <string>OpenPaste</string>
+  <key>CFBundleIconName</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.deepen.openpaste</string>
   <key>CFBundleInfoDictionaryVersion</key>

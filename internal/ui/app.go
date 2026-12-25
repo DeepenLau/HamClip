@@ -1,12 +1,9 @@
 package ui
 
 import (
-	"bytes"
 	"context"
+	_ "embed"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"log"
 	"os"
 	"path/filepath"
@@ -63,15 +60,15 @@ type openPasteApp struct {
 	previewWin    *mygo.Window
 	closed        bool
 
-	stopClipboard        func()
-	tray                 *mygo.Tray
-	trayPauseItem        *mygo.MenuItem
-	shortcuts            *globalShortcuts
-	queue                pasteQueueState
-	authenticating       bool
-	relock               *time.Timer
-	menuBeforeRecording  *mygo.Menu
-	cleanupOnce          sync.Once
+	stopClipboard       func()
+	tray                *mygo.Tray
+	trayPauseItem       *mygo.MenuItem
+	shortcuts           *globalShortcuts
+	queue               pasteQueueState
+	authenticating      bool
+	relock              *time.Timer
+	menuBeforeRecording *mygo.Menu
+	cleanupOnce         sync.Once
 
 	state              domain.PanelState
 	sourceApps         []domain.SourceApp
@@ -1599,93 +1596,28 @@ func (a *openPasteApp) view(c *mygoui.Context) {
 	})
 }
 
+// The tray icon: awake while recording, asleep while paused. Drawn by
+// scripts/build-icons.sh from packaging/icon.
+var (
+	//go:embed assets/tray-mono.png
+	trayMonoPNG []byte
+	//go:embed assets/tray-mono-paused.png
+	trayMonoPausedPNG []byte
+	//go:embed assets/tray-color.png
+	trayColorPNG []byte
+	//go:embed assets/tray-color-paused.png
+	trayColorPausedPNG []byte
+)
+
 func trayIconPNG(monochrome bool, paused bool) []byte {
-	const size = 32
-	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-
-	boardColor := color.NRGBA{R: 37, G: 99, B: 235, A: 255}
-	clipColor := color.NRGBA{R: 30, G: 41, B: 59, A: 255}
-	lineColor := color.NRGBA{R: 248, G: 250, B: 252, A: 255}
-	pauseColor := color.NRGBA{R: 245, G: 158, B: 11, A: 255}
-	cutout := color.NRGBA{}
-
-	if monochrome {
-		alpha := uint8(255)
-		if paused {
-			alpha = 140
-		}
-		boardColor = color.NRGBA{R: 0, G: 0, B: 0, A: alpha}
-		clipColor = boardColor
-		lineColor = cutout
-		pauseColor = color.NRGBA{R: 0, G: 0, B: 0, A: 255}
-	} else if paused {
-		boardColor = color.NRGBA{R: 100, G: 116, B: 139, A: 255}
-		clipColor = color.NRGBA{R: 71, G: 85, B: 105, A: 255}
+	switch {
+	case monochrome && paused:
+		return trayMonoPausedPNG
+	case monochrome:
+		return trayMonoPNG
+	case paused:
+		return trayColorPausedPNG
+	default:
+		return trayColorPNG
 	}
-
-	fillRoundedRect(img, 6, 6, 26, 29, 3, boardColor)
-	if monochrome {
-		fillRoundedRect(img, 9, 9, 23, 26, 1, cutout)
-		if paused {
-			fillRect(img, 12, 13, 15, 23, pauseColor)
-			fillRect(img, 17, 13, 20, 23, pauseColor)
-		} else {
-			fillRect(img, 11, 14, 21, 16, boardColor)
-			fillRect(img, 11, 19, 19, 21, boardColor)
-		}
-	} else {
-		if paused {
-			fillRect(img, 11, 13, 15, 23, pauseColor)
-			fillRect(img, 17, 13, 21, 23, pauseColor)
-		} else {
-			fillRect(img, 10, 14, 22, 16, lineColor)
-			fillRect(img, 10, 19, 19, 21, lineColor)
-		}
-	}
-	fillRoundedRect(img, 11, 3, 21, 9, 2, clipColor)
-	if monochrome {
-		fillRect(img, 14, 5, 18, 7, cutout)
-	}
-
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil
-	}
-	return buf.Bytes()
-}
-
-func fillRect(img *image.NRGBA, x0, y0, x1, y1 int, c color.NRGBA) {
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			img.SetNRGBA(x, y, c)
-		}
-	}
-}
-
-func fillRoundedRect(img *image.NRGBA, x0, y0, x1, y1, radius int, c color.NRGBA) {
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if inRoundedRect(x, y, x0, y0, x1-1, y1-1, radius) {
-				img.SetNRGBA(x, y, c)
-			}
-		}
-	}
-}
-
-func inRoundedRect(x, y, x0, y0, x1, y1, r int) bool {
-	if r <= 0 {
-		return true
-	}
-	dx, dy := 0, 0
-	if x < x0+r {
-		dx = (x0 + r) - x
-	} else if x > x1-r {
-		dx = x - (x1 - r)
-	}
-	if y < y0+r {
-		dy = (y0 + r) - y
-	} else if y > y1-r {
-		dy = y - (y1 - r)
-	}
-	return dx*dx+dy*dy <= r*r
 }

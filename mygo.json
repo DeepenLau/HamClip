@@ -6,8 +6,10 @@
   "license": "MIT",
   "main": "./cmd/openpaste",
   "out": "build",
+  "icon": "packaging/icon/icon.png",
   "macos": {
     "minimumSystemVersion": "14.0",
+    "icon": "packaging/icon/AppIcon.icon",
     "infoPlist": {
       "LSUIElement": true
     }

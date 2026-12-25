@@ -67,7 +67,8 @@ var (
 <path d="M54 42C50 30 40 22 30 21c1 12 11 20 24 21zM56 42c2-14 11-25 24-29 1 15-9 27-24 29zM55 42c-5-11-4-23 2-32 7 10 6 22-2 32z" fill="#3f8a63"/>
 <path d="M54 42c-3-9-3-19 1-29" stroke="#2d6b4b" fill="none" stroke-width="1"/>
 <path d="M41 40h28l-4 18H45z" fill="url(#p)"/><rect x="39" y="37" width="32" height="6" rx="2" fill="#ef8a70"/></svg>`)
-	previewAppIcon = mustSVG(`<svg viewBox="0 0 16 16"><rect x="2.4" y="2.6" width="11.2" height="12.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="5.2" y="1" width="5.6" height="3.4" rx="1.3" fill="currentColor"/><path d="M5.3 8h5.4M5.3 11h3.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`)
+	// The menu bar icon, as in packaging/icon/tray-mono.svg.
+	previewAppIcon = mustSVG(`<svg viewBox="0 0 32 32" fill="currentColor"><path fill-rule="evenodd" d="M7.6 2.6C9 2.6 10.1 3.3 10.7 4.3C12.3 3.5 14.1 3.1 16 3.1S19.7 3.5 21.3 4.3C21.9 3.3 23 2.6 24.4 2.6C26.5 2.6 28 4.2 28 6.2C28 7.5 27.3 8.6 26.3 9.2C27.2 11 27.8 13.2 28 15.6H4C4.2 13.2 4.8 11 5.7 9.2C4.7 8.6 4 7.5 4 6.2C4 4.2 5.5 2.6 7.6 2.6ZM10.5 8.7A2.5 2.5 0 1 0 10.5 13.7A2.5 2.5 0 1 0 10.5 8.7ZM21.5 8.7A2.5 2.5 0 1 0 21.5 13.7A2.5 2.5 0 1 0 21.5 8.7Z"/><rect x="1.5" y="17.6" width="13.4" height="11.4" rx="3.6"/><rect x="17.1" y="17.6" width="13.4" height="11.4" rx="3.6"/></svg>`)
 
 	chatTile     = previewTile("#d8485f", `<path d="M4 4.6h8a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8l-2.6 2v-2H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z" fill="#fff"/>`)
 	browserTile  = previewTile("#1b88e6", `<g fill="none" stroke="#fff" stroke-width="1.1"><circle cx="8" cy="8" r="4.6"/><path d="M3.4 8h9.2M8 3.4c3 2.8 3 6.4 0 9.2-3-2.8-3-6.4 0-9.2z"/></g>`)

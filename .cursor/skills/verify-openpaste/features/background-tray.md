@@ -12,7 +12,7 @@ Background tray residency keeps OpenPaste running quietly in the macOS menu bar 
 ## How to get to it (user POV)
 
 - Launch OpenPaste from Applications, Spotlight, Finder, or the Start menu.
-- Inspect the macOS menu bar or Windows notification area for the OpenPaste clipboard icon.
+- Inspect the macOS menu bar or Windows notification area for the OpenPaste hamster icon (eyes closed while recording is paused).
 - Click the tray icon to open the menu (`Show OpenPaste`, `Open at Login`, `Quit`).
 
 ## Driving it with control-openpaste
