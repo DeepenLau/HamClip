@@ -9,6 +9,8 @@ A free, open-source clipboard manager that keeps your history on your own comput
 ![Windows: coming soon](https://img.shields.io/badge/Windows-coming%20soon-lightgrey.svg)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**English** · [简体中文](README.zh-CN.md)
+
 [**Try the macOS beta**](https://testflight.apple.com/join/7NVwzHEY) · [Website](https://openpaste.deepen.dev) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Build from source](#build-from-source)
 
 <picture>
