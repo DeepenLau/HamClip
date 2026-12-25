@@ -5,13 +5,13 @@
 **Everything you copy, one shortcut away.**<br>
 A free, open-source clipboard manager that keeps your history on your own computer.
 
-[![TestFlight: macOS beta](https://img.shields.io/badge/TestFlight-macOS%20beta-0D96F6.svg)](https://testflight.apple.com/join/7NVwzHEY)
+[![TestFlight: macOS beta](https://img.shields.io/badge/TestFlight-macOS%20beta-0D96F6.svg)](https://testflight.apple.com/join/SgCCxzg9)
 ![Windows: coming soon](https://img.shields.io/badge/Windows-coming%20soon-lightgrey.svg)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **English** · [简体中文](README.zh-CN.md)
 
-[**Try the macOS beta**](https://testflight.apple.com/join/7NVwzHEY) · [Website](https://hamclip.deepen.dev) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Build from source](#build-from-source)
+[**Try the macOS beta**](https://testflight.apple.com/join/SgCCxzg9) · [Website](https://hamclip.deepen.dev) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Build from source](#build-from-source)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
@@ -27,7 +27,7 @@ Press `⇧⌘V` and what you copied appears as a row of cards at the bottom of t
 **macOS 14 or later.** The beta is free on TestFlight.
 
 1. Install Apple's [TestFlight](https://apps.apple.com/app/testflight/id899247664) from the App Store.
-2. Open the [HamClip beta](https://testflight.apple.com/join/7NVwzHEY) and choose **Install**.
+2. Open the [HamClip beta](https://testflight.apple.com/join/SgCCxzg9) and choose **Install**.
 3. Copy something, then press `⇧⌘V`.
 
 The first time you choose a card, HamClip asks for permission to paste for you. Without it, choosing a card only copies it to the clipboard.

@@ -5,13 +5,13 @@
 **复制过的内容，一个快捷键就能找回来。**<br>
 免费开源的剪贴板管理器，历史记录只存在你自己的电脑上。
 
-[![TestFlight：macOS 测试版](https://img.shields.io/badge/TestFlight-macOS%20%E6%B5%8B%E8%AF%95%E7%89%88-0D96F6.svg)](https://testflight.apple.com/join/7NVwzHEY)
+[![TestFlight：macOS 测试版](https://img.shields.io/badge/TestFlight-macOS%20%E6%B5%8B%E8%AF%95%E7%89%88-0D96F6.svg)](https://testflight.apple.com/join/SgCCxzg9)
 ![Windows：即将推出](https://img.shields.io/badge/Windows-%E5%8D%B3%E5%B0%86%E6%8E%A8%E5%87%BA-lightgrey.svg)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [English](README.md) · **简体中文**
 
-[**试用 macOS 测试版**](https://testflight.apple.com/join/7NVwzHEY) · [官网](https://hamclip.deepen.dev) · [功能](#功能) · [快捷键](#快捷键) · [隐私](#隐私) · [从源码构建](#从源码构建)
+[**试用 macOS 测试版**](https://testflight.apple.com/join/SgCCxzg9) · [官网](https://hamclip.deepen.dev) · [功能](#功能) · [快捷键](#快捷键) · [隐私](#隐私) · [从源码构建](#从源码构建)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
@@ -27,7 +27,7 @@
 **macOS 14 及以上。** 测试版在 TestFlight 上免费提供。
 
 1. 从 App Store 安装苹果的 [TestFlight](https://apps.apple.com/app/testflight/id899247664)。
-2. 打开 [HamClip 测试版](https://testflight.apple.com/join/7NVwzHEY)，点**安装**。
+2. 打开 [HamClip 测试版](https://testflight.apple.com/join/SgCCxzg9)，点**安装**。
 3. 随便复制点什么，再按 `⇧⌘V`。
 
 第一次选择卡片时，HamClip 会请求允许它替你粘贴。不允许也能用，只是选中卡片后内容只会复制到剪贴板，要自己粘贴。
