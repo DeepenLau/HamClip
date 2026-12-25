@@ -1,0 +1,105 @@
+# OpenPaste website
+
+The marketing site: plain static files, native ES modules, no bundler, no npm, no
+framework and nothing fetched from a CDN at runtime. Copy the folder onto any
+static host and it works, including under a sub-path such as `/OpenPaste/`.
+
+## Run it locally
+
+It must be served over HTTP, because the browser refuses ES modules on `file://`.
+
+```sh
+cd website
+python3 -m http.server 8000
+# open http://localhost:8000/
+```
+
+## Layout
+
+```
+index.html   markup and all the copy, plus a tiny inline script in <head> that
+             picks the theme before first paint so dark visitors see no flash
+css/site.css the whole stylesheet
+js/content.js  the shortcut table and the search filters
+js/cards.js    the clipboard cards: content, 2D drawing, and the texture atlas
+js/math.js     quaternion and camera helpers
+js/screens.js  one entry per <section>: its id, its card formation, how much
+               room its copy may take. Add or reorder a section here and in
+               index.html together, in the same order.
+js/layout.js   viewport metrics, text fitting, section tops, the flat fallback,
+               the text boxes the cards dodge, scroll progress
+js/dodge.js    projects a card to the screen and keeps it off the copy
+js/renderer.js WebGL2 setup, shaders and the instanced draw. Knows nothing about
+               the page.
+js/theme.js    the dark/light switch (localStorage key `op-theme`)
+js/main.js     interaction state, the frame loop, and the wiring
+img/           the four card photos and the app icon
+fonts/         opsans.woff2, a subset of Noto Sans SC, with its OFL licence
+scripts/       the two checks below
+```
+
+Without WebGL2 the scene never starts: the canvas is hidden, the page falls back
+to the `flat` layout, and the theme switch, the search filters, the OS switch and
+every link keep working. A missing image or font cannot break the page either.
+
+## Editing the copy
+
+All the prose is in `index.html`; the shortcut table and the search filters are in
+`js/content.js`. The font is a subset, so **new characters need a new subset**:
+
+```sh
+python3 scripts/subset-font.py --font /path/to/NotoSansSC.ttf
+python3 scripts/subset-font.py --check   # fails and lists what is missing
+```
+
+`--check` reads every character in `index.html`, `css/` and `js/`, comments
+included, so it is deliberately stricter than what the page actually renders. The
+key symbols `⇧⌘⌥⌃↩←→` are left out on purpose: they use the system font so they
+match the reader's own keyboard.
+
+Noto Sans SC is licensed under the SIL Open Font License 1.1; see
+`fonts/OFL.txt`.
+
+## Checking it
+
+```sh
+pip install playwright && playwright install chromium
+python3 scripts/check-overlap.py            # ~25s, the four shipped viewports
+python3 scripts/check-overlap.py --dark
+python3 scripts/check-overlap.py 1440x900 --mode live --shots /tmp/shots
+```
+
+It serves this folder on a free port and drives it with Chromium. It fails if a
+card ever covers the copy, if any copy is clipped or runs off the screen, if the
+page errors, or if the no-WebGL2 fallback stops working. Three passes:
+
+- **static** — reduced motion, every 4% of a viewport height from top to bottom,
+  at three fixed times and pointer positions.
+- **live** — real wheel scrolling with the animation running, checked on every
+  frame.
+- **nogl** — WebGL2 removed before any page script runs.
+
+The checks read the live scene through `js/main.js`, which exports the instance
+buffer, the section tops and setters for time and pointer.
+
+## Deploying
+
+The site runs on Cloudflare at <https://openpaste.deepen.dev>, as static assets
+with no Worker script. `wrangler.jsonc` holds the domain and `.assetsignore` lists
+the files that are not uploaded.
+
+```sh
+cd website
+npx wrangler deploy
+```
+
+## Placeholder links
+
+Two download links are placeholders, each marked with an HTML comment in
+`index.html`:
+
+- `#download-macos` in the `#get` section
+- `#download-windows` in the same row
+
+Point them at the real installers. The GitHub links (`DeepenLau/OpenPaste`, its
+`/releases` and `/issues`) only open for visitors once the repository is public.
