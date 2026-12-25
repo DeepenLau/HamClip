@@ -94,6 +94,7 @@ export function createDodger(count, reducedMotion) {
       const X = box[4];
       const Y = box[5];
       for (const o of nearby) {
+        if (o.steerOnly) continue;
         const top = o.t - scrollY;
         const bottom = o.B - scrollY;
         if (box[1] <= o.L || box[0] >= o.R || box[3] <= top || box[2] >= bottom) continue;

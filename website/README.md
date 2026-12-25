@@ -20,17 +20,20 @@ python3 -m http.server 8000
 index.html   markup and all the copy, plus a tiny inline script in <head> that
              picks the theme before first paint so dark visitors see no flash
 css/site.css the whole stylesheet
+js/hamster.js  the app icon's hamster as flat layers; the card backs use it too
+js/convoy.js   the flight between screens: the hamster leads, the cards follow
+js/hamster-motion.js  its movement: springs for the eyes, head, cheeks and ears
 js/content.js  the shortcut table and the search filters
 js/cards.js    the clipboard cards: content, 2D drawing, and the texture atlas
 js/math.js     quaternion and camera helpers
 js/screens.js  one entry per <section>: its id, its card formation, how much
-               room its copy may take. Add or reorder a section here and in
+               room its copy may take, and where the hamster is. Add or reorder a section here and in
                index.html together, in the same order.
 js/layout.js   viewport metrics, text fitting, section tops, the flat fallback,
                the text boxes the cards dodge, scroll progress
 js/dodge.js    projects a card to the screen and keeps it off the copy
-js/renderer.js WebGL2 setup, shaders and the instanced draw. Knows nothing about
-               the page.
+js/renderer.js WebGL2 setup, shaders, the instanced cards and the hamster among
+               them. Knows nothing about the page.
 js/theme.js    the dark/light switch (localStorage key `op-theme`)
 js/main.js     interaction state, the frame loop, and the wiring
 img/           the four card photos and the app icon
@@ -43,6 +46,14 @@ to the `flat` layout, and the theme switch, the search filters, the OS switch an
 every link keep working. If the browser drops the WebGL context midway, the canvas
 is hidden at once and the scene is rebuilt when the context returns. After three
 seconds without one, the page switches to the same flat layout. A missing image or font cannot break the page either.
+
+## Colours
+
+Every colour comes from the app icon. Each `<section>` names its ground with
+`data-tone` (`blue`, `sky`, `cream`, `night`), and `css/site.css` gives
+each tone a light and a dark set. `js/main.js` reads `--bg` and has the scene paint
+it behind the cards, so `--bg` must be a six-digit hex. There is no
+orange ground: the hamster crosses every section, and its fur is orange.
 
 ## Editing the copy
 
@@ -72,7 +83,7 @@ python3 scripts/check-overlap.py 1440x900 --mode live --shots /tmp/shots
 ```
 
 It serves this folder on a free port and drives it with Chromium. It fails if a
-card ever covers the copy, if any copy is clipped or runs off the screen, if the
+card or the hamster ever covers the copy, if any copy is clipped or runs off the screen, if the
 page errors, or if the no-WebGL2 fallback stops working. Three passes:
 
 - **static** — reduced motion, every 4% of a viewport height from top to bottom,

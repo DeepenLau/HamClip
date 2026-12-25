@@ -8,6 +8,11 @@
 //   sh   1 when the card casts the hero sheen, 0 otherwise
 //   dim  0..1, how far the card fades towards the background
 //
+// hamster(scene) is where the hamster settles once it has led the cards in:
+//   p       [x, y, z] of its centre in world units
+//   s       width of the icon square it is drawn in
+//   cheeks  1 as in the icon, less when they are emptier
+//
 // scene is a per-frame snapshot from main.js:
 //   count, time, mobile, halfWidth, scaleFit, viewportHeight,
 //   tiltX / tiltY   smoothed pointer, -1..1
@@ -16,6 +21,7 @@
 //   match           per-card 0..1, how well it matches the active search filter
 //   wallX           world x where the search wall may start, right of the copy
 
+import { gulp } from './hamster-motion.js';
 import {
   CAMERA_Z,
   pixelsPerUnit,
@@ -101,6 +107,12 @@ export const SCREENS = [
       const r = tilt([x, y, z], q, group, offset, s.mobile ? 0.48 : 0.86 * s.scaleFit);
       return { ...r, s: r.s * 0.98, sh: 1 };
     },
+    // At the middle of the knot, clear in front of every card there.
+    hamster: s => ({
+      p: s.mobile ? [0, 1.36, 1.2] : [s.halfWidth * 0.455, 0.14, 1.9],
+      s: s.mobile ? 1.36 : 2.38 * s.scaleFit,
+      cheeks: 1,
+    }),
   },
   {
     id: 'paste',
@@ -125,6 +137,14 @@ export const SCREENS = [
         sh: 0,
       };
     },
+    // Leans on the top edge of the row, like a driver on the box.
+    hamster: s => ({
+      p: s.mobile
+        ? [1.12, 1.72, 0.3]
+        : [s.halfWidth * 0.66, pasteCardY(false) + pasteCardWidth(false, s.viewportHeight) / 2 + 0.52, 0.3],
+      s: s.mobile ? 1.0 : 2.2 * s.scaleFit,
+      cheeks: 1,
+    }),
   },
   {
     id: 'queue',
@@ -135,26 +155,30 @@ export const SCREENS = [
       const j = i - s.queue;
       if (j < 0) {
         const f = Math.min(1, -j);
-        const e = smoothstep(f);
-        const step = s.mobile ? 0.74 : 1.02 * s.scaleFit;
-        const x = (s.mobile ? -1.3 : -s.halfWidth * 0.84) + (i % 4) * step;
-        const y = (s.mobile ? 0.75 : -1.35) - Math.floor(i / 4) * step;
-        const from = [s.mobile ? -0.4 : -s.halfWidth * 0.36, s.mobile ? 1.8 : 1.30, 2.4];
+        const step = s.mobile ? 0.55 : 1.02 * s.scaleFit;
+        const x = (s.mobile ? -1.36 : -s.halfWidth * 0.84) + (i % 4) * step;
+        const y = (s.mobile ? 0.88 : -1.35) - Math.floor(i / 4) * step;
+        const from = [s.mobile ? -0.4 : -s.halfWidth * 0.36, s.mobile ? 2.12 : 1.30, 2.4];
+        const size = s.mobile ? 0.50 : 0.92 * s.scaleFit;
+        const facing = quatMultiply(quatY(-0.75), quatX(-0.10));
+        // Into the mouth, then out to its place in the grid.
+        const mouth = s.mobile ? [1.12, 0.36, 1.15] : [-s.halfWidth * 0.09, -1.16, 1.15];
+        const eating = f < 0.5;
+        const g = eating ? (f * 2) ** 2 : 1 - (2 - f * 2) ** 3;
+        const [a, b] = eating ? [from, mouth] : [mouth, [x, y, 0]];
+        const p = a.map((v, k) => v + (b[k] - v) * g);
+        p[1] += Math.sin(g * Math.PI) * (eating ? 0.25 : 0.12);
         return {
-          p: [
-            from[0] + (x - from[0]) * e,
-            from[1] + (y - from[1]) * e,
-            2.4 * (1 - e) + Math.sin(f * 3.14) * 1.1,
-          ],
-          q: quatNlerp(quatMultiply(quatY(-0.75), quatX(-0.10)), [0, 0, 0, 1], e),
-          s: (s.mobile ? 0.68 : 0.92 * s.scaleFit) + (1 - e) * 0.95 * s.scaleFit,
+          p,
+          q: eating ? quatNlerp(facing, [0, 0, 0, 1], g) : quatZ((1 - g) * 1.6),
+          s: eating ? (s.mobile ? 1.3 : 1.82 * s.scaleFit) * (1 - g * 0.94) : size * (0.1 + 0.9 * g),
           sh: 0,
         };
       }
       return {
         p: [
           (s.mobile ? -0.45 : -s.halfWidth * 0.38) + j * (s.mobile ? 0.20 : 0.34 * s.scaleFit),
-          (s.mobile ? 1.75 : 1.30) + j * (s.mobile ? 0.10 : 0.11),
+          (s.mobile ? 2.07 : 1.30) + j * (s.mobile ? 0.10 : 0.11),
           1.9 - j * 0.62,
         ],
         q: quatMultiply(quatY(-0.75 + s.tiltX * 0.08), quatX(-0.10 + s.tiltY * 0.05)),
@@ -162,6 +186,12 @@ export const SCREENS = [
         sh: 0,
       };
     },
+    // Beside the pasted cards. Its cheeks empty as the queue is pasted.
+    hamster: s => ({
+      p: s.mobile ? [1.12, 0.56, 0.6] : [-s.halfWidth * 0.09, -0.95, 0.6],
+      s: s.mobile ? 1.12 : 2.3 * s.scaleFit,
+      cheeks: 1.06 - 0.075 * Math.floor(s.queue + 0.5) + 0.10 * gulp(s.queue % 1),
+    }),
   },
   {
     id: 'find',
@@ -196,6 +226,12 @@ export const SCREENS = [
         dim: (1 - h) * 0.66,
       };
     },
+    // Over the copy, watching the wall.
+    hamster: s => ({
+      p: s.mobile ? [1.1, -0.12, 0.6] : [-s.halfWidth * 0.56, 1.35, 0.6],
+      s: s.mobile ? 0.86 : 2.3 * s.scaleFit,
+      cheeks: 1,
+    }),
   },
   {
     id: 'lock',
@@ -214,6 +250,12 @@ export const SCREENS = [
       const t = tilt(n.map(v => v * radius), facing, group, offset, s.mobile ? 0.58 : 0.88 * s.scaleFit);
       return { ...t, s: t.s * (0.86 - s.lock * 0.02), sh: 0 };
     },
+    // Inside the sphere, which closes around it.
+    hamster: s => ({
+      p: s.mobile ? [0, 1.45, -1.2] : [-s.halfWidth * 0.50, 0.10, 0],
+      s: s.mobile ? 0.9 : 1.9 * s.scaleFit,
+      cheeks: 1,
+    }),
   },
   {
     id: 'priv',
@@ -224,7 +266,7 @@ export const SCREENS = [
       const layer = Math.floor(i / 4);
       const y = -1.9 + layer * 0.17;
       const group = quatMultiply(quatX(0.50 + s.tiltY * 0.08), quatY(-0.62 + s.time * 0.10 + s.tiltX * 0.32));
-      const offset = s.mobile ? [0, 2.62, -1.6] : [s.halfWidth * 0.58, 0.38, -0.9];
+      const offset = s.mobile ? [0, 2.62, -1.6] : [s.halfWidth * 0.58, 0.18, -0.9];
       const t = tilt(
         [(col % 2 - 0.5) * 1.66, y, (col >> 1) * 1.66 - 0.83],
         quatMultiply(quatY((layer % 5 - 2) * 0.012), quatX(-Math.PI / 2)),
@@ -234,6 +276,12 @@ export const SCREENS = [
       );
       return { ...t, s: t.s * 1.60, sh: 0 };
     },
+    // Looks out over the top of the stack; beside it on a phone.
+    hamster: s => ({
+      p: s.mobile ? [1.2, 1.9, 0] : [s.halfWidth * 0.58, 2.74, -1.0],
+      s: s.mobile ? 0.86 : 1.7 * s.scaleFit,
+      cheeks: 1.06,
+    }),
   },
   {
     id: 'keys',
@@ -254,6 +302,12 @@ export const SCREENS = [
       );
       return { ...t, s: t.s * 1.04, sh: 0 };
     },
+    // Below the field of keys, right of the heading.
+    hamster: s => ({
+      p: s.mobile ? [1.12, 0.98, 0.6] : [s.halfWidth * 0.62, -0.12, 0.6],
+      s: s.mobile ? 0.86 : 2.0 * s.scaleFit,
+      cheeks: 1,
+    }),
   },
   {
     id: 'get',
@@ -270,6 +324,12 @@ export const SCREENS = [
       const r = tilt([x, y, z], q, group, offset, s.mobile ? 0.42 : 0.86 * s.scaleFit);
       return { ...r, s: r.s * 0.98, sh: 1 };
     },
+    // The middle of the knot again, with everything stowed.
+    hamster: s => ({
+      p: s.mobile ? [0, 1.92, 0.6] : [s.halfWidth * 0.50, 0.15, 1.9],
+      s: s.mobile ? 1.1 : 2.24 * s.scaleFit,
+      cheeks: 1.08,
+    }),
   },
 ];
 

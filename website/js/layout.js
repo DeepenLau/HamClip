@@ -28,6 +28,9 @@ export const metrics = {
 
 export let sectionTops = [];
 export let obstacles = [];
+// What the hamster dodges. It steers around whole blocks of copy but only shrinks
+// for the actual text, so it can sit in a gap inside a block.
+export let textBoxes = [];
 
 export function setFlatOnly(on) {
   flatOnly = on;
@@ -116,9 +119,10 @@ function resetZooms() {
 // only shrink.
 export function measureObstacles() {
   obstacles = [];
+  textBoxes = [];
   const pageY = scrollY;
 
-  const add = (elements, margin, push) => {
+  const add = (list, elements, margin, push) => {
     let L = 1e9;
     let R = -1e9;
     let top = 1e9;
@@ -137,17 +141,20 @@ export function measureObstacles() {
       }
     }
     if (R > L) {
-      obstacles.push({ L: L - margin, R: R + margin, t: top + pageY - margin, B: bottom + pageY + margin, push });
+      list.push({ L: L - margin, R: R + margin, t: top + pageY - margin, B: bottom + pageY + margin, push });
     }
   };
 
   pins.forEach(pin => {
     pin.querySelectorAll('.copy').forEach(copy => {
-      add([...copy.querySelectorAll('h1,h2,.p,.dl-meta,.btn,.k,.key,.kl,.facts p,pre,footer a,footer span')], 14, true);
+      const parts = [...copy.querySelectorAll('h1,h2,.p,.dl-meta,.btn,.k,.key,.kl,.facts p,pre,footer a,footer span')];
+      add(obstacles, parts, 14, true);
+      parts.forEach(part => add(textBoxes, [part], 10, false));
     });
     const bar = pin.querySelector('.bar');
-    if (bar && !metrics.flat) add([bar], 8, false);
+    if (bar && !metrics.flat) add(obstacles, [bar], 8, false);
   });
+  textBoxes.push(...obstacles.filter(o => o.push).map(o => ({ ...o, steerOnly: true })));
 }
 
 // Scroll position as a screen index plus a 0..1 crossfade to the next screen.

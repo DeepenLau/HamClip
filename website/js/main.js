@@ -3,18 +3,28 @@
 
 import { buildAtlas, kindForInstance, loadImages, tileForInstance } from './cards.js';
 import { FILTERS, SHORTCUTS } from './content.js';
+import { cardTime, createRoute, fly, leaderTime } from './convoy.js';
 import { createDodger } from './dodge.js';
+import { createHamsterMotion } from './hamster-motion.js';
+import { EXTENT, buildSheet } from './hamster.js';
 import * as layout from './layout.js';
-import { clamp01, quatNlerp, quatRotate, smootherstep } from './math.js';
+import {
+  CAMERA_Z,
+  clamp01,
+  focalLength,
+  quatMultiply,
+  quatRotate,
+  quatX,
+  quatY,
+  quatZ,
+  smoothstep,
+} from './math.js';
 import { FLOATS_PER_CARD, createRenderer } from './renderer.js';
 import { SCREENS } from './screens.js';
 import { initTheme, isDark } from './theme.js';
 
 export const CARD_COUNT = 96;
 export { FLOATS_PER_CARD, quatRotate };
-
-const BG_LIGHT = [236 / 255, 238 / 255, 242 / 255];
-const BG_DARK = [11 / 255, 12 / 255, 16 / 255];
 
 // How long a lost GPU context may take to come back before the page stops waiting.
 const CONTEXT_WAIT_MS = 3000;
@@ -23,6 +33,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const root = document.documentElement;
 const renderer = createRenderer(document.getElementById('gl'));
 const dodger = createDodger(CARD_COUNT, reducedMotion);
+const leaderDodger = createDodger(1, reducedMotion);
 
 export const instances = new Float32Array(CARD_COUNT * FLOATS_PER_CARD);
 export const hasScene = renderer !== null;
@@ -45,6 +56,82 @@ let lastFrame = 0;
 let darkAmount = isDark() ? 1 : 0;
 let intro = reducedMotion ? 1 : 0;
 const match = new Float32Array(CARD_COUNT);
+let hamsters = [];
+
+// Each section paints its own ground, from its --bg. The scene draws them, since
+// the canvas lies behind the copy.
+const sections = [...document.querySelectorAll('section')];
+const nav = document.querySelector('nav');
+const readGround = section => {
+  const hex = getComputedStyle(section).getPropertyValue('--bg').trim();
+  return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+};
+const grounds = sections.map(readGround);
+let groundTargets = sections.map(readGround);
+new MutationObserver(() => (groundTargets = sections.map(readGround)))
+  .observe(root, { attributeFilter: ['data-theme'] });
+
+const sectionAt = y => {
+  let i = sections.length - 1;
+  while (i > 0 && layout.sectionTops[i] > y) i--;
+  return i;
+};
+
+// The nav takes the colours of whichever section is behind it.
+function syncNav() {
+  const { tone } = sections[sectionAt(scrollY + 36)].dataset;
+  if (nav.dataset.tone !== tone) nav.dataset.tone = tone;
+}
+
+const motion = createHamsterMotion(reducedMotion);
+// How long the hamster keeps watching a pointer that has stopped.
+const WATCH_MS = 2600;
+let pointerMoved = -Infinity;
+let lastSpot = null;
+
+const currentScreen = () => Math.min(SCREENS.length - 2, Math.floor(screenProgress));
+
+// Moves the hamster to its place on the route and returns what the renderer needs.
+// s is how far along it is, and seat the mix of the two places it sits in.
+function leadHamster(route, s, seat, nearby, dt) {
+  const { p, lift } = route.at(s);
+  const body = { p, q: [0, 0, 0, 1], s: seat.s * 0.9 };
+  leaderDodger.dodge(0, body, lift, Math.min(1, s * (1 - s) * 9), nearby, dt);
+
+  const k = focalLength(innerHeight) / (CAMERA_Z - p[2]);
+  const x = innerWidth / 2 + p[0] * k;
+  const y = innerHeight / 2 - p[1] * k - (lift * innerHeight) / 2;
+  const flying = clamp01(s * (1 - s) * 12);
+  // Only the flight counts as speed, not the page carrying it along at rest.
+  const velocity = lastSpot && dt > 0
+    ? [((x - lastSpot[0]) / k / dt) * flying, (-(y - lastSpot[1]) / k / dt) * flying]
+    : [0, 0];
+  lastSpot = [x, y];
+
+  const toward = (from, to, reach) => Math.max(-1, Math.min(1, (to - from) / reach));
+  let gaze = null;
+  if (Math.hypot(...velocity) > 1.2) {
+    // Eyes on the road.
+    gaze = [toward(0, velocity[0], 6), toward(0, -velocity[1], 8)];
+  } else if (performance.now() - pointerMoved < WATCH_MS) {
+    gaze = [
+      toward(x, ((pointerX + 1) / 2) * innerWidth, innerWidth * 0.36),
+      toward(y, ((pointerY + 1) / 2) * innerHeight, innerHeight * 0.45),
+    ];
+  }
+  motion.update(dt, { gaze, velocity, fill: seat.cheeks });
+  const m = motion.pose();
+  return {
+    p: [p[0], p[1] - m.sink * flying, p[2]],
+    s: body.s / 0.9,
+    q: quatMultiply(quatZ(m.roll), quatMultiply(quatY(m.turnY), quatX(m.turnX))),
+    body: m.body,
+    parts: m.parts,
+    lift,
+  };
+}
+
+const mixSeats = (a, b, t) => ({ s: a.s + (b.s - a.s) * t, cheeks: a.cheeks + (b.cheeks - a.cheeks) * t });
 
 // Refreshed each frame and passed to the formations, so they stay pure functions.
 const scene = {
@@ -106,7 +193,9 @@ renderer?.watchContext(
 );
 
 function uploadAtlas() {
-  renderer.setAtlas(buildAtlas(cardImages, renderer.atlasTileSize()));
+  const size = renderer.atlasTileSize();
+  renderer.setAtlas(buildAtlas(cardImages, size));
+  renderer.setHamster(buildSheet(size));
 }
 
 addEventListener('resize', refit);
@@ -125,26 +214,31 @@ function frame(t) {
 
   const target = layout.progress();
   screenProgress = reducedMotion ? target : screenProgress + (target - screenProgress) * (1 - Math.exp(-dt * 9));
-  queueEased = reducedMotion ? queueTarget : queueEased + (queueTarget - queueEased) * (1 - Math.exp(-dt * 7));
+  const queueBefore = queueEased;
+  if (reducedMotion) queueEased = queueTarget;
+  else if (queueTarget < queueEased) queueEased += (queueTarget - queueEased) * (1 - Math.exp(-dt * 7));
+  else queueEased = Math.min(queueTarget, queueEased + dt * Math.max(1.5, (queueTarget - queueEased) * 2.4));
+  // Halfway through a card's trip it is in the hamster's mouth.
+  if (Math.floor(queueEased + 0.5) > Math.floor(queueBefore + 0.5)) motion.spit();
   lockEased = reducedMotion ? lockTarget : lockEased + (lockTarget - lockEased) * (1 - Math.exp(-dt * 4.5));
   const darkTarget = isDark() ? 1 : 0;
   darkAmount = reducedMotion ? darkTarget : darkAmount + (darkTarget - darkAmount) * (1 - Math.exp(-dt * 7.5));
-  intro = Math.min(1, intro + dt / 1.9);
+  intro = Math.min(1, intro + dt / 2.6);
 
-  const background = [
-    BG_LIGHT[0] + (BG_DARK[0] - BG_LIGHT[0]) * darkAmount,
-    BG_LIGHT[1] + (BG_DARK[1] - BG_LIGHT[1]) * darkAmount,
-    BG_LIGHT[2] + (BG_DARK[2] - BG_LIGHT[2]) * darkAmount,
-  ];
+  grounds.forEach((ground, i) => ground.forEach((v, c) => {
+    ground[c] = reducedMotion ? groundTargets[i][c] : v + (groundTargets[i][c] - v) * (1 - Math.exp(-dt * 7.5));
+  }));
 
   layout.updateNavMask();
+  syncNav();
 
   const H = innerHeight;
-  const current = Math.min(SCREENS.length - 2, Math.floor(screenProgress));
+  const current = currentScreen();
   const blend = screenProgress - current;
-  const nearby = layout.metrics.flat
+  const near = boxes => layout.metrics.flat
     ? []
-    : layout.obstacles.filter(o => o.B - scrollY > -H * 0.25 && o.t - scrollY < H * 1.25);
+    : boxes.filter(o => o.B - scrollY > -H * 0.25 && o.t - scrollY < H * 1.25);
+  const nearby = near(layout.obstacles);
   // Each screen's formation rides up with its own section as it scrolls past.
   const liftAt = j => Math.max(-2.4, Math.min(2.4, ((scrollY - layout.sectionTops[j]) * 2) / H));
   const liftA = liftAt(current);
@@ -161,39 +255,52 @@ function frame(t) {
   scene.queue = queueEased;
   scene.lock = lockEased;
 
+  const seatA = SCREENS[current].hamster(scene);
+  const seatB = SCREENS[current + 1].hamster(scene);
+  // On load the convoy flies in from the distance.
+  const arriving = intro < 1 && screenProgress < 0.02;
+  const gate = { p: [scene.halfWidth * 0.1, 3.4, -20], q: [0, 0, 0, 1], s: 0, sh: 0 };
+  const route = arriving
+    ? createRoute(gate.p, seatA.p, liftA, liftA, scene.mobile)
+    : createRoute(seatA.p, seatB.p, liftA, liftB, scene.mobile);
+  const stage = arriving ? intro : blend;
+  const s = smoothstep(leaderTime(stage));
+  const leaderZ = route.at(s).p[2];
+  const cardScale = scene.mobile ? 0.52 : scene.scaleFit;
+
   for (let i = 0; i < CARD_COUNT; i++) {
     match[i] += ((!activeFilter || kindForInstance(i) === activeFilter ? 1 : 0) - match[i]) * 0.14;
-    // Cards hand over to the next formation one at a time, in a scrambled order.
-    const e = smootherstep(clamp01(blend * 1.55 - 0.55 * (((i * 37) % CARD_COUNT) / CARD_COUNT)));
-    const from = SCREENS[current].formation(i, scene);
-    let card = from;
-    if (e > 0) {
-      const to = SCREENS[current + 1].formation(i, scene);
-      card = {
-        p: from.p.map((v, j) => v + (to.p[j] - v) * e),
-        q: quatNlerp(from.q, to.q, e),
-        s: from.s + (to.s - from.s) * e,
-        sh: from.sh + (to.sh - from.sh) * e,
-        dim: (from.dim || 0) + ((to.dim || 0) - (from.dim || 0)) * e,
-      };
-      // Bow towards the camera mid-handover so crossing cards do not shear through each other.
-      card.p[2] += Math.sin(e * Math.PI) * 1.3;
+    const t = cardTime(stage, i / (CARD_COUNT - 1));
+    let card;
+    if (arriving) card = fly(i, t, gate, SCREENS[0].formation(i, scene), route, time, cardScale, leaderZ);
+    else if (t <= 0) card = { ...SCREENS[current].formation(i, scene), lift: liftA };
+    else if (t >= 1) card = { ...SCREENS[current + 1].formation(i, scene), lift: liftB };
+    else {
+      card = fly(i, t, SCREENS[current].formation(i, scene), SCREENS[current + 1].formation(i, scene), route, time, cardScale, leaderZ);
     }
-    if (intro < 1) {
-      const g = smootherstep(clamp01(intro * 1.7 - (0.7 * i) / CARD_COUNT));
-      card.p[2] -= (1 - g) * 26;
-      card.p[0] += (1 - g) * 6 * Math.sin(i);
-      card.p[1] += (1 - g) * 5 * Math.cos(i * 2.1);
-    }
-    const lift = liftA + (liftB - liftA) * e;
-    dodger.dodge(i, card, lift, Math.min(1, e * (1 - e) * 9), nearby, dt);
+    dodger.dodge(i, card, card.lift, Math.min(1, t * (1 - t) * 9), nearby, dt);
     instances.set(
-      [...card.p, card.s, ...card.q, tileForInstance(i), card.dim || 0, card.sh || 0, lift],
+      [...card.p, card.s, ...card.q, tileForInstance(i), card.dim || 0, card.sh || 0, card.lift],
       i * FLOATS_PER_CARD,
     );
   }
 
-  renderer.draw(instances, { aspect: layout.metrics.aspect, background, dark: darkAmount });
+  if (reducedMotion) {
+    // No flight: it simply sits on each screen.
+    hamsters = [leadHamster(route, 0, seatA, [], dt), leadHamster(route, 1, seatB, [], dt)];
+  } else {
+    const seat = arriving ? { ...seatA, s: seatA.s * Math.min(1, 0.3 + s) } : mixSeats(seatA, seatB, s);
+    hamsters = [leadHamster(route, s, seat, near(layout.textBoxes), dt)];
+  }
+  const top = sectionAt(scrollY);
+  const below = Math.min(top + 1, sections.length - 1);
+  renderer.draw(instances, {
+    aspect: layout.metrics.aspect,
+    grounds: [grounds[top], grounds[below]],
+    split: below > top ? layout.sectionTops[below] - scrollY : H,
+    dark: darkAmount,
+    hamsters,
+  });
 }
 
 // Resolves once the cards can actually be drawn, or straight away without a scene.
@@ -203,11 +310,20 @@ export const ready = Promise.all([loadImages(), document.fonts.ready]).then(([im
   uploadAtlas();
 });
 
+syncNav();
+if (!renderer) addEventListener('scroll', syncNav, { passive: true });
+
 if (renderer) {
   requestAnimationFrame(frame);
   addEventListener('pointermove', e => {
     pointerX = (e.clientX / innerWidth) * 2 - 1;
     pointerY = (e.clientY / innerHeight) * 2 - 1;
+    pointerMoved = performance.now();
+  });
+  addEventListener('pointerdown', e => {
+    if (reducedMotion || e.target.closest('a,button')) return;
+    const hit = hamsterBoxes().some(([l, r, t, b]) => e.clientX > l && e.clientX < r && e.clientY > t && e.clientY < b);
+    if (hit) motion.poke();
   });
 }
 
@@ -263,3 +379,11 @@ export function setPointer(x, y) {
   pointerX = tiltX = x;
   pointerY = tiltY = y;
 }
+
+// Where the hamster is on screen, in pixels: [left, right, top, bottom].
+export const hamsterBoxes = () => hamsters.map(({ p, s, lift }) => {
+  const k = focalLength(innerHeight) / (CAMERA_Z - p[2]);
+  const x = innerWidth / 2 + p[0] * k;
+  const y = innerHeight / 2 - p[1] * k - (lift * innerHeight) / 2;
+  return [x + EXTENT.left * s * k, x + EXTENT.right * s * k, y - EXTENT.top * s * k, y - EXTENT.bottom * s * k];
+});

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that no card ever covers the copy, and that no copy is clipped.
+"""Check that no card or hamster ever covers the copy, and that no copy is clipped.
 
 Serves website/ on a free local port and drives it with Playwright:
 
@@ -83,6 +83,7 @@ STATIC_JS = r"""async () => {
                innerHeight / 2 - (r[1] + d[1]) * f / z - d[11] * innerHeight / 2];
      }));
    }
+   const hamsters = m.hamsterBoxes();
    pins.forEach((p, i) => {
      const o = +getComputedStyle(p).opacity;
      if (o < 0.08) return;
@@ -96,6 +97,11 @@ STATIC_JS = r"""async () => {
          if ((b.right > innerWidth && !n.parentElement.closest('.bar')) ||
              (Math.abs(y - tops[i]) < 1 && (b.bottom > innerHeight || b.top < 50))) {
            const k = 'clip ' + i;
+           out[k] = (out[k] || 0) + 1;
+         }
+         if (!n.parentElement.closest('.bar') &&
+             hamsters.some(([l, r, t, u]) => b.right > l && b.left < r && b.bottom > t && b.top < u)) {
+           const k = 'hamster ' + i + ' ' + n.data.trim().slice(0, 8);
            out[k] = (out[k] || 0) + 1;
          }
          let hits = 0, samples = 0;
@@ -168,6 +174,18 @@ LIVE_JS = r"""async () => {
              log.where[key] = (log.where[key] || 0) + 1;
            }
      }
+   }
+   const heads = m.hamsterBoxes();
+   for (const e of txt) {
+     const g = document.createRange();
+     g.selectNodeContents(e);
+     for (const b of g.getClientRects())
+       if (heads.some(([l, r, t, u]) => Math.min(b.right, r) - Math.max(b.left, l) > 4 &&
+                                       Math.min(b.bottom, u) - Math.max(b.top, t) > 4)) {
+         hits++;
+         const key = 'hamster over ' + e.textContent.slice(0, 6);
+         log.where[key] = (log.where[key] || 0) + 1;
+       }
    }
    if (hits) { log.bad++; log.max = Math.max(log.max, hits); }
  };
@@ -256,7 +274,7 @@ def check_live(browser, url, width, height, scheme, step, shots):
     frame_ms = sorted(log.pop('ft')) or [0]
     bad = {}
     if log['bad']:
-        bad['frames with a card over text'] = log['bad']
+        bad['frames with something over text'] = log['bad']
         bad.update({'on ' + k: v for k, v in log['where'].items()})
     line = (f"live   {width}x{height} {scheme}: frames={log['frames']} bad={log['bad']} "
             f"max={log['max']} frame ms p50={frame_ms[len(frame_ms)//2]:.1f} "

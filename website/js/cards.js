@@ -2,6 +2,8 @@
 // 4x4 atlas the renderer samples. Sizes and colour rules come from internal/ui
 // (tone.go, card_view.go).
 
+import { drawSleeping } from './hamster.js';
+
 // app key -> [display name, accent colour]
 const APPS = {
   chat: ['聊天', '#C2185B'],
@@ -15,7 +17,7 @@ const APPS = {
   mail: ['邮件', '#1B7FC4'],
 };
 
-// The 15 cards the atlas holds. Tile 15 is the app badge, drawn by buildAtlas.
+// The 15 cards the atlas holds. Tile 15 is the card back, drawn by buildAtlas.
 export const CARDS = [
   { app: 'chat', k: 'text', t: '周五 18:00 前确认方案', ago: '1 分钟前' },
   { app: 'photo', k: 'image', src: 'noon', m: '1440 × 900', ago: '4 分钟前' },
@@ -45,7 +47,6 @@ const IMAGE_URLS = {
   sunset: new URL('../img/sunset.jpg', import.meta.url),
   receipt: new URL('../img/receipt.jpg', import.meta.url),
   night: new URL('../img/night.jpg', import.meta.url),
-  icon: new URL('../img/icon.png', import.meta.url),
 };
 
 // A missing image must not take the whole scene down: stand in a flat tile so
@@ -205,8 +206,8 @@ export function drawCard(ctx, card, size, images, options = {}) {
   ctx.restore();
 }
 
-// One canvas holding 16 square tiles in a 4x4 grid: the 15 cards plus the app
-// badge the shader shows on the back of every card.
+// One canvas holding 16 square tiles in a 4x4 grid: the 15 cards plus the
+// back the shader shows on every card that is turned away: the hamster, asleep.
 export function buildAtlas(images, tileSize) {
   const s = tileSize;
   const canvas = document.createElement('canvas');
@@ -223,16 +224,13 @@ export function buildAtlas(images, tileSize) {
     if (i < 15) {
       drawCard(x, CARDS[i], s, images, { square: 1 });
     } else {
-      const g = x.createLinearGradient(0, 0, s, s);
-      g.addColorStop(0, '#232731');
-      g.addColorStop(1, '#12151B');
+      const g = x.createLinearGradient(0, 0, 0, s);
+      g.addColorStop(0, '#4C86FF');
+      g.addColorStop(1, '#1D52E6');
       x.fillStyle = g;
       x.fillRect(0, 0, s, s);
-      roundRect(x, s * 0.045, s * 0.045, s * 0.91, s * 0.91, s * 0.068);
-      x.strokeStyle = 'rgba(255,255,255,.16)';
-      x.lineWidth = s * 0.012;
-      x.stroke();
-      x.drawImage(images.icon, s * 0.22, s * 0.22, s * 0.56, s * 0.56);
+      x.translate(s * 0.11, s * 0.10);
+      drawSleeping(x, s * 0.78);
     }
     x.restore();
   }
