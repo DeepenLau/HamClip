@@ -93,11 +93,11 @@ cd website
 npx wrangler deploy
 ```
 
-## Placeholder links
+## Download links
 
-`#testflight` in the `#get` section is a placeholder, marked with an HTML comment
-in `index.html`. Point it at the public TestFlight link. The Windows entry is a
-plain "Coming soon" label until there is a build to link to.
+The macOS button in the `#get` section opens the public link of the external
+TestFlight group. The Windows entry is a plain "Coming soon" label until there is
+a build to link to.
 
 The GitHub links (`DeepenLau/OpenPaste`, its `/releases` and `/issues`) only open
 for visitors once the repository is public.
