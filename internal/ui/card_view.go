@@ -26,17 +26,30 @@ import (
 )
 
 const (
-	cardCornerRadius   float32 = 20
-	cardHeaderHeight   float32 = 42
-	cardFooterHeight   float32 = 36
-	cardBodyPadTop     float32 = 5
-	cardBodyPadSide    float32 = 15
-	cardMediaInset     float32 = 6
-	cardMediaRadius    float32 = 14
-	cardAppIconMaxSide         = 48
-	cardThumbMaxSide           = 480
-	cardFaviconMaxSide         = 32
-	quickPasteSlots            = 9
+	cardCornerRadius       float32 = 20
+	cardHeaderHeight       float32 = 42
+	cardFooterHeight       float32 = 36
+	cardBodyPadTop         float32 = 5
+	cardBodyPadSide        float32 = 15
+	cardMediaInset         float32 = 6
+	cardMediaRadius        float32 = 14
+	verticalCardHeight       float32 = 78
+	verticalCardRadius       float32 = 16
+	verticalHeaderHeight     float32 = 26
+	verticalFocusRingWidth   float32 = 2.5
+	splitListRowHeight       float32 = 40
+	splitListRowRadius       float32 = 10
+	splitPreviewHeaderHeight float32 = 38
+	splitPreviewFooterHeight float32 = 42
+	accordionSlimHeight      float32 = 38
+	accordionSlimRadius      float32 = 11
+	accordionHeaderHeight    float32 = 30
+	accordionFooterHeight    float32 = 32
+	accordionMediaHeight     float32 = 84
+	cardAppIconMaxSide               = 48
+	cardThumbMaxSide               = 480
+	cardFaviconMaxSide             = 32
+	quickPasteSlots                = 9
 )
 
 type cardRenderOptions struct {
@@ -206,6 +219,1483 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 		rangeShift := mods&mygoui.Shift != 0
 		opts.OnSelect(opts.Index, toggleMod, rangeShift)
 	}
+}
+
+func renderVerticalClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	opts.Lang = effectiveCardLang(opts.Lang)
+	theme := c.Theme()
+	tones := cardToneSet(headerAccentHex(item), theme.Dark)
+
+	card := mygoui.Column(c).
+		Key("card-"+string(item.ID)).
+		FillWidth().
+		Height(verticalCardHeight).
+		Shrink(0).
+		Radius(verticalCardRadius).
+		Clip().
+		Cursor(mygoui.CursorPointer).
+		Label(cardAccessibilityLabel(opts.Lang, item)).
+		Drag(item.ID).
+		DragData(buildDragData(opts.Store, opts.Files, item)).
+		Transition(mygoui.ElementTransition{Shadows: true, Colors: true, Duration: 160 * time.Millisecond})
+
+	hovered := opts.HoverLive && card.Hovered() && !opts.Focused && !opts.Selected
+	card.Background(cardSurfaceColor(c, hovered))
+
+	switch {
+	case opts.Focused:
+		// The sliding focus ring behind the card already lifts it off the panel.
+	case opts.Selected:
+		card.Shadow(0, 0, 0, verticalFocusRingWidth, theme.Accent)
+	case hovered:
+		card.Shadow(0, 0, 0, hoverRingWidth, tones.HoverRing)
+		if theme.Dark {
+			card.Shadow(0, 6, 16, 0, mygoui.RGBA(0, 0, 0, 0.45))
+		} else {
+			card.Shadow(0, 6, 16, 0, mygoui.RGBA(0, 0, 0, 0.16))
+		}
+	default:
+		applyCardShadow(card)
+	}
+
+	if opts.ActivePinboardID != nil {
+		if draggedID, over := mygoui.DragOver[domain.ClipItemID](card); over && draggedID != "" && draggedID != item.ID {
+			card.NoShadow().Shadow(0, 0, 0, 2, theme.Accent)
+		}
+		if draggedID, ok := mygoui.Drop[domain.ClipItemID](card); ok && draggedID != "" && draggedID != item.ID {
+			if ordered := reorderClipItemIDs(opts.AllItemIDs, draggedID, item.ID); len(ordered) > 0 && opts.OnAction != nil {
+				opts.OnAction(domain.ActionReorderPinboardItems{
+					PinboardID: *opts.ActivePinboardID,
+					OrderedIDs: ordered,
+				})
+			}
+		}
+	}
+
+	if opts.ScrollIntoView {
+		card.ScrollIntoView()
+	}
+	if opts.ReportBounds && opts.OnBounds != nil {
+		opts.OnBounds(item.ID, card.Bounds())
+	}
+
+	var titleClicked, pasteClicked bool
+	card.Children(func() {
+		titleClicked, pasteClicked = renderVerticalCardHeader(c, item, opts, tones, hovered)
+		renderVerticalCardBody(c, item, opts)
+	})
+
+	card.ContextMenu(func(m *mygoui.Menu) {
+		buildCardContextMenu(m, item, opts)
+	})
+
+	if pasteClicked {
+		if opts.OnAction != nil {
+			opts.OnAction(domain.ActionPasteSelected{})
+		}
+		return
+	}
+	if titleClicked {
+		if opts.OnRename != nil {
+			opts.OnRename(opts.Index, item.ID)
+		}
+		return
+	}
+	if card.DoubleClicked() && opts.OnActivate != nil {
+		opts.OnActivate(opts.Index)
+		return
+	}
+	if card.Clicked() && opts.OnSelect != nil {
+		mods := card.ClickModifiers()
+		toggleMod := mods&mygoui.Cmd != 0
+		rangeShift := mods&mygoui.Shift != 0
+		opts.OnSelect(opts.Index, toggleMod, rangeShift)
+	}
+}
+
+func renderVerticalCardHeader(
+	c *mygoui.Context,
+	item domain.ClipCardSummary,
+	opts cardRenderOptions,
+	tones cardTones,
+	hovered bool,
+) (titleClicked bool, pasteClicked bool) {
+	header := mygoui.Row(c).
+		Key("card-header-"+string(item.ID)).
+		FillWidth().
+		Height(verticalHeaderHeight).
+		Shrink(0).
+		Padding(0, 10, 0, 10).
+		Gap(6).
+		AlignItems(mygoui.Center).
+		LinearGradient(mygoui.LinearGradient{
+			From:  tones.HeaderFill,
+			To:    tones.HeaderFill.Alpha(0),
+			Angle: 180,
+		})
+
+	if item.SourceApp != nil && strings.TrimSpace(item.SourceApp.DisplayName) != "" {
+		header.Tooltip(item.SourceApp.DisplayName)
+	}
+
+	header.Children(func() {
+		if item.SourceApp != nil && item.SourceApp.IconPath != "" && opts.Bitmaps != nil {
+			if bmp := opts.Bitmaps.Get(item.SourceApp.IconPath, cardAppIconMaxSide); bmp != nil {
+				mygoui.Image(c, bmp).
+					Size(15, 15).
+					Shrink(0).
+					Fit(mygoui.Contain).
+					Radius(4).
+					Clip()
+			}
+		}
+
+		titleRow := mygoui.Row(c).
+			Key("card-title-" + string(item.ID)).
+			Shrink(1).
+			MinWidth(0).
+			Cursor(mygoui.CursorPointer).
+			Tooltip(i18n.T(opts.Lang, i18n.KeyCardClickToRename)).
+			Children(func() {
+				mygoui.Text(c, cardHeaderNameLocalized(opts.Lang, item)).
+					FontSize(12).
+					FontWeight(600).
+					TextColor(tones.HeaderText).
+					SingleLine()
+			})
+		titleClicked = titleRow.Clicked()
+
+		mygoui.Spacer(c)
+
+		mygoui.Text(c, formatRelativeTimeLocalized(opts.Lang, item.UpdatedAtMs, opts.NowMs)).
+			FontSize(11).
+			Shrink(0).
+			TextColor(tones.HeaderText.Alpha(0.82)).
+			SingleLine()
+
+		switch {
+		case opts.Focused:
+			label := i18n.T(opts.Lang, i18n.KeyCardPasteAction)
+			if opts.SelectedCount > 1 {
+				label = i18n.Tf(opts.Lang, i18n.KeyCardPasteCount, opts.SelectedCount)
+			}
+			btn := mygoui.ButtonBase(c).
+				Key("card-paste-"+string(item.ID)).
+				Height(20).
+				Padding(0, 8).
+				Radius(10).
+				Shrink(0).
+				Background(tones.ButtonFill).
+				Cursor(mygoui.CursorPointer).
+				Label(label).
+				Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond}).
+				Children(func() {
+					mygoui.Text(c, label).
+						FontSize(11).
+						FontWeight(600).
+						TextColor(tones.ButtonText).
+						SingleLine()
+				})
+			if opts.HoverLive && btn.Hovered() {
+				btn.Background(tones.ButtonHover)
+			}
+			pasteClicked = btn.Clicked()
+
+		case opts.Index >= 0 && opts.Index < quickPasteSlots:
+			shortcutColor := tones.HeaderText.Alpha(0.72)
+			if hovered {
+				shortcutColor = tones.HeaderText
+			}
+			mygoui.Text(c, quickPasteSlotLabel(opts.QuickPasteMod, opts.Index)).
+				Shrink(0).
+				FontSize(11).
+				FontWeight(500).
+				TextColor(shortcutColor).
+				SingleLine()
+		}
+	})
+	return titleClicked, pasteClicked
+}
+
+func renderVerticalCardBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	body := mygoui.Row(c).
+		Grow(1).
+		Shrink(1).
+		FillWidth().
+		Padding(2, 11, 7, 11).
+		Gap(10).
+		AlignItems(mygoui.Center).
+		Clip()
+
+	body.Children(func() {
+		switch item.Kind {
+		case domain.KindLink:
+			renderVerticalLinkBody(c, item, opts)
+		case domain.KindImage:
+			renderVerticalImageBody(c, item, opts)
+		case domain.KindFile:
+			renderVerticalFileBody(c, item, opts)
+		case domain.KindColor:
+			renderVerticalColorBody(c, item, opts)
+		default:
+			renderVerticalTextBody(c, item, opts)
+		}
+	})
+}
+
+func renderVerticalTextBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	preview := cardPreviewText(item)
+	if preview == "" {
+		label := i18n.T(opts.Lang, i18n.KeyCardEmptyText)
+		if item.Kind == domain.KindRichText {
+			label = i18n.T(opts.Lang, i18n.KeyCardFormattedContent)
+		}
+		mygoui.Text(c, label).FontSize(13).TextColor(cardMutedColor(theme.Dark)).SingleLine()
+		return
+	}
+	t := mygoui.Text(c, preview).
+		Grow(1).
+		Shrink(1).
+		MinWidth(0).
+		FontSize(13).
+		FixedLineHeight(18).
+		TextColor(cardTextColor(theme.Dark)).
+		MaxLines(2)
+	if looksLikeCode(preview) {
+		t.Font("monospace").FontSize(12.5)
+	}
+}
+
+func renderVerticalLinkBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	link := item.Metadata.Link
+	if link == nil {
+		renderVerticalTextBody(c, item, opts)
+		return
+	}
+
+	var previewBmp *mygoui.Bitmap
+	if link.PreviewImageHash != "" && opts.Blobs != nil && opts.Bitmaps != nil {
+		previewBmp = opts.Bitmaps.Get(opts.Blobs.BlobPath(link.PreviewImageHash), cardThumbMaxSide)
+	}
+	var faviconBmp *mygoui.Bitmap
+	if previewBmp == nil && link.FaviconHash != "" && opts.Blobs != nil && opts.Bitmaps != nil {
+		faviconBmp = opts.Bitmaps.Get(opts.Blobs.BlobPath(link.FaviconHash), cardFaviconMaxSide)
+	}
+
+	if previewBmp != nil {
+		mygoui.Image(c, previewBmp).
+			Size(44, 38).
+			Shrink(0).
+			Fit(mygoui.Cover).
+			Radius(8).
+			Clip()
+	} else if faviconBmp != nil {
+		mygoui.Image(c, faviconBmp).
+			Size(18, 18).
+			Shrink(0).
+			Fit(mygoui.Contain).
+			Radius(4).
+			Clip()
+	}
+
+	title := strings.TrimSpace(link.PageTitle)
+	if title == "" {
+		title = strings.TrimSpace(link.URL)
+	}
+	if title == "" {
+		title = cardPreviewText(item)
+	}
+	sub := trimURLScheme(link.URL)
+	if sub == "" {
+		sub = strings.TrimSpace(link.Host)
+	}
+
+	mygoui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+		mygoui.Text(c, title).
+			FontSize(13).
+			FixedLineHeight(17).
+			FontWeight(600).
+			TextColor(cardTextColor(theme.Dark)).
+			SingleLine()
+		if sub != "" && sub != title {
+			mygoui.Text(c, sub).
+				FontSize(11.5).
+				FixedLineHeight(15).
+				TextColor(cardMutedColor(theme.Dark)).
+				SingleLine()
+		}
+	})
+}
+
+func renderVerticalImageBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	var bmp *mygoui.Bitmap
+	if opts.Blobs != nil && opts.Bitmaps != nil {
+		if item.Metadata.Image != nil && item.Metadata.Image.ThumbHash != "" {
+			bmp = opts.Bitmaps.Get(opts.Blobs.ThumbPath(item.Metadata.Image.ThumbHash), cardThumbMaxSide)
+		}
+		if bmp == nil && item.ContentHash != "" && opts.Blobs.HasBlob(item.ContentHash) {
+			bmp = opts.Bitmaps.Get(opts.Blobs.BlobPath(item.ContentHash), cardThumbMaxSide)
+		}
+	}
+
+	if bmp != nil {
+		mygoui.Box(c).Size(52, 40).Shrink(0).Radius(8).Clip().Children(func() {
+			mygoui.Image(c, bmp).Fill().Fit(mygoui.Cover)
+		})
+	} else {
+		mygoui.Box(c).
+			Size(52, 40).
+			Shrink(0).
+			Radius(8).
+			Center().
+			Background(theme.SurfaceHover.Alpha(0.7)).
+			Children(func() {
+				mygoui.Text(c, cardKindLabelLocalized(opts.Lang, domain.KindImage)).
+					FontSize(10.5).
+					FontWeight(600).
+					TextColor(cardMutedColor(theme.Dark)).
+					SingleLine()
+			})
+	}
+
+	primary := formatCardFooterLocalized(opts.Lang, item)
+	secondary := ""
+	if meta := item.Metadata.Image; meta != nil {
+		if f := strings.ToUpper(strings.TrimSpace(meta.FormatLabel)); f != "" && f != primary {
+			secondary = f
+		}
+		if meta.ByteSize > 0 {
+			sizeStr := formatByteSize(int64(meta.ByteSize))
+			if secondary != "" {
+				secondary += " · " + sizeStr
+			} else if sizeStr != primary {
+				secondary = sizeStr
+			}
+		}
+	}
+
+	mygoui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+		mygoui.Text(c, primary).
+			FontSize(13).
+			FixedLineHeight(17).
+			FontWeight(600).
+			TextColor(cardTextColor(theme.Dark)).
+			SingleLine()
+		if secondary != "" {
+			mygoui.Text(c, secondary).
+				FontSize(11.5).
+				FixedLineHeight(15).
+				TextColor(cardMutedColor(theme.Dark)).
+				SingleLine()
+		}
+	})
+}
+
+func renderVerticalFileBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	meta := item.Metadata.File
+	if meta == nil || len(meta.Paths) == 0 {
+		renderVerticalTextBody(c, item, opts)
+		return
+	}
+
+	primaryName := strings.TrimSpace(meta.PrimaryName)
+	if primaryName == "" {
+		primaryName = filepath.Base(meta.Paths[0])
+	}
+	glyph := fileIcon
+	if meta.IsDirectory {
+		glyph = folderIcon
+	}
+
+	mygoui.Box(c).
+		Size(36, 36).
+		Shrink(0).
+		Radius(9).
+		Center().
+		Background(panelHoverFill(theme.Dark)).
+		Children(func() {
+			mygoui.Icon(c, glyph).Size(20, 20).TextColor(cardMutedColor(theme.Dark))
+		})
+
+	mygoui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+		mygoui.Text(c, primaryName).
+			FontSize(13).
+			FixedLineHeight(17).
+			FontWeight(600).
+			TextColor(cardTextColor(theme.Dark)).
+			SingleLine()
+		mygoui.Text(c, formatCardFooterLocalized(opts.Lang, item)).
+			FontSize(11.5).
+			FixedLineHeight(15).
+			TextColor(cardMutedColor(theme.Dark)).
+			SingleLine()
+	})
+}
+
+func renderVerticalColorBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	hexLabel := "#000000"
+	swatchHex := domain.ColorHex("#000000")
+	if item.Metadata.Color != nil && strings.TrimSpace(item.Metadata.Color.Hex) != "" {
+		hexLabel = strings.ToUpper(strings.TrimSpace(item.Metadata.Color.Hex))
+		if normalized, ok := normalizeHex6(hexLabel); ok {
+			swatchHex = normalized
+		}
+	} else if parsed, ok := normalizeHex6(strings.TrimSpace(item.PreviewText)); ok {
+		hexLabel = string(parsed)
+		swatchHex = parsed
+	}
+
+	rim := mygoui.RGBA(0, 0, 0, 0.14)
+	if theme.Dark {
+		rim = mygoui.RGBA(255, 255, 255, 0.18)
+	}
+	mygoui.Box(c).
+		Size(46, 36).
+		Shrink(0).
+		Radius(9).
+		Background(mygoui.Hex(string(swatchHex))).
+		Border(0.5, rim)
+
+	mygoui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+		mygoui.Text(c, hexLabel).
+			FontSize(14).
+			FixedLineHeight(18).
+			FontWeight(600).
+			TextColor(cardTextColor(theme.Dark)).
+			SingleLine()
+		mygoui.Text(c, formatCardFooterLocalized(opts.Lang, item)).
+			FontSize(11.5).
+			FixedLineHeight(15).
+			TextColor(cardMutedColor(theme.Dark)).
+			SingleLine()
+	})
+}
+
+func loadImageCardBitmap(item domain.ClipCardSummary, opts cardRenderOptions) *mygoui.Bitmap {
+	if opts.Blobs == nil || opts.Bitmaps == nil {
+		return nil
+	}
+	if item.Metadata.Image != nil && item.Metadata.Image.ThumbHash != "" {
+		if bmp := opts.Bitmaps.Get(opts.Blobs.ThumbPath(item.Metadata.Image.ThumbHash), cardThumbMaxSide); bmp != nil {
+			return bmp
+		}
+	}
+	if item.ContentHash != "" && opts.Blobs.HasBlob(item.ContentHash) {
+		return opts.Bitmaps.Get(opts.Blobs.BlobPath(item.ContentHash), cardThumbMaxSide)
+	}
+	return nil
+}
+
+func resolveColorCardValues(item domain.ClipCardSummary) (hexLabel string, swatchHex domain.ColorHex) {
+	hexLabel = "#000000"
+	swatchHex = "#000000"
+	if item.Metadata.Color != nil && strings.TrimSpace(item.Metadata.Color.Hex) != "" {
+		hexLabel = strings.ToUpper(strings.TrimSpace(item.Metadata.Color.Hex))
+		if normalized, ok := normalizeHex6(hexLabel); ok {
+			swatchHex = normalized
+		}
+		return hexLabel, swatchHex
+	}
+	if parsed, ok := normalizeHex6(strings.TrimSpace(item.PreviewText)); ok {
+		return string(parsed), parsed
+	}
+	return hexLabel, swatchHex
+}
+
+func attachPinboardReorderDrop(el mygoui.Element, item domain.ClipCardSummary, opts cardRenderOptions, onOver func()) {
+	if opts.ActivePinboardID == nil {
+		return
+	}
+	if draggedID, over := mygoui.DragOver[domain.ClipItemID](el); over && draggedID != "" && draggedID != item.ID {
+		if onOver != nil {
+			onOver()
+		}
+	}
+	if draggedID, ok := mygoui.Drop[domain.ClipItemID](el); ok && draggedID != "" && draggedID != item.ID {
+		if ordered := reorderClipItemIDs(opts.AllItemIDs, draggedID, item.ID); len(ordered) > 0 && opts.OnAction != nil {
+			opts.OnAction(domain.ActionReorderPinboardItems{
+				PinboardID: *opts.ActivePinboardID,
+				OrderedIDs: ordered,
+			})
+		}
+	}
+}
+
+func renderCardPastePill(
+	c *mygoui.Context,
+	item domain.ClipCardSummary,
+	opts cardRenderOptions,
+	tones cardTones,
+	height, padX, fontSize float32,
+) bool {
+	label := i18n.T(opts.Lang, i18n.KeyCardPasteAction)
+	if opts.SelectedCount > 1 {
+		label = i18n.Tf(opts.Lang, i18n.KeyCardPasteCount, opts.SelectedCount)
+	}
+	btn := mygoui.ButtonBase(c).
+		Key("card-paste-"+string(item.ID)).
+		Height(height).
+		Padding(0, padX).
+		Radius(height/2).
+		Shrink(0).
+		Background(tones.ButtonFill).
+		Cursor(mygoui.CursorPointer).
+		Label(label).
+		Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond}).
+		Children(func() {
+			mygoui.Text(c, label).
+				FontSize(fontSize).
+				FontWeight(600).
+				TextColor(tones.ButtonText).
+				SingleLine()
+		})
+	if opts.HoverLive && btn.Hovered() {
+		btn.Background(tones.ButtonHover)
+	}
+	return btn.Clicked()
+}
+
+func renderCompactRowGlyph(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	rim := mygoui.RGBA(0, 0, 0, 0.14)
+	if theme.Dark {
+		rim = mygoui.RGBA(255, 255, 255, 0.18)
+	}
+
+	switch item.Kind {
+	case domain.KindColor:
+		_, swatchHex := resolveColorCardValues(item)
+		mygoui.Box(c).
+			Size(16, 16).
+			Shrink(0).
+			Radius(5).
+			Background(mygoui.Hex(string(swatchHex))).
+			Border(0.5, rim)
+		return
+
+	case domain.KindImage:
+		if bmp := loadImageCardBitmap(item, opts); bmp != nil {
+			mygoui.Box(c).Size(20, 16).Shrink(0).Radius(4).Clip().Children(func() {
+				mygoui.Image(c, bmp).Fill().Fit(mygoui.Cover)
+			})
+			return
+		}
+		tones := cardToneSet(headerAccentHex(item), theme.Dark)
+		mygoui.Box(c).
+			Size(20, 16).
+			Shrink(0).
+			Radius(4).
+			Background(tones.HeaderFill).
+			Border(0.5, tones.Ring.Alpha(0.6))
+		return
+	}
+
+	if item.SourceApp != nil && item.SourceApp.IconPath != "" && opts.Bitmaps != nil {
+		if bmp := opts.Bitmaps.Get(item.SourceApp.IconPath, cardAppIconMaxSide); bmp != nil {
+			mygoui.Image(c, bmp).
+				Size(16, 16).
+				Shrink(0).
+				Fit(mygoui.Contain).
+				Radius(4).
+				Clip()
+			return
+		}
+	}
+
+	if item.Kind == domain.KindFile {
+		glyph := fileIcon
+		if item.Metadata.File != nil && item.Metadata.File.IsDirectory {
+			glyph = folderIcon
+		}
+		mygoui.Box(c).
+			Size(16, 16).
+			Shrink(0).
+			Radius(4).
+			Center().
+			Background(panelHoverFill(theme.Dark)).
+			Children(func() {
+				mygoui.Icon(c, glyph).Size(12, 12).TextColor(cardMutedColor(theme.Dark))
+			})
+		return
+	}
+
+	accent := headerAccentHex(item)
+	initial := "·"
+	if name := strings.TrimSpace(cardHeaderNameLocalized(opts.Lang, item)); name != "" {
+		r, _ := utf8.DecodeRuneInString(name)
+		initial = strings.ToUpper(string(r))
+	}
+	mygoui.Box(c).
+		Size(16, 16).
+		Shrink(0).
+		Radius(4).
+		Center().
+		Background(mygoui.Hex(string(accent))).
+		AccessHidden(true).
+		Children(func() {
+			mygoui.Text(c, initial).
+				FontSize(9.5).
+				FontWeight(700).
+				TextColor(mygoui.Hex(string(app.ReadableTextColorHex(accent)))).
+				SingleLine()
+		})
+}
+
+func compactRowSnippet(lang i18n.Lang, item domain.ClipCardSummary) string {
+	switch item.Kind {
+	case domain.KindLink:
+		if item.Metadata.Link != nil {
+			if title := strings.TrimSpace(item.Metadata.Link.PageTitle); title != "" {
+				return title
+			}
+			if sub := trimURLScheme(item.Metadata.Link.URL); sub != "" {
+				return sub
+			}
+			if host := strings.TrimSpace(item.Metadata.Link.Host); host != "" {
+				return host
+			}
+		}
+	case domain.KindFile:
+		if meta := item.Metadata.File; meta != nil && len(meta.Paths) > 0 {
+			name := strings.TrimSpace(meta.PrimaryName)
+			if name == "" {
+				name = filepath.Base(meta.Paths[0])
+			}
+			if len(meta.Paths) > 1 {
+				return name + " " + i18n.Tf(lang, i18n.KeyCardMoreFiles, len(meta.Paths)-1)
+			}
+			return name
+		}
+	case domain.KindColor:
+		hexLabel, _ := resolveColorCardValues(item)
+		footer := formatCardFooterLocalized(lang, item)
+		if footer != "" && footer != cardKindLabelLocalized(lang, domain.KindColor) {
+			return hexLabel + " · " + footer
+		}
+		return hexLabel
+	case domain.KindImage:
+		if title := strings.TrimSpace(item.CustomTitle); title != "" {
+			return title
+		}
+		return formatCardFooterLocalized(lang, item)
+	}
+
+	preview := cardPreviewText(item)
+	if preview == "" {
+		if item.Kind == domain.KindRichText {
+			return i18n.T(lang, i18n.KeyCardFormattedContent)
+		}
+		return i18n.T(lang, i18n.KeyCardEmptyText)
+	}
+	return strings.Join(strings.Fields(preview), " ")
+}
+
+func renderSplitListRow(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	opts.Lang = effectiveCardLang(opts.Lang)
+	theme := c.Theme()
+	tones := cardToneSet(headerAccentHex(item), theme.Dark)
+
+	row := mygoui.Row(c).
+		Key("card-"+string(item.ID)).
+		FillWidth().
+		Height(splitListRowHeight).
+		Shrink(0).
+		Padding(0, 8).
+		Gap(8).
+		Radius(splitListRowRadius).
+		AlignItems(mygoui.Center).
+		Cursor(mygoui.CursorPointer).
+		Label(cardAccessibilityLabel(opts.Lang, item)).
+		Drag(item.ID).
+		DragData(buildDragData(opts.Store, opts.Files, item)).
+		Transition(mygoui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
+
+	hovered := opts.HoverLive && row.Hovered() && !opts.Focused
+	textColor := cardTextColor(theme.Dark)
+	shortcutColor := cardMutedColor(theme.Dark).Alpha(0.75)
+	weight := 400
+
+	switch {
+	case opts.Focused:
+		row.Background(tones.HeaderFill)
+		textColor = tones.HeaderText
+		shortcutColor = tones.HeaderText.Alpha(0.72)
+		weight = 600
+	case opts.Selected:
+		row.Background(theme.Accent.Alpha(0.16)).Border(1, theme.Accent.Alpha(0.55))
+	case hovered:
+		row.Background(panelHoverFill(theme.Dark))
+		shortcutColor = cardMutedColor(theme.Dark)
+	}
+
+	attachPinboardReorderDrop(row, item, opts, func() {
+		row.Border(1.5, theme.Accent)
+	})
+
+	if opts.ScrollIntoView {
+		row.ScrollIntoView()
+	}
+	if opts.ReportBounds && opts.OnBounds != nil {
+		opts.OnBounds(item.ID, row.Bounds())
+	}
+
+	snippet := compactRowSnippet(opts.Lang, item)
+	isCode := (item.Kind == domain.KindText || item.Kind == domain.KindRichText) && looksLikeCode(cardPreviewText(item))
+
+	row.Children(func() {
+		renderCompactRowGlyph(c, item, opts)
+		t := mygoui.Text(c, snippet).
+			Grow(1).
+			Shrink(1).
+			MinWidth(0).
+			FontSize(12.5).
+			FontWeight(weight).
+			TextColor(textColor).
+			SingleLine()
+		if isCode {
+			t.Font("monospace").FontSize(11.5)
+		}
+		if opts.Index >= 0 && opts.Index < quickPasteSlots {
+			mygoui.Text(c, quickPasteSlotLabel(opts.QuickPasteMod, opts.Index)).
+				Shrink(0).
+				FontSize(10.5).
+				FontWeight(500).
+				TextColor(shortcutColor).
+				SingleLine()
+		}
+	})
+
+	row.ContextMenu(func(m *mygoui.Menu) {
+		buildCardContextMenu(m, item, opts)
+	})
+
+	if row.DoubleClicked() && opts.OnActivate != nil {
+		opts.OnActivate(opts.Index)
+		return
+	}
+	if row.Clicked() && opts.OnSelect != nil {
+		mods := row.ClickModifiers()
+		opts.OnSelect(opts.Index, mods&mygoui.Cmd != 0, mods&mygoui.Shift != 0)
+	}
+}
+
+func renderSplitPreviewPane(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	opts.Lang = effectiveCardLang(opts.Lang)
+	theme := c.Theme()
+	tones := cardToneSet(headerAccentHex(item), theme.Dark)
+
+	card := mygoui.Column(c).
+		Key("split-preview-card").
+		Fill().
+		Radius(verticalCardRadius).
+		Clip().
+		Background(cardSurfaceColor(c, false)).
+		Cursor(mygoui.CursorPointer)
+	applyCardShadow(card)
+
+	var titleClicked, pasteClicked bool
+	card.Children(func() {
+		header := mygoui.Row(c).
+			Key("split-preview-header-"+string(item.ID)).
+			FillWidth().
+			Height(splitPreviewHeaderHeight).
+			Shrink(0).
+			Padding(0, 12).
+			Gap(7).
+			AlignItems(mygoui.Center).
+			LinearGradient(mygoui.LinearGradient{
+				From:  tones.HeaderFill,
+				To:    tones.HeaderFill.Alpha(0),
+				Angle: 180,
+			})
+		if item.SourceApp != nil && strings.TrimSpace(item.SourceApp.DisplayName) != "" {
+			header.Tooltip(item.SourceApp.DisplayName)
+		}
+		header.Children(func() {
+			if item.SourceApp != nil && item.SourceApp.IconPath != "" && opts.Bitmaps != nil {
+				if bmp := opts.Bitmaps.Get(item.SourceApp.IconPath, cardAppIconMaxSide); bmp != nil {
+					mygoui.Image(c, bmp).
+						Size(17, 17).
+						Shrink(0).
+						Fit(mygoui.Contain).
+						Radius(4.5).
+						Clip()
+				}
+			}
+			titleRow := mygoui.Row(c).
+				Key("split-preview-title-" + string(item.ID)).
+				Shrink(1).
+				MinWidth(0).
+				Cursor(mygoui.CursorPointer).
+				Tooltip(i18n.T(opts.Lang, i18n.KeyCardClickToRename)).
+				Children(func() {
+					mygoui.Text(c, cardHeaderNameLocalized(opts.Lang, item)).
+						FontSize(12.5).
+						FontWeight(600).
+						TextColor(tones.HeaderText).
+						SingleLine()
+				})
+			titleClicked = titleRow.Clicked()
+
+			mygoui.Spacer(c)
+
+			mygoui.Text(c, formatRelativeTimeLocalized(opts.Lang, item.UpdatedAtMs, opts.NowMs)).
+				FontSize(11.5).
+				Shrink(0).
+				TextColor(tones.HeaderText.Alpha(0.82)).
+				SingleLine()
+		})
+
+		renderSplitPreviewBody(c, item, opts)
+
+		divider := mygoui.RGBA(0, 0, 0, 0.08)
+		if theme.Dark {
+			divider = mygoui.RGBA(255, 255, 255, 0.08)
+		}
+		mygoui.Row(c).
+			Key("split-preview-footer").
+			FillWidth().
+			Height(splitPreviewFooterHeight).
+			Shrink(0).
+			Padding(0, 12).
+			Gap(8).
+			AlignItems(mygoui.Center).
+			BorderWidth(1, 0, 0, 0).
+			BorderColor(divider).
+			Children(func() {
+				mygoui.Text(c, formatCardFooterLocalized(opts.Lang, item)).
+					Shrink(1).
+					MinWidth(0).
+					FontSize(11.5).
+					TextColor(cardMutedColor(theme.Dark)).
+					SingleLine()
+				mygoui.Spacer(c)
+				pasteClicked = renderCardPastePill(c, item, opts, tones, 26, 12, 12)
+			})
+	})
+
+	card.ContextMenu(func(m *mygoui.Menu) {
+		buildCardContextMenu(m, item, opts)
+	})
+
+	if pasteClicked {
+		if opts.OnAction != nil {
+			opts.OnAction(domain.ActionPasteSelected{})
+		}
+		return
+	}
+	if titleClicked {
+		if opts.OnRename != nil {
+			opts.OnRename(opts.Index, item.ID)
+		}
+		return
+	}
+	if card.DoubleClicked() && opts.OnActivate != nil {
+		opts.OnActivate(opts.Index)
+	}
+}
+
+func renderSplitPreviewBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+
+	switch item.Kind {
+	case domain.KindColor:
+		hexLabel, swatchHex := resolveColorCardValues(item)
+		textColorHex := app.ReadableTextColorHex(swatchHex)
+		mygoui.Column(c).Grow(1).Shrink(1).FillWidth().Padding(8, 12, 10, 12).Children(func() {
+			mygoui.Column(c).
+				Grow(1).
+				FillWidth().
+				Center().
+				Radius(12).
+				Background(mygoui.Hex(string(swatchHex))).
+				Children(func() {
+					mygoui.Text(c, hexLabel).
+						FontSize(20).
+						Bold().
+						TextColor(mygoui.Hex(string(textColorHex)))
+				})
+		})
+
+	case domain.KindImage:
+		mygoui.Column(c).Grow(1).Shrink(1).FillWidth().Padding(8, 12, 10, 12).Children(func() {
+			if bmp := loadImageCardBitmap(item, opts); bmp != nil {
+				mygoui.Box(c).Grow(1).FillWidth().Radius(12).Clip().Children(func() {
+					mygoui.Image(c, bmp).Fill().Fit(mygoui.Cover)
+				})
+				return
+			}
+			label := cardKindLabelLocalized(opts.Lang, domain.KindImage)
+			if item.Metadata.Image != nil && strings.TrimSpace(item.Metadata.Image.FormatLabel) != "" {
+				label = strings.ToUpper(strings.TrimSpace(item.Metadata.Image.FormatLabel))
+			}
+			mygoui.Column(c).
+				Grow(1).
+				FillWidth().
+				Center().
+				Gap(4).
+				Radius(12).
+				Background(theme.SurfaceHover.Alpha(0.6)).
+				Children(func() {
+					mygoui.Text(c, label).FontSize(14).FontWeight(600).TextColor(cardMutedColor(theme.Dark))
+					if item.Metadata.Image != nil && item.Metadata.Image.PixelWidth > 0 && item.Metadata.Image.PixelHeight > 0 {
+						dims := fmt.Sprintf("%d × %d", item.Metadata.Image.PixelWidth, item.Metadata.Image.PixelHeight)
+						mygoui.Text(c, dims).FontSize(12).TextColor(cardMutedColor(theme.Dark))
+					}
+				})
+		})
+
+	case domain.KindLink:
+		link := item.Metadata.Link
+		if link == nil {
+			renderSplitPreviewTextBody(c, item, opts)
+			return
+		}
+		var previewBmp, faviconBmp *mygoui.Bitmap
+		if opts.Blobs != nil && opts.Bitmaps != nil {
+			if link.PreviewImageHash != "" {
+				previewBmp = opts.Bitmaps.Get(opts.Blobs.BlobPath(link.PreviewImageHash), cardThumbMaxSide)
+			}
+			if link.FaviconHash != "" {
+				faviconBmp = opts.Bitmaps.Get(opts.Blobs.BlobPath(link.FaviconHash), cardFaviconMaxSide)
+			}
+		}
+		title := strings.TrimSpace(link.PageTitle)
+		if title == "" {
+			title = strings.TrimSpace(link.URL)
+		}
+		if title == "" {
+			title = cardPreviewText(item)
+		}
+		urlText := strings.TrimSpace(link.URL)
+		if urlText == "" {
+			urlText = strings.TrimSpace(link.Host)
+		}
+
+		mygoui.Column(c).Grow(1).Shrink(1).FillWidth().Padding(8, 13, 10, 13).Gap(8).Clip().Children(func() {
+			if previewBmp != nil {
+				mygoui.Image(c, previewBmp).
+					FillWidth().
+					Height(112).
+					Shrink(0).
+					Fit(mygoui.Cover).
+					Radius(10).
+					Clip()
+			}
+			mygoui.Row(c).FillWidth().Gap(6).AlignItems(mygoui.Start).Children(func() {
+				if faviconBmp != nil {
+					mygoui.Image(c, faviconBmp).
+						Size(16, 16).
+						MarginTop(3).
+						Fit(mygoui.Contain).
+						Radius(3).
+						Shrink(0).
+						Clip()
+				}
+				mygoui.Text(c, title).
+					Grow(1).
+					Shrink(1).
+					MinWidth(0).
+					FontSize(15).
+					FixedLineHeight(21).
+					FontWeight(600).
+					TextColor(cardTextColor(theme.Dark)).
+					MaxLines(4)
+			})
+			if urlText != "" && urlText != title {
+				mygoui.Text(c, urlText).
+					FontSize(12).
+					FixedLineHeight(17).
+					TextColor(cardMutedColor(theme.Dark)).
+					MaxLines(3)
+			}
+		})
+
+	case domain.KindFile:
+		meta := item.Metadata.File
+		if meta == nil || len(meta.Paths) == 0 {
+			renderSplitPreviewTextBody(c, item, opts)
+			return
+		}
+		primaryName := strings.TrimSpace(meta.PrimaryName)
+		if primaryName == "" {
+			primaryName = filepath.Base(meta.Paths[0])
+		}
+		glyph := fileIcon
+		if meta.IsDirectory {
+			glyph = folderIcon
+		}
+		mygoui.Column(c).Grow(1).Shrink(1).FillWidth().Padding(14, 13, 10, 13).Gap(8).Clip().Children(func() {
+			mygoui.Box(c).
+				Size(48, 48).
+				Shrink(0).
+				Radius(12).
+				Center().
+				Background(panelHoverFill(theme.Dark)).
+				Children(func() {
+					mygoui.Icon(c, glyph).Size(28, 28).TextColor(cardMutedColor(theme.Dark))
+				})
+			mygoui.Text(c, primaryName).
+				FontSize(15).
+				FixedLineHeight(21).
+				FontWeight(600).
+				TextColor(cardTextColor(theme.Dark)).
+				MaxLines(3)
+			if len(meta.Paths) > 1 {
+				mygoui.Text(c, i18n.Tf(opts.Lang, i18n.KeyCardMoreFiles, len(meta.Paths)-1)).
+					FontSize(12.5).
+					TextColor(cardMutedColor(theme.Dark)).
+					SingleLine()
+			}
+		})
+
+	default:
+		renderSplitPreviewTextBody(c, item, opts)
+	}
+}
+
+func renderSplitPreviewTextBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	preview := cardPreviewText(item)
+	if preview == "" {
+		label := i18n.T(opts.Lang, i18n.KeyCardEmptyText)
+		if item.Kind == domain.KindRichText {
+			label = i18n.T(opts.Lang, i18n.KeyCardFormattedContent)
+		}
+		mygoui.Column(c).Grow(1).Shrink(1).FillWidth().Padding(10, 13).Children(func() {
+			mygoui.Text(c, label).FontSize(13.5).TextColor(cardMutedColor(theme.Dark))
+		})
+		return
+	}
+
+	mygoui.Scroll(c).
+		Key("split-preview-scroll-"+string(item.ID)).
+		Scrollbars(false).
+		Grow(1).
+		Shrink(1).
+		FillWidth().
+		Children(func() {
+			mygoui.Column(c).FillWidth().Padding(8, 13, 10, 13).Children(func() {
+				t := mygoui.Text(c, preview).
+					FillWidth().
+					TextColor(cardTextColor(theme.Dark))
+				switch {
+				case looksLikeCode(preview):
+					t.Font("monospace").FontSize(12).FixedLineHeight(18.5)
+				case !strings.Contains(preview, "\n") && textDisplayWidth(preview) <= 36:
+					t.FontSize(15.5).FixedLineHeight(22).FontWeight(600)
+				default:
+					t.FontSize(13.5).FixedLineHeight(20)
+				}
+			})
+		})
+}
+
+func renderAccordionSlimRow(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	opts.Lang = effectiveCardLang(opts.Lang)
+	theme := c.Theme()
+	strong, muted := panelInk(theme.Dark)
+
+	row := mygoui.Row(c).
+		Key("card-slim-"+string(item.ID)).
+		FillWidth().
+		Height(accordionSlimHeight).
+		Shrink(0).
+		Padding(0, 9).
+		Gap(7).
+		Radius(accordionSlimRadius).
+		AlignItems(mygoui.Center).
+		Cursor(mygoui.CursorPointer).
+		Label(cardAccessibilityLabel(opts.Lang, item)).
+		Drag(item.ID).
+		DragData(buildDragData(opts.Store, opts.Files, item)).
+		Transition(mygoui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
+
+	hovered := opts.HoverLive && row.Hovered()
+	switch {
+	case opts.Selected:
+		row.Background(cardSurfaceColor(c, false)).Shadow(0, 0, 0, 2, theme.Accent)
+	case hovered:
+		row.Background(cardSurfaceColor(c, theme.Dark))
+	default:
+		if theme.Dark {
+			row.Background(mygoui.RGBA(255, 255, 255, 0.07))
+		} else {
+			row.Background(mygoui.RGBA(255, 255, 255, 0.48))
+		}
+	}
+
+	attachPinboardReorderDrop(row, item, opts, func() {
+		row.Shadow(0, 0, 0, 2, theme.Accent)
+	})
+
+	snippet := compactRowSnippet(opts.Lang, item)
+	isCode := (item.Kind == domain.KindText || item.Kind == domain.KindRichText) && looksLikeCode(cardPreviewText(item))
+
+	row.Children(func() {
+		renderCompactRowGlyph(c, item, opts)
+		t := mygoui.Text(c, snippet).
+			Grow(1).
+			Shrink(1).
+			MinWidth(0).
+			FontSize(12.5).
+			TextColor(strong).
+			SingleLine()
+		if isCode {
+			t.Font("monospace").FontSize(11.5)
+		}
+		mygoui.Text(c, formatRelativeTimeLocalized(opts.Lang, item.UpdatedAtMs, opts.NowMs)).
+			Shrink(0).
+			FontSize(10.5).
+			TextColor(muted.Alpha(0.78)).
+			SingleLine()
+		if opts.Index >= 0 && opts.Index < quickPasteSlots {
+			mygoui.Text(c, quickPasteSlotLabel(opts.QuickPasteMod, opts.Index)).
+				Shrink(0).
+				FontSize(10.5).
+				FontWeight(500).
+				TextColor(muted.Alpha(0.72)).
+				SingleLine()
+		}
+	})
+
+	row.ContextMenu(func(m *mygoui.Menu) {
+		buildCardContextMenu(m, item, opts)
+	})
+
+	if row.DoubleClicked() && opts.OnActivate != nil {
+		opts.OnActivate(opts.Index)
+		return
+	}
+	if row.Clicked() && opts.OnSelect != nil {
+		mods := row.ClickModifiers()
+		opts.OnSelect(opts.Index, mods&mygoui.Cmd != 0, mods&mygoui.Shift != 0)
+	}
+}
+
+func renderAccordionExpandedCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	opts.Lang = effectiveCardLang(opts.Lang)
+	theme := c.Theme()
+	tones := cardToneSet(headerAccentHex(item), theme.Dark)
+
+	card := mygoui.Column(c).
+		Key("card-open-"+string(item.ID)).
+		FillWidth().
+		Shrink(0).
+		Margin(2, 0).
+		Radius(verticalCardRadius).
+		Clip().
+		Background(cardSurfaceColor(c, false)).
+		Cursor(mygoui.CursorPointer).
+		Label(cardAccessibilityLabel(opts.Lang, item)).
+		Drag(item.ID).
+		DragData(buildDragData(opts.Store, opts.Files, item)).
+		Shadow(0, 0, 0, verticalFocusRingWidth, tones.Ring)
+
+	if theme.Dark {
+		card.Shadow(0, 8, 22, 0, mygoui.RGBA(0, 0, 0, 0.44))
+	} else {
+		card.Shadow(0, 8, 20, 0, mygoui.RGBA(0, 0, 0, 0.18))
+	}
+
+	attachPinboardReorderDrop(card, item, opts, func() {
+		card.NoShadow().Shadow(0, 0, 0, 2, theme.Accent)
+	})
+
+	if opts.ScrollIntoView {
+		card.ScrollIntoView()
+	}
+	if opts.ReportBounds && opts.OnBounds != nil {
+		opts.OnBounds(item.ID, card.Bounds())
+	}
+
+	var titleClicked, pasteClicked bool
+	card.Children(func() {
+		header := mygoui.Row(c).
+			Key("card-header-"+string(item.ID)).
+			FillWidth().
+			Height(accordionHeaderHeight).
+			Shrink(0).
+			Padding(0, 10).
+			Gap(6).
+			AlignItems(mygoui.Center).
+			LinearGradient(mygoui.LinearGradient{
+				From:  tones.HeaderFill,
+				To:    tones.HeaderFill.Alpha(0),
+				Angle: 180,
+			})
+		if item.SourceApp != nil && strings.TrimSpace(item.SourceApp.DisplayName) != "" {
+			header.Tooltip(item.SourceApp.DisplayName)
+		}
+		header.Children(func() {
+			if item.SourceApp != nil && item.SourceApp.IconPath != "" && opts.Bitmaps != nil {
+				if bmp := opts.Bitmaps.Get(item.SourceApp.IconPath, cardAppIconMaxSide); bmp != nil {
+					mygoui.Image(c, bmp).
+						Size(15, 15).
+						Shrink(0).
+						Fit(mygoui.Contain).
+						Radius(4).
+						Clip()
+				}
+			}
+			titleRow := mygoui.Row(c).
+				Key("card-title-" + string(item.ID)).
+				Shrink(1).
+				MinWidth(0).
+				Cursor(mygoui.CursorPointer).
+				Tooltip(i18n.T(opts.Lang, i18n.KeyCardClickToRename)).
+				Children(func() {
+					mygoui.Text(c, cardHeaderNameLocalized(opts.Lang, item)).
+						FontSize(12).
+						FontWeight(600).
+						TextColor(tones.HeaderText).
+						SingleLine()
+				})
+			titleClicked = titleRow.Clicked()
+
+			mygoui.Spacer(c)
+
+			mygoui.Text(c, formatRelativeTimeLocalized(opts.Lang, item.UpdatedAtMs, opts.NowMs)).
+				FontSize(11).
+				Shrink(0).
+				TextColor(tones.HeaderText.Alpha(0.82)).
+				SingleLine()
+		})
+
+		renderAccordionExpandedBody(c, item, opts)
+
+		mygoui.Row(c).
+			FillWidth().
+			Height(accordionFooterHeight).
+			Shrink(0).
+			Padding(0, 10, 4, 10).
+			Gap(8).
+			AlignItems(mygoui.Center).
+			Children(func() {
+				mygoui.Text(c, formatCardFooterLocalized(opts.Lang, item)).
+					Shrink(1).
+					MinWidth(0).
+					FontSize(11).
+					TextColor(cardMutedColor(theme.Dark)).
+					SingleLine()
+				mygoui.Spacer(c)
+				pasteClicked = renderCardPastePill(c, item, opts, tones, 22, 10, 11)
+			})
+	})
+
+	card.ContextMenu(func(m *mygoui.Menu) {
+		buildCardContextMenu(m, item, opts)
+	})
+
+	if pasteClicked {
+		if opts.OnAction != nil {
+			opts.OnAction(domain.ActionPasteSelected{})
+		}
+		return
+	}
+	if titleClicked {
+		if opts.OnRename != nil {
+			opts.OnRename(opts.Index, item.ID)
+		}
+		return
+	}
+	if card.DoubleClicked() && opts.OnActivate != nil {
+		opts.OnActivate(opts.Index)
+		return
+	}
+	if card.Clicked() && opts.OnSelect != nil {
+		mods := card.ClickModifiers()
+		opts.OnSelect(opts.Index, mods&mygoui.Cmd != 0, mods&mygoui.Shift != 0)
+	}
+}
+
+func renderAccordionExpandedBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+
+	switch item.Kind {
+	case domain.KindColor:
+		hexLabel, swatchHex := resolveColorCardValues(item)
+		textColorHex := app.ReadableTextColorHex(swatchHex)
+		mygoui.Column(c).FillWidth().Padding(4, 10, 6, 10).Children(func() {
+			mygoui.Column(c).
+				FillWidth().
+				Height(accordionMediaHeight).
+				Center().
+				Radius(10).
+				Background(mygoui.Hex(string(swatchHex))).
+				Children(func() {
+					mygoui.Text(c, hexLabel).
+						FontSize(17).
+						Bold().
+						TextColor(mygoui.Hex(string(textColorHex)))
+				})
+		})
+
+	case domain.KindImage:
+		mygoui.Column(c).FillWidth().Padding(4, 10, 6, 10).Children(func() {
+			if bmp := loadImageCardBitmap(item, opts); bmp != nil {
+				mygoui.Box(c).FillWidth().Height(accordionMediaHeight).Radius(10).Clip().Children(func() {
+					mygoui.Image(c, bmp).Fill().Fit(mygoui.Cover)
+				})
+				return
+			}
+			label := cardKindLabelLocalized(opts.Lang, domain.KindImage)
+			if item.Metadata.Image != nil && strings.TrimSpace(item.Metadata.Image.FormatLabel) != "" {
+				label = strings.ToUpper(strings.TrimSpace(item.Metadata.Image.FormatLabel))
+			}
+			mygoui.Column(c).
+				FillWidth().
+				Height(accordionMediaHeight).
+				Center().
+				Gap(3).
+				Radius(10).
+				Background(theme.SurfaceHover.Alpha(0.6)).
+				Children(func() {
+					mygoui.Text(c, label).FontSize(13).FontWeight(600).TextColor(cardMutedColor(theme.Dark))
+					if item.Metadata.Image != nil && item.Metadata.Image.PixelWidth > 0 && item.Metadata.Image.PixelHeight > 0 {
+						dims := fmt.Sprintf("%d × %d", item.Metadata.Image.PixelWidth, item.Metadata.Image.PixelHeight)
+						mygoui.Text(c, dims).FontSize(11.5).TextColor(cardMutedColor(theme.Dark))
+					}
+				})
+		})
+
+	case domain.KindLink:
+		link := item.Metadata.Link
+		if link == nil {
+			renderAccordionExpandedTextBody(c, item, opts)
+			return
+		}
+		var previewBmp, faviconBmp *mygoui.Bitmap
+		if opts.Blobs != nil && opts.Bitmaps != nil {
+			if link.PreviewImageHash != "" {
+				previewBmp = opts.Bitmaps.Get(opts.Blobs.BlobPath(link.PreviewImageHash), cardThumbMaxSide)
+			}
+			if link.FaviconHash != "" {
+				faviconBmp = opts.Bitmaps.Get(opts.Blobs.BlobPath(link.FaviconHash), cardFaviconMaxSide)
+			}
+		}
+		title := strings.TrimSpace(link.PageTitle)
+		if title == "" {
+			title = strings.TrimSpace(link.URL)
+		}
+		if title == "" {
+			title = cardPreviewText(item)
+		}
+		sub := trimURLScheme(link.URL)
+		if sub == "" {
+			sub = strings.TrimSpace(link.Host)
+		}
+		mygoui.Column(c).FillWidth().Padding(4, 11, 6, 11).Gap(5).Clip().Children(func() {
+			if previewBmp != nil {
+				mygoui.Image(c, previewBmp).
+					FillWidth().
+					Height(68).
+					Shrink(0).
+					Fit(mygoui.Cover).
+					Radius(8).
+					Clip()
+			}
+			mygoui.Row(c).FillWidth().Gap(5).AlignItems(mygoui.Start).Children(func() {
+				if faviconBmp != nil {
+					mygoui.Image(c, faviconBmp).
+						Size(14, 14).
+						MarginTop(3).
+						Fit(mygoui.Contain).
+						Radius(3).
+						Shrink(0).
+						Clip()
+				}
+				mygoui.Text(c, title).
+					Grow(1).
+					Shrink(1).
+					MinWidth(0).
+					FontSize(13.5).
+					FixedLineHeight(19).
+					FontWeight(600).
+					TextColor(cardTextColor(theme.Dark)).
+					MaxLines(2)
+			})
+			if sub != "" && sub != title {
+				mygoui.Text(c, sub).
+					FontSize(11.5).
+					FixedLineHeight(15).
+					TextColor(cardMutedColor(theme.Dark)).
+					SingleLine()
+			}
+		})
+
+	case domain.KindFile:
+		meta := item.Metadata.File
+		if meta == nil || len(meta.Paths) == 0 {
+			renderAccordionExpandedTextBody(c, item, opts)
+			return
+		}
+		primaryName := strings.TrimSpace(meta.PrimaryName)
+		if primaryName == "" {
+			primaryName = filepath.Base(meta.Paths[0])
+		}
+		glyph := fileIcon
+		if meta.IsDirectory {
+			glyph = folderIcon
+		}
+		mygoui.Row(c).FillWidth().Padding(6, 11, 8, 11).Gap(10).AlignItems(mygoui.Center).Children(func() {
+			mygoui.Box(c).
+				Size(38, 38).
+				Shrink(0).
+				Radius(9).
+				Center().
+				Background(panelHoverFill(theme.Dark)).
+				Children(func() {
+					mygoui.Icon(c, glyph).Size(22, 22).TextColor(cardMutedColor(theme.Dark))
+				})
+			mygoui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+				mygoui.Text(c, primaryName).
+					FontSize(13.5).
+					FixedLineHeight(18).
+					FontWeight(600).
+					TextColor(cardTextColor(theme.Dark)).
+					MaxLines(2)
+				if len(meta.Paths) > 1 {
+					mygoui.Text(c, i18n.Tf(opts.Lang, i18n.KeyCardMoreFiles, len(meta.Paths)-1)).
+						FontSize(11.5).
+						TextColor(cardMutedColor(theme.Dark)).
+						SingleLine()
+				}
+			})
+		})
+
+	default:
+		renderAccordionExpandedTextBody(c, item, opts)
+	}
+}
+
+func renderAccordionExpandedTextBody(c *mygoui.Context, item domain.ClipCardSummary, opts cardRenderOptions) {
+	theme := c.Theme()
+	preview := cardPreviewText(item)
+	mygoui.Column(c).FillWidth().Padding(4, 11, 8, 11).Clip().Children(func() {
+		if preview == "" {
+			label := i18n.T(opts.Lang, i18n.KeyCardEmptyText)
+			if item.Kind == domain.KindRichText {
+				label = i18n.T(opts.Lang, i18n.KeyCardFormattedContent)
+			}
+			mygoui.Text(c, label).FontSize(13).TextColor(cardMutedColor(theme.Dark)).SingleLine()
+			return
+		}
+		t := mygoui.Text(c, preview).
+			FillWidth().
+			TextColor(cardTextColor(theme.Dark)).
+			MaxLines(4)
+		if looksLikeCode(preview) {
+			t.Font("monospace").FontSize(12).FixedLineHeight(17.5)
+		} else {
+			t.FontSize(13).FixedLineHeight(19)
+		}
+	})
 }
 
 func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts cardRenderOptions) {

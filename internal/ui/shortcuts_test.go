@@ -52,19 +52,21 @@ func sampleShortcutItems(nowMs int64) []domain.ClipCardSummary {
 }
 
 type shortcutHarness struct {
-	state         domain.PanelState
-	settings      app.Settings
-	uiState       panelUIState
-	actions       []domain.PanelAction
-	guideCalls    int
-	copyOnlyCalls int
-	applyReducer  bool
-	nowMs         int64
-	moreMenuOpen  bool
-	pasteTarget   string
-	services      []shareMenuEntry
-	extracted     []domain.ClipItemID
-	tester        *mygoui.Tester
+	state           domain.PanelState
+	settings        app.Settings
+	uiState         panelUIState
+	actions         []domain.PanelAction
+	toggleLayouts   int
+	selectedVStyles []app.VerticalPanelStyle
+	guideCalls      int
+	copyOnlyCalls   int
+	applyReducer    bool
+	nowMs           int64
+	moreMenuOpen    bool
+	pasteTarget     string
+	services        []shareMenuEntry
+	extracted       []domain.ClipItemID
+	tester          *mygoui.Tester
 }
 
 func newShortcutHarness(applyReducer bool, settings app.Settings) *shortcutHarness {
@@ -95,6 +97,19 @@ func newShortcutHarness(applyReducer bool, settings app.Settings) *shortcutHarne
 				return h.services
 			},
 			OnExtractText: func(id domain.ClipItemID) { h.extracted = append(h.extracted, id) },
+			OnToggleLayout: func() {
+				h.toggleLayouts++
+				if h.settings.PanelLayout == app.PanelLayoutVertical {
+					h.settings.PanelLayout = app.PanelLayoutHorizontal
+				} else {
+					h.settings.PanelLayout = app.PanelLayoutVertical
+				}
+			},
+			OnSelectVerticalStyle: func(style app.VerticalPanelStyle) {
+				h.selectedVStyles = append(h.selectedVStyles, style)
+				h.settings.PanelLayout = app.PanelLayoutVertical
+				h.settings.VerticalStyle = style
+			},
 			OnAction: func(a domain.PanelAction) {
 				h.actions = append(h.actions, a)
 				if h.applyReducer {
@@ -765,5 +780,100 @@ func TestCardContextMenuLayoutAndActions(t *testing.T) {
 	open("first text snippet")
 	if err := h.tester.ChooseMenuItem("Share"); err == nil {
 		t.Fatal("Share is enabled with no service to share to")
+	}
+}
+
+func TestVerticalPanelKeyboardNavigationAndSearchArrows(t *testing.T) {
+	for _, style := range []app.VerticalPanelStyle{
+		app.VerticalStyleCards,
+		app.VerticalStyleSplit,
+		app.VerticalStyleAccordion,
+	} {
+		t.Run(string(style), func(t *testing.T) {
+			settings := app.DefaultSettings()
+			settings.PanelLayout = app.PanelLayoutVertical
+			settings.VerticalStyle = style
+			spec := settings.PanelMode().Spec()
+
+			h := newShortcutHarness(true, settings)
+			h.tester.SetSize(spec.DefaultWidth, spec.DefaultHeight)
+			h.tester.Frame()
+
+			h.clearActions()
+			h.tester.Key(0, mygoui.KeyDown)
+			if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionMoveRight{Extend: false}) {
+				t.Fatalf("KeyDown in vertical %s = %#v, want ActionMoveRight{}", style, h.actions)
+			}
+			if h.state.FocusedIndex != 1 {
+				t.Fatalf("FocusedIndex after Down = %d, want 1", h.state.FocusedIndex)
+			}
+
+			h.clearActions()
+			h.tester.Key(mygoui.Shift, mygoui.KeyDown)
+			if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionMoveRight{Extend: true}) {
+				t.Fatalf("Shift+KeyDown in vertical %s = %#v, want ActionMoveRight{Extend: true}", style, h.actions)
+			}
+
+			h.clearActions()
+			h.tester.Key(0, mygoui.KeyUp)
+			if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionMoveLeft{Extend: false}) {
+				t.Fatalf("KeyUp in vertical %s = %#v, want ActionMoveLeft{}", style, h.actions)
+			}
+
+			// Focusing search still allows Up/Down arrow navigation in vertical mode.
+			h.tester.Key(mygoui.Cmd, mygoui.KeyF)
+			if !h.tester.Focused("Search clipboard history") {
+				t.Fatal("expected search focused after Cmd+F")
+			}
+			h.clearActions()
+			h.tester.Key(0, mygoui.KeyDown)
+			if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionMoveRight{Extend: false, KeepSearchFocus: true}) {
+				t.Fatalf("KeyDown while search focused = %#v, want ActionMoveRight{KeepSearchFocus: true}", h.actions)
+			}
+			if !h.tester.Focused("Search clipboard history") {
+				t.Fatal("search should remain focused after Down in vertical mode")
+			}
+			h.clearActions()
+			h.tester.Key(0, mygoui.KeyEnter)
+			if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionPasteSelected{}) {
+				t.Fatalf("Enter while search focused = %#v, want ActionPasteSelected{}", h.actions)
+			}
+		})
+	}
+}
+
+func TestMoreMenuSwitchesVerticalStyle(t *testing.T) {
+	h := newShortcutHarness(true, app.DefaultSettings())
+
+	for _, step := range []struct {
+		label string
+		want  app.VerticalPanelStyle
+	}{
+		{"Split", app.VerticalStyleSplit},
+		{"Accordion", app.VerticalStyleAccordion},
+		{"Cards", app.VerticalStyleCards},
+	} {
+		if err := h.tester.Click("More options"); err != nil {
+			t.Fatalf("open More menu before %s: %v", step.label, err)
+		}
+		if err := h.tester.ChooseMenuItem("Vertical Style", step.label); err != nil {
+			t.Fatalf("choose Vertical Style -> %s: %v", step.label, err)
+		}
+		if h.settings.PanelLayout != app.PanelLayoutVertical || h.settings.VerticalStyle != step.want {
+			t.Fatalf("after choosing %s: layout=%q style=%q, want vertical/%q",
+				step.label, h.settings.PanelLayout, h.settings.VerticalStyle, step.want)
+		}
+		spec := h.settings.PanelMode().Spec()
+		h.tester.SetSize(spec.DefaultWidth, spec.DefaultHeight)
+		h.tester.Frame()
+	}
+
+	wantHistory := []app.VerticalPanelStyle{
+		app.VerticalStyleSplit,
+		app.VerticalStyleAccordion,
+		app.VerticalStyleCards,
+	}
+	if !reflect.DeepEqual(h.selectedVStyles, wantHistory) {
+		t.Fatalf("OnSelectVerticalStyle calls = %v, want %v", h.selectedVStyles, wantHistory)
 	}
 }

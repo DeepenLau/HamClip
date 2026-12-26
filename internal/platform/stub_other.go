@@ -2,6 +2,8 @@
 
 package platform
 
+import "github.com/DeepenLau/HamClip/internal/domain"
+
 type stubSystem struct{}
 
 func newPlatformSystem() System {
@@ -26,4 +28,8 @@ func (stubSystem) RequestAccessibility() bool {
 
 func (stubSystem) SendPaste() error {
 	return ErrUnsupported
+}
+
+func (stubSystem) FocusedCaretBounds() (domain.Rect, bool) {
+	return domain.Rect{}, false
 }

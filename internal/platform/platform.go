@@ -39,10 +39,17 @@ type PasteInjector interface {
 	SendPaste() error
 }
 
+// CaretProvider locates the active text insertion cursor in the frontmost app,
+// in screen DIP coordinates (top-left origin, matching mygo.Screen).
+type CaretProvider interface {
+	FocusedCaretBounds() (domain.Rect, bool)
+}
+
 type System interface {
 	FrontmostAppProvider
 	AccessibilityChecker
 	PasteInjector
+	CaretProvider
 }
 
 func NewSystem() System {

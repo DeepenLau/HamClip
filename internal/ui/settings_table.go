@@ -20,6 +20,8 @@ const (
 	settingSound          settingID = "sound"
 	settingPasteDirectly  settingID = "paste-directly"
 	settingAlwaysPlain    settingID = "always-plain"
+	settingPanelLayout    settingID = "panel-layout"
+	settingVerticalStyle  settingID = "vertical-style"
 	settingAppearance     settingID = "appearance"
 	settingLanguage       settingID = "language"
 	settingToggleShortcut settingID = "toggle-shortcut"
@@ -76,6 +78,27 @@ var settingsSections = []settingsSection{
 			{settingAlwaysPlain, i18n.KeySettingsAlwaysPlainText, switchControl(func(s *app.Settings) *bool { return &s.AlwaysPastePlainText })},
 			{settingAppearance, i18n.KeySettingsAppearance, choiceControl(appearanceChoices, func(s *app.Settings) *app.AppearanceMode { return &s.Appearance })},
 			{settingLanguage, i18n.KeySettingsLanguage, choiceControl(languageChoices, func(s *app.Settings) *app.LocaleChoice { return &s.Locale })},
+		},
+	},
+	{
+		Key: "layout", Title: i18n.KeySettingsTabLayout, Icon: layoutTabIcon,
+		State: func(s app.Settings, lang i18n.Lang, _ string) string {
+			layout := choiceLabel(panelLayoutChoices, string(s.PanelLayout), lang)
+			if s.PanelLayout != app.PanelLayoutVertical {
+				return layout
+			}
+			return i18n.Tf(lang, i18n.KeySettingsStateLayoutVertical, layout, choiceLabel(verticalStyleChoices, string(s.VerticalStyle), lang))
+		},
+		Rows: []settingsRow{
+			{settingPanelLayout, i18n.KeySettingsPanelLayout, choiceControl(panelLayoutChoices, func(s *app.Settings) *app.PanelLayout { return &s.PanelLayout })},
+			{settingVerticalStyle, i18n.KeySettingsVerticalStyle, choiceControlSet(
+				verticalStyleChoices,
+				func(s app.Settings) app.VerticalPanelStyle { return s.VerticalStyle },
+				func(s *app.Settings, v app.VerticalPanelStyle) {
+					s.VerticalStyle = v
+					s.PanelLayout = app.PanelLayoutVertical
+				},
+			)},
 		},
 	},
 	{
@@ -137,6 +160,15 @@ type settingChoice struct {
 }
 
 var (
+	panelLayoutChoices = []settingChoice{
+		{Value: string(app.PanelLayoutHorizontal), Label: i18n.KeySettingsLayoutHorizontal},
+		{Value: string(app.PanelLayoutVertical), Label: i18n.KeySettingsLayoutVertical},
+	}
+	verticalStyleChoices = []settingChoice{
+		{Value: string(app.VerticalStyleCards), Label: i18n.KeySettingsVStyleCards},
+		{Value: string(app.VerticalStyleSplit), Label: i18n.KeySettingsVStyleSplit},
+		{Value: string(app.VerticalStyleAccordion), Label: i18n.KeySettingsVStyleAccordion},
+	}
 	appearanceChoices = []settingChoice{
 		{Value: string(app.AppearanceSystem), Label: i18n.KeySettingsAppearanceSystem},
 		{Value: string(app.AppearanceLight), Label: i18n.KeySettingsAppearanceLight},

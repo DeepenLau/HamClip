@@ -50,6 +50,12 @@ func TestDefaultSettings(t *testing.T) {
 	if s.Appearance != AppearanceSystem {
 		t.Errorf("Appearance = %q, want %q", s.Appearance, AppearanceSystem)
 	}
+	if s.PanelLayout != PanelLayoutHorizontal {
+		t.Errorf("PanelLayout = %q, want %q", s.PanelLayout, PanelLayoutHorizontal)
+	}
+	if s.VerticalStyle != VerticalStyleCards {
+		t.Errorf("VerticalStyle = %q, want %q", s.VerticalStyle, VerticalStyleCards)
+	}
 	if s.AlwaysPastePlainText {
 		t.Error("expected AlwaysPastePlainText=false")
 	}
@@ -108,6 +114,8 @@ func TestSettingsStorePersistAndReload(t *testing.T) {
 		s.OpenAtLogin = true
 		s.Retention = Retention1Week
 		s.Appearance = AppearanceDark
+		s.PanelLayout = PanelLayoutVertical
+		s.VerticalStyle = VerticalStyleSplit
 		s.ReopenBehavior = ReopenNextPinboard
 		s.PanelHeight = 420
 		s.Locale = LocaleZhHans
@@ -133,6 +141,7 @@ func TestSettingsStorePersistAndReload(t *testing.T) {
 	}
 	got := reloaded.Get()
 	if !got.OpenAtLogin || got.Retention != Retention1Week || got.Appearance != AppearanceDark ||
+		got.PanelLayout != PanelLayoutVertical || got.VerticalStyle != VerticalStyleSplit ||
 		got.ReopenBehavior != ReopenNextPinboard || got.PanelHeight != 420 || got.Locale != LocaleZhHans ||
 		!got.OnboardingCompleted || got.PauseShortcut != "CmdOrCtrl+Shift+P" ||
 		got.PlainTextModifier != ModAlt || got.QuickPasteModifier != ModShift ||
@@ -156,6 +165,8 @@ func TestSettingsStoreNormalizesInvalidEnumsAndClampsPanelHeight(t *testing.T) {
 	raw := `{
 		"retention": "100_years",
 		"appearance": "neon",
+		"panel_layout": "diagonal",
+		"vertical_style": "spiral",
 		"reopen_behavior": "explode",
 		"locale": "fr-FR",
 		"plain_text_modifier": "hyper",
@@ -177,6 +188,12 @@ func TestSettingsStoreNormalizesInvalidEnumsAndClampsPanelHeight(t *testing.T) {
 	}
 	if s.Appearance != AppearanceSystem {
 		t.Errorf("Appearance = %q, want %q", s.Appearance, AppearanceSystem)
+	}
+	if s.PanelLayout != PanelLayoutHorizontal {
+		t.Errorf("PanelLayout = %q, want %q", s.PanelLayout, PanelLayoutHorizontal)
+	}
+	if s.VerticalStyle != VerticalStyleCards {
+		t.Errorf("VerticalStyle = %q, want %q", s.VerticalStyle, VerticalStyleCards)
 	}
 	if s.ReopenBehavior != ReopenClose {
 		t.Errorf("ReopenBehavior = %q, want %q", s.ReopenBehavior, ReopenClose)
@@ -247,4 +264,22 @@ func TestSettingsStoreErrorsAndConcurrency(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+func TestSettingsPanelMode(t *testing.T) {
+	for _, tc := range []struct {
+		layout PanelLayout
+		style  VerticalPanelStyle
+		want   domain.PanelMode
+	}{
+		{PanelLayoutHorizontal, VerticalStyleCards, domain.PanelModeHorizontal},
+		{PanelLayoutHorizontal, VerticalStyleSplit, domain.PanelModeHorizontal},
+		{PanelLayoutVertical, VerticalStyleCards, domain.PanelModeVerticalCards},
+		{PanelLayoutVertical, VerticalStyleSplit, domain.PanelModeVerticalSplit},
+		{PanelLayoutVertical, VerticalStyleAccordion, domain.PanelModeVerticalAccordion},
+	} {
+		if got := (Settings{PanelLayout: tc.layout, VerticalStyle: tc.style}).PanelMode(); got != tc.want {
+			t.Errorf("PanelMode(%s, %s) = %d, want %d", tc.layout, tc.style, got, tc.want)
+		}
+	}
 }

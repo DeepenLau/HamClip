@@ -63,18 +63,28 @@ func (a *hamClipApp) syncPreviewWindow() {
 	if panel == nil {
 		return
 	}
+	vertical := a.currentPanelMode().IsVertical()
 	if win := a.previewWindow(); win != nil {
-		a.applyPreviewAnchor(win)
-		win.Invalidate()
-		return
+		if a.previewVertical != vertical {
+			a.closePreviewWindow()
+		} else {
+			a.applyPreviewAnchor(win)
+			win.Invalidate()
+			return
+		}
 	}
 
 	width, height := a.previewSize()
 	a.appliedAnchor = a.previewAnchor()
+	a.previewVertical = vertical
+	placement := mygo.PlacementTop
+	if vertical {
+		placement = mygo.PlacementRight
+	}
 	win := mygo.NewFlyout(mygo.FlyoutOptions{
 		Parent:    panel,
 		Anchor:    a.appliedAnchor,
-		Placement: mygo.PlacementTop,
+		Placement: placement,
 		Popover:   true,
 		Focusable: true,
 		Width:     width,
@@ -134,6 +144,19 @@ func (a *hamClipApp) onPreviewWindowClosed() {
 func (a *hamClipApp) previewSize() (int, int) {
 	width := previewWidth
 	height := previewHeight
+	if a.currentPanelMode().IsVertical() {
+		if a.lastWorkArea.Width > 0 {
+			rightSpace := (a.lastWorkArea.X + a.lastWorkArea.Width) - (a.panelBounds.X + a.panelBounds.Width)
+			leftSpace := a.panelBounds.X - a.lastWorkArea.X
+			if sideSpace := max(rightSpace, leftSpace); sideSpace > 0 {
+				width = min(width, max(260, sideSpace-2*previewEdgeMargin))
+			}
+		}
+		if a.lastWorkArea.Height > 0 {
+			height = min(height, max(200, a.lastWorkArea.Height-2*previewEdgeMargin))
+		}
+		return width, height
+	}
 	if a.panelWidth > 0 {
 		width = min(width, max(240, a.panelWidth-2*previewEdgeMargin))
 	}
@@ -147,8 +170,20 @@ func (a *hamClipApp) previewSize() (int, int) {
 // clamped to the panel so a card scrolled half out of view still anchors
 // the popover inside it.
 func (a *hamClipApp) previewAnchor() mygo.Rectangle {
+	panelH := a.panelBounds.Height
+	if panelH <= 0 {
+		panelH = a.panelHeight
+	}
 	rect := a.focusedCardRect
 	if a.focusedCardID != a.state.Modal.TargetClipID || rect.W <= 0 {
+		if a.currentPanelMode().IsVertical() {
+			return mygo.Rectangle{
+				X:      0,
+				Y:      max(0, panelH/2-1),
+				Width:  max(1, a.panelWidth),
+				Height: 1,
+			}
+		}
 		return mygo.Rectangle{
 			X:      max(0, a.panelWidth/2-1),
 			Y:      0,
@@ -158,7 +193,13 @@ func (a *hamClipApp) previewAnchor() mygo.Rectangle {
 	}
 
 	x := int(math.Round(float64(rect.X)))
+	y := int(math.Round(float64(rect.Y)))
 	w := int(math.Round(float64(rect.W)))
+	h := int(math.Round(float64(rect.H)))
+	if a.currentPanelMode().Spec().HasInlinePreview {
+		// The popover opens beside the panel, clear of the inline preview.
+		x, w = 0, a.panelWidth
+	}
 	if x < 0 {
 		w += x
 		x = 0
@@ -166,14 +207,24 @@ func (a *hamClipApp) previewAnchor() mygo.Rectangle {
 	if a.panelWidth > 0 && x+w > a.panelWidth {
 		w = a.panelWidth - x
 	}
+	if y < 0 {
+		h += y
+		y = 0
+	}
+	if panelH > 0 && y+h > panelH {
+		h = panelH - y
+	}
 	if w < 1 {
 		w = 1
 	}
+	if h < 1 {
+		h = 1
+	}
 	return mygo.Rectangle{
 		X:      x,
-		Y:      int(math.Round(float64(rect.Y))),
+		Y:      y,
 		Width:  w,
-		Height: max(1, int(math.Round(float64(rect.H)))),
+		Height: h,
 	}
 }
 

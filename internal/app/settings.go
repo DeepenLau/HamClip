@@ -76,6 +76,40 @@ func (a AppearanceMode) Valid() bool {
 	}
 }
 
+type PanelLayout string
+
+const (
+	PanelLayoutHorizontal PanelLayout = "horizontal"
+	PanelLayoutVertical   PanelLayout = "vertical"
+)
+
+func (l PanelLayout) Valid() bool {
+	switch l {
+	case PanelLayoutHorizontal, PanelLayoutVertical:
+		return true
+	default:
+		return false
+	}
+}
+
+// VerticalPanelStyle is how the vertical layout shows its clips.
+type VerticalPanelStyle string
+
+const (
+	VerticalStyleCards     VerticalPanelStyle = "cards"
+	VerticalStyleSplit     VerticalPanelStyle = "split"
+	VerticalStyleAccordion VerticalPanelStyle = "accordion"
+)
+
+func (v VerticalPanelStyle) Valid() bool {
+	switch v {
+	case VerticalStyleCards, VerticalStyleSplit, VerticalStyleAccordion:
+		return true
+	default:
+		return false
+	}
+}
+
 type ReopenAction string
 
 const (
@@ -132,6 +166,10 @@ type Settings struct {
 	Retention            RetentionPolicy `json:"retention"`
 	SoundEnabled         bool            `json:"sound_enabled"`
 	Appearance           AppearanceMode  `json:"appearance"`
+	PanelLayout          PanelLayout     `json:"panel_layout"`
+	// VerticalStyle is kept while the layout is horizontal, for the next
+	// switch to vertical.
+	VerticalStyle VerticalPanelStyle `json:"vertical_style"`
 	AlwaysPastePlainText bool            `json:"always_paste_plain_text"`
 	// PasteDirectly is off for those who press the paste keys themselves.
 	PasteDirectly       bool         `json:"paste_directly"`
@@ -164,6 +202,8 @@ func DefaultSettings() Settings {
 		Retention:               Retention1Month,
 		SoundEnabled:            true,
 		Appearance:              AppearanceSystem,
+		PanelLayout:             PanelLayoutHorizontal,
+		VerticalStyle:           VerticalStyleCards,
 		AlwaysPastePlainText:    false,
 		PasteDirectly:           true,
 		ReopenBehavior:          ReopenClose,
@@ -194,6 +234,12 @@ func (s *Settings) Normalize() {
 	}
 	if !s.Appearance.Valid() {
 		s.Appearance = defaults.Appearance
+	}
+	if !s.PanelLayout.Valid() {
+		s.PanelLayout = defaults.PanelLayout
+	}
+	if !s.VerticalStyle.Valid() {
+		s.VerticalStyle = defaults.VerticalStyle
 	}
 	if !s.ReopenBehavior.Valid() {
 		s.ReopenBehavior = defaults.ReopenBehavior
@@ -244,6 +290,21 @@ func (s Settings) Clone() Settings {
 		cp.IgnoredApps = []domain.AppID{}
 	}
 	return cp
+}
+
+// PanelMode is the panel the layout and the vertical style add up to.
+func (s Settings) PanelMode() domain.PanelMode {
+	if s.PanelLayout != PanelLayoutVertical {
+		return domain.PanelModeHorizontal
+	}
+	switch s.VerticalStyle {
+	case VerticalStyleSplit:
+		return domain.PanelModeVerticalSplit
+	case VerticalStyleAccordion:
+		return domain.PanelModeVerticalAccordion
+	default:
+		return domain.PanelModeVerticalCards
+	}
 }
 
 func (s Settings) PrivacyRules() domain.PrivacyRules {

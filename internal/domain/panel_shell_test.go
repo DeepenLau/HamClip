@@ -63,6 +63,149 @@ func TestComputeBottomPanelBounds(t *testing.T) {
 	}
 }
 
+func TestComputeVerticalPanelBounds(t *testing.T) {
+	work := Rect{X: 0, Y: 25, Width: 1440, Height: 875}
+	tests := []struct {
+		name     string
+		workArea Rect
+		anchor   Rect
+		w, h     int
+		want     Rect
+	}{
+		{
+			name:     "places to the right of a text caret",
+			workArea: work,
+			anchor:   Rect{X: 300, Y: 200, Width: 1, Height: 20},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: 313, Y: 192, Width: 360, Height: 500},
+		},
+		{
+			name:     "flips to the left when caret is near right edge",
+			workArea: work,
+			anchor:   Rect{X: 1200, Y: 200, Width: 1, Height: 20},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: 828, Y: 192, Width: 360, Height: 500},
+		},
+		{
+			name:     "clamps vertically inside work area when caret is near bottom",
+			workArea: work,
+			anchor:   Rect{X: 300, Y: 820, Width: 2, Height: 20},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: 314, Y: 392, Width: 360, Height: 500},
+		},
+		{
+			name:     "mouse pointer fallback with zero size anchor",
+			workArea: work,
+			anchor:   Rect{X: 500, Y: 100},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: 512, Y: 92, Width: 360, Height: 500},
+		},
+		{
+			name:     "multi-monitor negative origin display flips left near right edge",
+			workArea: Rect{X: -1920, Y: 0, Width: 1920, Height: 1040},
+			anchor:   Rect{X: -200, Y: 240, Width: 1, Height: 18},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: -572, Y: 232, Width: 360, Height: 500},
+		},
+		{
+			name:     "anchor left of work area clamps inside left edge",
+			workArea: work,
+			anchor:   Rect{X: -40, Y: 10, Width: 1, Height: 18},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: 8, Y: 33, Width: 360, Height: 500},
+		},
+		{
+			name:     "wide selection with no side room places below",
+			workArea: work,
+			anchor:   Rect{X: 100, Y: 100, Width: 1200, Height: 24},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: 100, Y: 136, Width: 360, Height: 500},
+		},
+		{
+			name:     "small display shrinks panel to fit",
+			workArea: Rect{X: 0, Y: 0, Width: 320, Height: 400},
+			anchor:   Rect{X: 160, Y: 200, Width: 1, Height: 18},
+			w:        DefaultVerticalPanelWidth,
+			h:        DefaultVerticalPanelHeight,
+			want:     Rect{X: 8, Y: 8, Width: 304, Height: 384},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ComputeVerticalPanelBounds(tt.workArea, tt.anchor, tt.w, tt.h)
+			if got != tt.want {
+				t.Fatalf("ComputeVerticalPanelBounds = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestVerticalPanelBoundsForEachMode(t *testing.T) {
+	work := Rect{X: 0, Y: 25, Width: 1440, Height: 875}
+	caret := func(x int) Rect { return Rect{X: x, Y: 200, Width: 1, Height: 20} }
+	for _, tc := range []struct {
+		name          string
+		mode          PanelMode
+		width, height int
+		inline        bool
+	}{
+		{"cards", PanelModeVerticalCards, 360, 500, false},
+		{"split", PanelModeVerticalSplit, 560, 450, true},
+		{"accordion", PanelModeVerticalAccordion, 316, 472, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := tc.mode.Spec()
+			if !tc.mode.IsVertical() || spec.HasInlinePreview != tc.inline {
+				t.Fatalf("spec = %+v", spec)
+			}
+			for _, place := range []struct {
+				name           string
+				workArea, near Rect
+				want           Rect
+			}{
+				{"right of the caret", work, caret(300), Rect{313, 192, tc.width, tc.height}},
+				{"left near the right edge", work, caret(1300), Rect{1288 - tc.width, 192, tc.width, tc.height}},
+				{"shrunk to a small display", Rect{0, 0, 280, 300}, caret(100), Rect{8, 8, 264, 284}},
+			} {
+				if got := ComputeVerticalPanelBoundsForMode(place.workArea, place.near, tc.mode); got != place.want {
+					t.Errorf("%s: %+v, want %+v", place.name, got, place.want)
+				}
+			}
+		})
+	}
+	if spec := PanelModeHorizontal.Spec(); PanelModeHorizontal.IsVertical() ||
+		spec.DefaultWidth != DefaultPanelWidth || spec.DefaultHeight != DefaultPanelHeight || spec.MinHeight != MinPanelHeight {
+		t.Errorf("horizontal spec = %+v", spec)
+	}
+}
+
+func TestCaretValidation(t *testing.T) {
+	displays := []Rect{{X: 0, Y: 0, Width: 1440, Height: 900}}
+	if !CaretNearDisplays(Rect{X: 200, Y: 300, Width: 0, Height: 18}, displays) {
+		t.Fatal("zero-width caret with valid height on display should be valid")
+	}
+	if CaretNearDisplays(Rect{X: 0, Y: 0, Width: 0, Height: 18}, displays) {
+		t.Fatal("degenerate (0,0,0,h) rect should be rejected")
+	}
+	if CaretNearDisplays(Rect{X: 200, Y: 300, Width: 1, Height: 0}, displays) {
+		t.Fatal("zero-height caret should be rejected")
+	}
+	if CaretNearDisplays(Rect{X: 200, Y: 300, Width: 600, Height: 500}, displays) {
+		t.Fatal("whole-window height should be rejected")
+	}
+	if CaretNearDisplays(Rect{X: 3000, Y: 300, Width: 1, Height: 18}, displays) {
+		t.Fatal("off-screen caret should be rejected")
+	}
+}
+
 func TestReduceShell(t *testing.T) {
 	t.Run("toggle opens hidden panel and closes visible panel", func(t *testing.T) {
 		d1 := ReduceShell(ShellState{}, EventToggle)

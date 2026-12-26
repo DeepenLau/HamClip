@@ -65,24 +65,80 @@ func (a *hamClipApp) initPanel(settings app.Settings) {
 	a.panelMu.Unlock()
 }
 
+func (a *hamClipApp) currentPanelMode() domain.PanelMode {
+	if a.settings == nil {
+		return domain.PanelModeHorizontal
+	}
+	return a.settings.Get().PanelMode()
+}
+
+func (a *hamClipApp) resolveVerticalAnchor() (workArea domain.Rect, anchor domain.Rect) {
+	displays := mygo.Screen.Displays()
+	displayBounds := make([]domain.Rect, 0, len(displays))
+	for _, d := range displays {
+		displayBounds = append(displayBounds, rectFromMyGo(d.Bounds))
+	}
+
+	if a.system != nil {
+		if caret, ok := a.system.FocusedCaretBounds(); ok && domain.CaretNearDisplays(caret, displayBounds) {
+			center := caret.Center()
+			display := mygo.Screen.DisplayNearestPoint(mygo.Point{X: center.X, Y: center.Y})
+			return rectFromMyGo(display.WorkArea), caret
+		}
+	}
+
+	cursor := mygo.Screen.CursorScreenPoint()
+	display := mygo.Screen.DisplayNearestPoint(cursor)
+	return rectFromMyGo(display.WorkArea), domain.Rect{X: cursor.X, Y: cursor.Y}
+}
+
+func (a *hamClipApp) positionPanel(mode domain.PanelMode) domain.Rect {
+	if mode.IsVertical() {
+		workArea, anchor := a.resolveVerticalAnchor()
+		a.lastWorkArea = workArea
+		bounds := domain.ComputeVerticalPanelBoundsForMode(workArea, anchor, mode)
+		a.panelBounds = bounds
+		a.panelWidth = bounds.Width
+		return bounds
+	}
+
+	display := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
+	workArea := rectFromMyGo(display.WorkArea)
+	a.lastWorkArea = workArea
+
+	bounds := domain.ComputeBottomPanelBounds(workArea, a.panelHeight)
+	a.panelBounds = bounds
+	a.panelHeight = bounds.Height
+	a.panelWidth = bounds.Width
+	return bounds
+}
+
 func (a *hamClipApp) showPanel() {
 	panel := a.window()
 	if panel == nil {
 		return
 	}
 
-	display := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
-	workArea := rectFromMyGo(display.WorkArea)
-	a.lastWorkArea = workArea
 	a.pasteTarget = a.frontmostAppName()
 	a.uiState.HoverLive, a.uiState.HasPointer = false, false
 
-	bounds := domain.ComputeBottomPanelBounds(workArea, a.panelHeight)
-	a.panelHeight = bounds.Height
-	a.panelWidth = bounds.Width
+	bounds := a.positionPanel(a.currentPanelMode())
 	panel.SetBounds(myGoRectFromDomain(bounds))
 	panel.Show()
 	a.panelFocused = true
+}
+
+func (a *hamClipApp) repositionVisiblePanel(mode domain.PanelMode) {
+	panel := a.window()
+	if panel == nil || !a.state.Visible {
+		return
+	}
+	a.resizing = false
+	a.uiState.HoverLive, a.uiState.HasPointer = false, false
+
+	bounds := a.positionPanel(mode)
+	panel.SetBounds(myGoRectFromDomain(bounds))
+	panel.Invalidate()
 }
 
 // frontmostAppName names the app a paste goes to. The panel never becomes
@@ -133,6 +189,7 @@ func (a *hamClipApp) updateResize(localDY float32) {
 	if bounds.Height == a.panelHeight {
 		return
 	}
+	a.panelBounds = bounds
 	a.panelHeight = bounds.Height
 	a.panelWidth = bounds.Width
 	if panel != nil {

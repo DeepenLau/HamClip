@@ -18,13 +18,15 @@ import (
 )
 
 type panelHarness struct {
-	state    domain.PanelState
-	settings app.Settings
-	uiState  panelUIState
-	actions  []domain.PanelAction
-	nowMs    int64
-	moreOpen bool
-	tester   *mygoui.Tester
+	state           domain.PanelState
+	settings        app.Settings
+	uiState         panelUIState
+	actions         []domain.PanelAction
+	toggleLayouts   int
+	selectedVStyles []app.VerticalPanelStyle
+	nowMs           int64
+	moreOpen        bool
+	tester          *mygoui.Tester
 }
 
 func sampleLayoutItems(nowMs int64) []domain.ClipCardSummary {
@@ -118,6 +120,19 @@ func newPanelHarness(t *testing.T, width, height int) *panelHarness {
 			UIState:      &h.uiState,
 			NowMs:        h.nowMs,
 			MoreMenuOpen: &h.moreOpen,
+			OnToggleLayout: func() {
+				h.toggleLayouts++
+				if h.settings.PanelLayout == app.PanelLayoutVertical {
+					h.settings.PanelLayout = app.PanelLayoutHorizontal
+				} else {
+					h.settings.PanelLayout = app.PanelLayoutVertical
+				}
+			},
+			OnSelectVerticalStyle: func(style app.VerticalPanelStyle) {
+				h.selectedVStyles = append(h.selectedVStyles, style)
+				h.settings.PanelLayout = app.PanelLayoutVertical
+				h.settings.VerticalStyle = style
+			},
 			OnAction: func(a domain.PanelAction) {
 				h.actions = append(h.actions, a)
 				h.state, _ = domain.ReducePanel(h.state, a, domain.PanelConfig{}, h.nowMs)
@@ -386,29 +401,340 @@ func TestLooksLikeCode(t *testing.T) {
 
 // TestWritePanelScreenshots is a tool, not a check: set HAMCLIP_PANEL_SHOTS
 // to a directory to render the panel light and dark for a visual compare.
+func TestVerticalPanelLayoutAndToggle(t *testing.T) {
+	h := newPanelHarness(t, 1440, 340)
+	h.state.Pinboards = []domain.Pinboard{
+		{ID: "pb-replies", Name: "Replies", ColorHex: "#10B981"},
+		{ID: "pb-commands", Name: "Commands", ColorHex: "#2563EB"},
+	}
+	h.tester.Frame()
+
+	if err := h.tester.Click("Switch to Vertical Layout"); err != nil {
+		t.Fatalf("click vertical layout button: %v", err)
+	}
+	if h.toggleLayouts != 1 || h.settings.PanelLayout != app.PanelLayoutVertical {
+		t.Fatalf("toggleLayouts=%d layout=%q, want 1 / vertical", h.toggleLayouts, h.settings.PanelLayout)
+	}
+
+	h.tester.SetSize(domain.DefaultVerticalPanelWidth, domain.DefaultVerticalPanelHeight)
+	h.tester.Frame()
+
+	r0 := h.cardRect(t, 0)
+	r1 := h.cardRect(t, 1)
+	if math.Abs(float64(r0.H-verticalCardHeight)) > 0.5 {
+		t.Fatalf("vertical card height = %.1f, want %.1f", r0.H, verticalCardHeight)
+	}
+	if r0.X < 0 || r0.X+r0.W > float32(domain.DefaultVerticalPanelWidth)+0.5 {
+		t.Fatalf("vertical card 0 overflows width: %+v", r0)
+	}
+	if r1.Y < r0.Y+r0.H {
+		t.Fatalf("vertical card 1 (%+v) should sit below card 0 (%+v)", r1, r0)
+	}
+	if !h.tester.HasText("Paste ↩") {
+		t.Fatalf("focused vertical card missing Paste button; texts: %v", h.tester.Texts())
+	}
+	if !h.tester.HasText(quickPasteSlotLabel(app.ModCmdOrCtrl, 1)) {
+		t.Fatalf("second vertical card missing quick-paste shortcut; texts: %v", h.tester.Texts())
+	}
+
+	if err := h.tester.Click("Switch to Horizontal Layout"); err != nil {
+		t.Fatalf("click horizontal layout button: %v", err)
+	}
+	if h.toggleLayouts != 2 || h.settings.PanelLayout != app.PanelLayoutHorizontal {
+		t.Fatalf("toggleLayouts=%d layout=%q, want 2 / horizontal", h.toggleLayouts, h.settings.PanelLayout)
+	}
+}
+
+func TestVerticalPanelFilterNoticeAndModalFitWidth(t *testing.T) {
+	h := newPanelHarness(t, domain.DefaultVerticalPanelWidth, domain.DefaultVerticalPanelHeight)
+	h.settings.PanelLayout = app.PanelLayoutVertical
+	h.state.FilterOpen = true
+	h.state.Notice = "Copied. Allow HamClip to paste it for you?"
+	h.state.ShowAccessibilityCTA = true
+	h.tester.Frame()
+
+	for _, name := range []string{"Allow Direct Paste", "Just Copy"} {
+		r, ok := h.tester.Find(name)
+		if !ok {
+			t.Fatalf("missing %q in vertical notice banner", name)
+		}
+		if r.X < 0 || r.X+r.W > float32(domain.DefaultVerticalPanelWidth)+0.5 {
+			t.Fatalf("%q overflows vertical panel width: %+v", name, r)
+		}
+	}
+
+	h.state.Modal = domain.ModalState{Kind: domain.ModalRenaming, TargetClipID: "clip-short", DraftText: "Title"}
+	h.tester.Frame()
+	saveBtn, ok := h.tester.Find("Save")
+	if !ok {
+		t.Fatal("missing Save button in vertical rename modal")
+	}
+	if saveBtn.X < 0 || saveBtn.X+saveBtn.W > float32(domain.DefaultVerticalPanelWidth)+0.5 {
+		t.Fatalf("Save button in vertical modal overflows width: %+v", saveBtn)
+	}
+}
+
+func TestVerticalSplitLayoutAndLivePreview(t *testing.T) {
+	spec := domain.PanelModeVerticalSplit.Spec()
+	h := newPanelHarness(t, spec.DefaultWidth, spec.DefaultHeight)
+	h.settings.PanelLayout = app.PanelLayoutVertical
+	h.settings.VerticalStyle = app.VerticalStyleSplit
+	h.state.Pinboards = []domain.Pinboard{
+		{ID: "pb-replies", Name: "Replies", ColorHex: "#10B981"},
+		{ID: "pb-commands", Name: "Commands", ColorHex: "#2563EB"},
+	}
+	h.tester.Frame()
+
+	r0 := h.cardRect(t, 0)
+	r1 := h.cardRect(t, 1)
+	if math.Abs(float64(r0.H-splitListRowHeight)) > 0.5 {
+		t.Fatalf("split row height = %.1f, want %.1f", r0.H, splitListRowHeight)
+	}
+	if r0.X < 0 || r0.X+r0.W > 280 {
+		t.Fatalf("split row 0 should stay within left list pane: %+v", r0)
+	}
+	if r1.Y < r0.Y+r0.H {
+		t.Fatalf("split row 1 (%+v) should sit below row 0 (%+v)", r1, r0)
+	}
+	if !h.tester.HasText(quickPasteSlotLabel(app.ModCmdOrCtrl, 0)) {
+		t.Fatalf("split list row 0 missing quick-paste shortcut; texts: %v", h.tester.Texts())
+	}
+
+	pasteRect, ok := h.tester.Find("Paste ↩")
+	if !ok {
+		t.Fatalf("split preview pane missing Paste button; texts: %v", h.tester.Texts())
+	}
+	if pasteRect.X < r0.X+r0.W || pasteRect.X+pasteRect.W > float32(spec.DefaultWidth)+0.5 {
+		t.Fatalf("split Paste button (%+v) should sit inside right preview pane (list ends at %.1f, panel width %d)",
+			pasteRect, r0.X+r0.W, spec.DefaultWidth)
+	}
+
+	// Clicking the Paste button dispatches ActionPasteSelected.
+	h.actions = nil
+	if err := h.tester.Click("Paste ↩"); err != nil {
+		t.Fatalf("click split Paste button: %v", err)
+	}
+	if len(h.actions) != 1 || !reflect.DeepEqual(h.actions[0], domain.ActionPasteSelected{}) {
+		t.Fatalf("split Paste actions = %#v, want [ActionPasteSelected{}]", h.actions)
+	}
+
+	// Navigating to the code, color, link, and file clips updates the live preview pane.
+	h.tester.Key(0, mygoui.KeyDown)
+	if h.state.FocusedIndex != 1 {
+		t.Fatalf("FocusedIndex after Down = %d, want 1", h.state.FocusedIndex)
+	}
+	if !h.tester.HasText("Visual Studio Code") {
+		t.Fatalf("split preview pane did not update to code clip; texts: %v", h.tester.Texts())
+	}
+
+	h.tester.Key(0, mygoui.KeyDown)
+	if !h.tester.HasText("#12B981") {
+		t.Fatalf("split preview pane missing color hex; texts: %v", h.tester.Texts())
+	}
+
+	h.tester.Key(0, mygoui.KeyDown)
+	if !h.tester.HasText("https://sqlite.org/fts5.html") {
+		t.Fatalf("split preview pane missing link URL; texts: %v", h.tester.Texts())
+	}
+
+	// Empty state renders cleanly centered in split mode.
+	h.state.Items = nil
+	h.tester.Frame()
+	if !h.tester.HasText("No clipboard history yet") {
+		t.Fatalf("split empty state missing; texts: %v", h.tester.Texts())
+	}
+}
+
+func TestVerticalAccordionLayoutFocusExpansionAndNarrowModals(t *testing.T) {
+	spec := domain.PanelModeVerticalAccordion.Spec()
+	h := newPanelHarness(t, spec.DefaultWidth, spec.DefaultHeight)
+	h.settings.PanelLayout = app.PanelLayoutVertical
+	h.settings.VerticalStyle = app.VerticalStyleAccordion
+	h.state.Pinboards = []domain.Pinboard{
+		{ID: "pb-replies", Name: "Replies", ColorHex: "#10B981"},
+		{ID: "pb-commands", Name: "Commands", ColorHex: "#2563EB"},
+	}
+	h.tester.Frame()
+
+	r0 := h.cardRect(t, 0)
+	r1 := h.cardRect(t, 1)
+	if r0.H <= accordionSlimHeight+30 {
+		t.Fatalf("focused accordion card height = %.1f, want expanded card taller than %.1f", r0.H, accordionSlimHeight+30)
+	}
+	if math.Abs(float64(r1.H-accordionSlimHeight)) > 0.5 {
+		t.Fatalf("unfocused accordion row height = %.1f, want %.1f", r1.H, accordionSlimHeight)
+	}
+	for i, r := range []mygoui.Rect{r0, r1} {
+		if r.X < 0 || r.X+r.W > float32(spec.DefaultWidth)+0.5 {
+			t.Fatalf("accordion item %d overflows %d width: %+v", i, spec.DefaultWidth, r)
+		}
+	}
+	if !h.tester.HasText("Paste ↩") {
+		t.Fatalf("expanded accordion card missing Paste button; texts: %v", h.tester.Texts())
+	}
+	if !h.tester.HasText(quickPasteSlotLabel(app.ModCmdOrCtrl, 1)) {
+		t.Fatalf("unfocused accordion row missing quick-paste shortcut; texts: %v", h.tester.Texts())
+	}
+
+	// Moving focus down collapses item 0 and expands item 1.
+	h.tester.Key(0, mygoui.KeyDown)
+	r0After := h.cardRect(t, 0)
+	r1After := h.cardRect(t, 1)
+	if math.Abs(float64(r0After.H-accordionSlimHeight)) > 0.5 {
+		t.Fatalf("item 0 did not collapse to slim row after Down: %.1f", r0After.H)
+	}
+	if r1After.H <= accordionSlimHeight+30 {
+		t.Fatalf("item 1 did not expand after Down: %.1f", r1After.H)
+	}
+
+	// Filter strip, accessibility notice, and modals must fit within 316px width.
+	h.state.FilterOpen = true
+	h.state.Notice = "Copied. Allow HamClip to paste it for you?"
+	h.state.ShowAccessibilityCTA = true
+	h.tester.Frame()
+	for _, name := range []string{"Allow Direct Paste", "Just Copy"} {
+		r, ok := h.tester.Find(name)
+		if !ok {
+			t.Fatalf("missing %q in accordion notice banner", name)
+		}
+		if r.X < 0 || r.X+r.W > float32(spec.DefaultWidth)+0.5 {
+			t.Fatalf("%q overflows accordion width %d: %+v", name, spec.DefaultWidth, r)
+		}
+	}
+
+	for _, modal := range []struct {
+		name   string
+		state  domain.ModalState
+		button string
+	}{
+		{"rename", domain.ModalState{Kind: domain.ModalRenaming, TargetClipID: "clip-short", DraftText: "Title"}, "Save"},
+		{"create-pinboard", domain.ModalState{Kind: domain.ModalCreatingPinboard, DraftText: "Work"}, "Create"},
+		{"pin-locked", domain.ModalState{Kind: domain.ModalPinToLocked, TargetName: "Secrets"}, "Move"},
+	} {
+		h.state.Modal = modal.state
+		h.tester.Frame()
+		btn, ok := h.tester.Find(modal.button)
+		if !ok {
+			t.Fatalf("modal %s missing %q button", modal.name, modal.button)
+		}
+		if btn.X < 0 || btn.X+btn.W > float32(spec.DefaultWidth)+0.5 {
+			t.Fatalf("modal %s %q button overflows accordion width %d: %+v", modal.name, modal.button, spec.DefaultWidth, btn)
+		}
+	}
+}
+
 func TestWritePanelScreenshots(t *testing.T) {
 	dir := os.Getenv("HAMCLIP_PANEL_SHOTS")
 	if dir == "" {
 		t.Skip("set HAMCLIP_PANEL_SHOTS to render the panel")
 	}
-	for _, mode := range []struct {
-		name string
-		dark bool
-	}{{"light", false}, {"dark", true}} {
-		h := newPanelHarness(t, 1440, 340)
-		h.tester.SetDark(mode.dark)
-		h.tester.Advance(900 * time.Millisecond)
-		path := filepath.Join(dir, "panel-"+mode.name+".png")
+	writePNG := func(name string, tester *mygoui.Tester) {
+		path := filepath.Join(dir, name)
 		f, err := os.Create(path)
 		if err != nil {
 			t.Fatalf("create %s: %v", path, err)
 		}
-		if err := png.Encode(f, h.tester.Image()); err != nil {
+		if err := png.Encode(f, tester.Image()); err != nil {
 			t.Fatalf("encode %s: %v", path, err)
 		}
 		f.Close()
 		t.Logf("wrote %s", path)
 	}
+
+	pinboards := []domain.Pinboard{
+		{ID: "pb-replies", Name: "Replies", ColorHex: "#10B981"},
+		{ID: "pb-commands", Name: "Commands", ColorHex: "#2563EB"},
+		{ID: "pb-colors", Name: "Colors", ColorHex: "#F59E0B"},
+	}
+
+	for _, mode := range []struct {
+		name string
+		dark bool
+	}{{"light", false}, {"dark", true}} {
+		h := newPanelHarness(t, 1440, 340)
+		h.state.Pinboards = pinboards
+		h.tester.SetDark(mode.dark)
+		h.tester.Advance(900 * time.Millisecond)
+		writePNG("panel-"+mode.name+".png", h.tester)
+
+		v := newPanelHarness(t, domain.DefaultVerticalPanelWidth, domain.DefaultVerticalPanelHeight)
+		v.settings.PanelLayout = app.PanelLayoutVertical
+		v.settings.VerticalStyle = app.VerticalStyleCards
+		v.state.Pinboards = pinboards
+		v.tester.SetDark(mode.dark)
+		v.tester.Advance(900 * time.Millisecond)
+		writePNG("panel-vertical-"+mode.name+".png", v.tester)
+
+		splitSpec := domain.PanelModeVerticalSplit.Spec()
+		vs := newPanelHarness(t, splitSpec.DefaultWidth, splitSpec.DefaultHeight)
+		vs.settings.PanelLayout = app.PanelLayoutVertical
+		vs.settings.VerticalStyle = app.VerticalStyleSplit
+		vs.state.Pinboards = pinboards
+		vs.state, _ = domain.ReducePanel(vs.state, domain.ActionSelectIndex{Index: 1}, domain.PanelConfig{}, vs.nowMs)
+		vs.tester.SetDark(mode.dark)
+		vs.tester.Advance(900 * time.Millisecond)
+		writePNG("panel-vertical-split-"+mode.name+".png", vs.tester)
+
+		accSpec := domain.PanelModeVerticalAccordion.Spec()
+		va := newPanelHarness(t, accSpec.DefaultWidth, accSpec.DefaultHeight)
+		va.settings.PanelLayout = app.PanelLayoutVertical
+		va.settings.VerticalStyle = app.VerticalStyleAccordion
+		va.state.Pinboards = pinboards
+		va.state, _ = domain.ReducePanel(va.state, domain.ActionSelectIndex{Index: 1}, domain.PanelConfig{}, va.nowMs)
+		va.tester.SetDark(mode.dark)
+		va.tester.Advance(900 * time.Millisecond)
+		writePNG("panel-vertical-accordion-"+mode.name+".png", va.tester)
+
+		sw := openSettingsWindow(t, func(s *app.Settings) {
+			if mode.dark {
+				s.Appearance = app.AppearanceDark
+			} else {
+				s.Appearance = app.AppearanceLight
+			}
+		})
+		sw.click("Layout", "Panel Layout: Vertical")
+		sw.Advance(900 * time.Millisecond)
+		writePNG("settings-vertical-"+mode.name+".png", sw.Tester)
+	}
+
+	for _, st := range []struct {
+		style app.VerticalPanelStyle
+		label string
+	}{
+		{app.VerticalStyleCards, "Vertical Style: Cards"},
+		{app.VerticalStyleSplit, "Vertical Style: Split"},
+		{app.VerticalStyleAccordion, "Vertical Style: Accordion"},
+	} {
+		sw := openSettingsWindow(t, func(s *app.Settings) {
+			s.Appearance = app.AppearanceLight
+			s.PanelLayout = app.PanelLayoutVertical
+		})
+		sw.click("Layout", st.label)
+		sw.Advance(900 * time.Millisecond)
+		writePNG("settings-vertical-"+string(st.style)+"-light.png", sw.Tester)
+	}
+
+	swZh := openSettingsWindow(t, func(s *app.Settings) {
+		s.Locale = app.LocaleZhHans
+		s.Appearance = app.AppearanceLight
+		s.PanelLayout = app.PanelLayoutVertical
+		s.VerticalStyle = app.VerticalStyleSplit
+	})
+	swZh.click("布局", "竖屏样式：分栏预览")
+	swZh.Advance(900 * time.Millisecond)
+	writePNG("settings-layout-zh-split.png", swZh.Tester)
+
+	vZh := newPanelHarness(t, domain.DefaultVerticalPanelWidth, domain.DefaultVerticalPanelHeight)
+	vZh.settings.PanelLayout = app.PanelLayoutVertical
+	vZh.settings.Locale = app.LocaleZhHans
+	vZh.state.Pinboards = []domain.Pinboard{
+		{ID: "pb-replies", Name: "常用回复", ColorHex: "#10B981"},
+		{ID: "pb-commands", Name: "命令", ColorHex: "#2563EB"},
+	}
+	vZh.state.FilterOpen = true
+	vZh.tester.SetDark(false)
+	vZh.tester.Advance(900 * time.Millisecond)
+	writePNG("panel-vertical-zh-filter.png", vZh.tester)
 }
 
 func pixelAt(t *testing.T, tester *mygoui.Tester, x, y float32) color.RGBA {

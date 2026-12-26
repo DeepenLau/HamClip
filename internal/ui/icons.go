@@ -3,14 +3,16 @@ package ui
 import mygoui "github.com/egoist/mygo/ui"
 
 var (
-	searchIcon = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.2 3.2"/></svg>`)
-	filterIcon = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5h12M4.5 8h7M6.5 11.5h3"/></svg>`)
-	plusIcon   = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>`)
-	moreIcon   = mustSVG(`<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.4" cy="8" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="12.6" cy="8" r="1.15"/></svg>`)
-	lockIcon   = mustSVG(`<svg viewBox="0 0 16 16"><path d="M5.2 7V5.3a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.4" y="6.8" width="9.2" height="6.7" rx="1.9" fill="currentColor"/></svg>`)
-	unlockIcon = mustSVG(`<svg viewBox="0 0 16 16"><path d="M5.2 7V4.7a2.8 2.8 0 0 1 5.5-.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="3.4" y="6.8" width="9.2" height="6.7" rx="1.9" fill="currentColor"/></svg>`)
-	fileIcon   = mustSVG(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M14 2.5H7a1.5 1.5 0 0 0-1.5 1.5v16A1.5 1.5 0 0 0 7 21.5h10a1.5 1.5 0 0 0 1.5-1.5V7z"/><path d="M14 2.5V7h4.5"/></svg>`)
-	folderIcon = mustSVG(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M2.6 6.4A1.4 1.4 0 0 1 4 5h5l2 2.4h7a1.4 1.4 0 0 1 1.4 1.4v9.8A1.4 1.4 0 0 1 18 20H4a1.4 1.4 0 0 1-1.4-1.4z"/></svg>`)
+	searchIcon           = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.2 3.2"/></svg>`)
+	filterIcon           = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4.5h12M4.5 8h7M6.5 11.5h3"/></svg>`)
+	plusIcon             = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>`)
+	moreIcon             = mustSVG(`<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.4" cy="8" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="12.6" cy="8" r="1.15"/></svg>`)
+	layoutVerticalIcon   = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.2" width="11" height="4.6" rx="1.4"/><rect x="2.5" y="9.2" width="11" height="4.6" rx="1.4"/></svg>`)
+	layoutHorizontalIcon = mustSVG(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="4.2" width="5" height="7.6" rx="1.4"/><rect x="9.2" y="4.2" width="5" height="7.6" rx="1.4"/></svg>`)
+	lockIcon             = mustSVG(`<svg viewBox="0 0 16 16"><path d="M5.2 7V5.3a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.4" y="6.8" width="9.2" height="6.7" rx="1.9" fill="currentColor"/></svg>`)
+	unlockIcon           = mustSVG(`<svg viewBox="0 0 16 16"><path d="M5.2 7V4.7a2.8 2.8 0 0 1 5.5-.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="3.4" y="6.8" width="9.2" height="6.7" rx="1.9" fill="currentColor"/></svg>`)
+	fileIcon             = mustSVG(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M14 2.5H7a1.5 1.5 0 0 0-1.5 1.5v16A1.5 1.5 0 0 0 7 21.5h10a1.5 1.5 0 0 0 1.5-1.5V7z"/><path d="M14 2.5V7h4.5"/></svg>`)
+	folderIcon           = mustSVG(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M2.6 6.4A1.4 1.4 0 0 1 4 5h5l2 2.4h7a1.4 1.4 0 0 1 1.4 1.4v9.8A1.4 1.4 0 0 1 18 20H4a1.4 1.4 0 0 1-1.4-1.4z"/></svg>`)
 )
 
 func mustSVG(src string) *mygoui.SVG {
@@ -23,12 +25,13 @@ func mustSVG(src string) *mygoui.SVG {
 
 // The settings sidebar's icons.
 var (
-	slidersIcon  = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.2" cy="6" r="2.2"/><circle cx="7.8" cy="14" r="2.2"/></svg>`)
-	keyboardIcon = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="15" height="10.5" rx="2.6"/><path d="M6 8.6h.01M10 8.6h.01M14 8.6h.01M7 12h6"/></svg>`)
-	shieldIcon   = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.6 16 5v4.6c0 3.7-2.5 6.4-6 7.8-3.5-1.4-6-4.1-6-7.8V5z"/><path d="m7.4 9.9 1.9 1.9 3.4-3.6"/></svg>`)
-	databaseIcon = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="10" cy="5" rx="6" ry="2.4"/><path d="M4 5v10c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V5M4 10c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4"/></svg>`)
-	removeIcon   = mustSVG(`<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m2 2 6 6M8 2 2 8"/></svg>`)
-	undoIcon     = mustSVG(`<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h5.8a3.1 3.1 0 0 1 0 6.2H5M5 2.8 2.4 5.5 5 8.2"/></svg>`)
+	slidersIcon   = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7M14.5 6H17M3 14h2.5M10 14h7"/><circle cx="12.2" cy="6" r="2.2"/><circle cx="7.8" cy="14" r="2.2"/></svg>`)
+	layoutTabIcon = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="14" height="13" rx="2.5"/><path d="M9 3.5v13M9 10h8"/></svg>`)
+	keyboardIcon  = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="15" height="10.5" rx="2.6"/><path d="M6 8.6h.01M10 8.6h.01M14 8.6h.01M7 12h6"/></svg>`)
+	shieldIcon    = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.6 16 5v4.6c0 3.7-2.5 6.4-6 7.8-3.5-1.4-6-4.1-6-7.8V5z"/><path d="m7.4 9.9 1.9 1.9 3.4-3.6"/></svg>`)
+	databaseIcon  = mustSVG(`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="10" cy="5" rx="6" ry="2.4"/><path d="M4 5v10c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V5M4 10c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4"/></svg>`)
+	removeIcon    = mustSVG(`<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m2 2 6 6M8 2 2 8"/></svg>`)
+	undoIcon      = mustSVG(`<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h5.8a3.1 3.1 0 0 1 0 6.2H5M5 2.8 2.4 5.5 5 8.2"/></svg>`)
 )
 
 // The settings preview's pictures, all drawn for HamClip.

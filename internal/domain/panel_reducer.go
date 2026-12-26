@@ -242,11 +242,13 @@ type ActionSetNotice struct {
 }
 
 type ActionMoveLeft struct {
-	Extend bool
+	Extend          bool
+	KeepSearchFocus bool
 }
 
 type ActionMoveRight struct {
-	Extend bool
+	Extend          bool
+	KeepSearchFocus bool
 }
 
 type ActionMoveFirst struct{}
@@ -716,10 +718,10 @@ func ReducePanel(state PanelState, action PanelAction, cfg PanelConfig, nowMs in
 		return reduceRemovePinboardLock(state, a.ID)
 
 	case ActionMoveLeft:
-		return reduceMoveHorizontal(state, -1, a.Extend)
+		return reduceMoveHorizontal(state, -1, a.Extend, a.KeepSearchFocus)
 
 	case ActionMoveRight:
-		return reduceMoveHorizontal(state, 1, a.Extend)
+		return reduceMoveHorizontal(state, 1, a.Extend, a.KeepSearchFocus)
 
 	case ActionMoveFirst:
 		return reduceMoveAbsolute(state, 0)
@@ -1243,7 +1245,7 @@ func reduceConfirmModal(state PanelState) (PanelState, []PanelEffect) {
 	}
 }
 
-func reduceMoveHorizontal(state PanelState, delta int, extend bool) (PanelState, []PanelEffect) {
+func reduceMoveHorizontal(state PanelState, delta int, extend bool, keepSearchFocus bool) (PanelState, []PanelEffect) {
 	if len(state.Items) == 0 {
 		state.FocusedIndex = -1
 		state.AnchorIndex = -1
@@ -1252,7 +1254,9 @@ func reduceMoveHorizontal(state PanelState, delta int, extend bool) (PanelState,
 	}
 	cur := effectiveFocus(state)
 	next := clampIndex(cur+delta, len(state.Items))
-	state.SearchFocused = false
+	if !keepSearchFocus {
+		state.SearchFocused = false
+	}
 	if extend {
 		anchor := effectiveAnchor(state, cur)
 		state.FocusedIndex = next

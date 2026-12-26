@@ -78,8 +78,10 @@ type hamClipApp struct {
 	onboardingState    onboardingViewState
 	panelHeight        int
 	panelWidth         int
+	panelBounds        domain.Rect
 	panelFocused       bool
 	previewClosing     bool
+	previewVertical    bool
 	pasteTarget        string
 	shareIcons         map[string]mygoui.MenuIcon
 	focusedCardID      domain.ClipItemID
@@ -684,9 +686,34 @@ func (a *hamClipApp) updateSettings(mutate func(*app.Settings)) error {
 			a.pruneExpiredHistoryAsync()
 		}
 	}
+	if mode := next.PanelMode(); mode != prev.PanelMode() {
+		if a.state.Visible {
+			a.repositionVisiblePanel(mode)
+		}
+		if a.previewWindow() != nil {
+			a.syncPreviewWindow()
+		}
+	}
 
 	a.invalidateAllWindows()
 	return nil
+}
+
+func (a *hamClipApp) togglePanelLayout() {
+	next := app.PanelLayoutVertical
+	if a.currentPanelMode().IsVertical() {
+		next = app.PanelLayoutHorizontal
+	}
+	_ = a.updateSettings(func(s *app.Settings) {
+		s.PanelLayout = next
+	})
+}
+
+func (a *hamClipApp) setVerticalStyle(style app.VerticalPanelStyle) {
+	_ = a.updateSettings(func(s *app.Settings) {
+		s.PanelLayout = app.PanelLayoutVertical
+		s.VerticalStyle = style
+	})
 }
 
 func listInstalledApps() ([]domain.SourceApp, error) {
@@ -1579,6 +1606,8 @@ func (a *hamClipApp) view(c *mygoui.Context) {
 		ShareServices:        shareServices,
 		OnAction:             a.dispatch,
 		OnLoadMore:           a.loadMoreClipsAsync,
+		OnToggleLayout:       a.togglePanelLayout,
+		OnSelectVerticalStyle: a.setVerticalStyle,
 		OnTogglePause:        a.togglePaused,
 		QueueOpen:            a.queue.clips.IsOpen(),
 		OnToggleQueue:        a.togglePasteQueue,

@@ -121,7 +121,7 @@ func (w *settingsWindow) wantRegistered(accs ...string) {
 
 const recordingPrompt = "Press keys, Esc cancels"
 
-func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
+func TestSettingsAllFiveTabsAndPersistence(t *testing.T) {
 	w := openSettingsWindow(t, nil)
 	w.hooks.SourceApps = []domain.SourceApp{
 		{AppID: "com.example.browser", DisplayName: "Browser One"},
@@ -129,14 +129,18 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 	}
 	before := w.settings()
 
-	w.wantText("General", "Shortcuts", "Privacy", "Data & Updates")
+	w.wantText("General", "Layout", "Horizontal", "Shortcuts", "Privacy", "Data & Updates")
 	for _, name := range []string{"Open at Login", "Menu Bar Icon", "Sound Effects", "Paste Directly", "Always Paste as Plain Text"} {
 		w.clickControl(mygoui.RoleSwitch, name)
 	}
 	w.click("Appearance: Dark", "Language: 简体中文")
-	w.wantText("通用", "快捷键", "隐私", "数据与更新", "开机启动", "深色，简体中文")
-	w.click("语言：English")
-	w.wantText("Open at Login", "Dark, English")
+	w.wantText("通用", "布局", "横屏", "快捷键", "隐私", "数据与更新", "开机启动", "深色，简体中文")
+	w.click("布局", "展示形式：竖屏", "竖屏样式：分栏预览")
+	w.wantText("展示形式", "竖屏样式", "分栏预览", "竖屏，分栏预览")
+	w.click("通用", "语言：English")
+	w.wantText("Open at Login", "Layout", "Vertical, Split", "Dark, English")
+	w.click("Layout")
+	w.wantText("Panel Layout", "Vertical Style", "Vertical, Split")
 
 	w.click("Shortcuts", "Press Again While Open: Next Collection", "Paste as Plain Text: ⌥ ↩", "Quick Paste First 9: ⌥ 1–9")
 	for _, step := range []struct {
@@ -184,6 +188,8 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 	want := before
 	want.OpenAtLogin, want.ShowTrayIcon, want.SoundEnabled, want.AlwaysPastePlainText = true, false, false, true
 	want.PasteDirectly = false
+	want.PanelLayout = app.PanelLayoutVertical
+	want.VerticalStyle = app.VerticalStyleSplit
 	want.Appearance, want.Locale = app.AppearanceDark, app.LocaleEn
 	want.ReopenBehavior, want.PlainTextModifier, want.QuickPasteModifier = app.ReopenNextPinboard, app.ModAlt, app.ModAlt
 	want.ToggleShortcut, want.PauseShortcut = "Cmd+Shift+B", "Cmd+Shift+P"
@@ -205,9 +211,34 @@ func TestSettingsAllFourTabsAndPersistence(t *testing.T) {
 			t.Errorf("%s was not exercised", name)
 		}
 	}
-	if changed != 21 {
-		t.Errorf("changed %d settings, want 21 besides the language", changed)
+	if changed != 23 {
+		t.Errorf("changed %d settings, want 23 besides the language", changed)
 	}
+}
+
+func TestSettingsVerticalStyleActivatesVerticalLayout(t *testing.T) {
+	t.Run("clicking Accordion switches Horizontal to Vertical in one click", func(t *testing.T) {
+		w := openSettingsWindow(t, nil)
+		w.click("Layout")
+		w.wantText("Horizontal", "Panel Layout", "Vertical Style")
+
+		w.click("Vertical Style: Accordion")
+		got := w.settings()
+		if got.PanelLayout != app.PanelLayoutVertical || got.VerticalStyle != app.VerticalStyleAccordion {
+			t.Fatalf("after clicking Accordion: layout=%q style=%q, want vertical/accordion", got.PanelLayout, got.VerticalStyle)
+		}
+		w.wantText("Vertical, Accordion", "Keeps a narrow list and expands only the focused clip.")
+	})
+
+	t.Run("clicking already-selected Cards activates Vertical layout", func(t *testing.T) {
+		w := openSettingsWindow(t, nil)
+		w.click("Layout", "Vertical Style: Cards")
+		got := w.settings()
+		if got.PanelLayout != app.PanelLayoutVertical || got.VerticalStyle != app.VerticalStyleCards {
+			t.Fatalf("after clicking Cards: layout=%q style=%q, want vertical/cards", got.PanelLayout, got.VerticalStyle)
+		}
+		w.wantText("Vertical, Cards", "Stacks clip cards vertically beside your cursor.")
+	})
 }
 
 func TestRecordingShortcut(t *testing.T) {
@@ -430,6 +461,37 @@ func TestPreviewScene(t *testing.T) {
 		if s.PanelShown != shares || !s.SharedView {
 			t.Errorf("sharing %v: panel shown %v, others' view %v", shares, s.PanelShown, s.SharedView)
 		}
+	}
+	for layout, wantVertical := range map[app.PanelLayout]bool{
+		app.PanelLayoutHorizontal: false,
+		app.PanelLayoutVertical:   true,
+	} {
+		s := scene(settingPanelLayout, func(s *app.Settings) { s.PanelLayout = layout })
+		if s.Vertical != wantVertical {
+			t.Errorf("panel layout %s: Vertical = %v, want %v", layout, s.Vertical, wantVertical)
+		}
+		if s.Caption == "" {
+			t.Errorf("panel layout %s: empty caption", layout)
+		}
+	}
+	seenVStyleCaps := map[string]bool{}
+	for _, style := range []app.VerticalPanelStyle{
+		app.VerticalStyleCards,
+		app.VerticalStyleSplit,
+		app.VerticalStyleAccordion,
+	} {
+		// Focusing Vertical Style demonstrates that vertical style even when PanelLayout is Horizontal.
+		s := scene(settingVerticalStyle, func(s *app.Settings) {
+			s.PanelLayout = app.PanelLayoutHorizontal
+			s.VerticalStyle = style
+		})
+		if !s.Vertical || s.VerticalStyle != style {
+			t.Errorf("vertical style %s: Vertical=%v VerticalStyle=%q, want true/%q", style, s.Vertical, s.VerticalStyle, style)
+		}
+		if s.Caption == "" || seenVStyleCaps[s.Caption] {
+			t.Errorf("vertical style %s: caption %q should be non-empty and distinct", style, s.Caption)
+		}
+		seenVStyleCaps[s.Caption] = true
 	}
 	for _, always := range []bool{false, true} {
 		set := func(s *app.Settings) { s.AlwaysPastePlainText = always }
@@ -686,10 +748,27 @@ func TestSettingsFitInBothLanguages(t *testing.T) {
 				s := app.DefaultSettings()
 				for _, section := range settingsSections {
 					check("section state", section.State(s, lang, goos), 12, 194-23-30)
+					if section.Key == "layout" {
+						for _, style := range []app.VerticalPanelStyle{app.VerticalStyleCards, app.VerticalStyleSplit, app.VerticalStyleAccordion} {
+							vs := s
+							vs.PanelLayout = app.PanelLayoutVertical
+							vs.VerticalStyle = style
+							check("layout vertical state", section.State(vs, lang, goos), 12, 194-23-30)
+						}
+					}
 					for _, row := range section.Rows {
 						in := previewInput{Settings: s, Focus: row.ID, Lang: lang, GOOS: goos, DataDir: "~/Library/Application Support/HamClip"}
 						check("caption", previewCaption(in), 13, settingsPageWidth-48)
 					}
+				}
+				vsLayout := s
+				vsLayout.PanelLayout = app.PanelLayoutVertical
+				check("vertical layout caption", previewCaption(previewInput{Settings: vsLayout, Focus: settingPanelLayout, Lang: lang, GOOS: goos, DataDir: "~/Library/Application Support/HamClip"}), 13, settingsPageWidth-48)
+				for _, style := range []app.VerticalPanelStyle{app.VerticalStyleCards, app.VerticalStyleSplit, app.VerticalStyleAccordion} {
+					vs := vsLayout
+					vs.VerticalStyle = style
+					in := previewInput{Settings: vs, Focus: settingVerticalStyle, Lang: lang, GOOS: goos, DataDir: "~/Library/Application Support/HamClip"}
+					check("vertical style caption", previewCaption(in), 13, settingsPageWidth-48)
 				}
 			}
 			mygoui.NewTester(measure, 100, 100)

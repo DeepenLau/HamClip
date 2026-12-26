@@ -25,6 +25,9 @@ const (
 	KeyResumeCaptureLabel Key = "panel.paused.resume_label"
 	KeyNewPinboard        Key = "panel.new_pinboard"
 	KeyMoreOptions        Key = "panel.more_options"
+	KeySwitchToVertical   Key = "panel.layout.to_vertical"
+	KeySwitchToHorizontal Key = "panel.layout.to_horizontal"
+	KeyMenuVerticalStyle  Key = "panel.menu.vertical_style"
 	KeyMenuSettings       Key = "panel.menu.settings"
 	KeyMenuPauseCapture   Key = "panel.menu.pause_capture"
 	KeyMenuResumeCapture  Key = "panel.menu.resume_capture"
@@ -139,19 +142,21 @@ const (
 	KeyTrayTooltip       Key = "tray.tooltip"
 	KeyTrayTooltipPaused Key = "tray.tooltip_paused"
 
-	KeySettingsTitle             Key = "settings.title"
-	KeySettingsTabGeneral        Key = "settings.tab.general"
-	KeySettingsTabShortcuts      Key = "settings.tab.shortcuts"
-	KeySettingsTabPrivacy        Key = "settings.tab.privacy"
-	KeySettingsTabData           Key = "settings.tab.data"
-	KeySettingsTabDataOnly       Key = "settings.tab.data_only"
-	KeySettingsStateGeneral      Key = "settings.state.general"
-	KeySettingsStateAutoLanguage Key = "settings.state.auto_language"
-	KeySettingsStateShortcuts    Key = "settings.state.shortcuts"
-	KeySettingsStateIgnored      Key = "settings.state.ignored"
-	KeySettingsStateIgnoredNone  Key = "settings.state.ignored_none"
-	KeySettingsStateKeep         Key = "settings.state.keep"
-	KeySettingsStateKeepForever  Key = "settings.state.keep_forever"
+	KeySettingsTitle               Key = "settings.title"
+	KeySettingsTabGeneral          Key = "settings.tab.general"
+	KeySettingsTabLayout           Key = "settings.tab.layout"
+	KeySettingsTabShortcuts        Key = "settings.tab.shortcuts"
+	KeySettingsTabPrivacy          Key = "settings.tab.privacy"
+	KeySettingsTabData             Key = "settings.tab.data"
+	KeySettingsTabDataOnly         Key = "settings.tab.data_only"
+	KeySettingsStateGeneral        Key = "settings.state.general"
+	KeySettingsStateLayoutVertical Key = "settings.state.layout_vertical"
+	KeySettingsStateAutoLanguage   Key = "settings.state.auto_language"
+	KeySettingsStateShortcuts      Key = "settings.state.shortcuts"
+	KeySettingsStateIgnored        Key = "settings.state.ignored"
+	KeySettingsStateIgnoredNone    Key = "settings.state.ignored_none"
+	KeySettingsStateKeep           Key = "settings.state.keep"
+	KeySettingsStateKeepForever    Key = "settings.state.keep_forever"
 
 	KeySettingsOpenAtLogin      Key = "settings.general.open_at_login"
 	KeySettingsMenuBarIcon      Key = "settings.general.menu_bar_icon"
@@ -163,6 +168,13 @@ const (
 	KeySettingsAppearanceSystem Key = "settings.general.appearance.system"
 	KeySettingsAppearanceLight  Key = "settings.general.appearance.light"
 	KeySettingsAppearanceDark   Key = "settings.general.appearance.dark"
+	KeySettingsPanelLayout      Key = "settings.general.panel_layout"
+	KeySettingsLayoutHorizontal Key = "settings.general.panel_layout.horizontal"
+	KeySettingsLayoutVertical   Key = "settings.general.panel_layout.vertical"
+	KeySettingsVerticalStyle    Key = "settings.general.vertical_style"
+	KeySettingsVStyleCards      Key = "settings.general.vertical_style.cards"
+	KeySettingsVStyleSplit      Key = "settings.general.vertical_style.split"
+	KeySettingsVStyleAccordion  Key = "settings.general.vertical_style.accordion"
 	KeySettingsLanguage         Key = "settings.general.language"
 	KeySettingsLanguageAuto     Key = "settings.general.language.auto"
 	KeySettingsLanguageZhHans   Key = "settings.general.language.zh_hans"
@@ -245,6 +257,11 @@ const (
 	KeySettingsCapLookSystem       Key = "settings.cap.look_system"
 	KeySettingsCapLookLight        Key = "settings.cap.look_light"
 	KeySettingsCapLookDark         Key = "settings.cap.look_dark"
+	KeySettingsCapLayoutHorizontal Key = "settings.cap.layout_horizontal"
+	KeySettingsCapLayoutVertical   Key = "settings.cap.layout_vertical"
+	KeySettingsCapVStyleCards      Key = "settings.cap.vstyle_cards"
+	KeySettingsCapVStyleSplit      Key = "settings.cap.vstyle_split"
+	KeySettingsCapVStyleAccordion  Key = "settings.cap.vstyle_accordion"
 	KeySettingsCapLanguage         Key = "settings.cap.language"
 	KeySettingsCapToggle           Key = "settings.cap.toggle"
 	KeySettingsCapReopenClose      Key = "settings.cap.reopen_close"
@@ -382,6 +399,9 @@ var catalog = map[Lang]map[Key]string{
 		KeyResumeCaptureLabel: "Resume clipboard capture",
 		KeyNewPinboard:        "New Collection",
 		KeyMoreOptions:        "More options",
+		KeySwitchToVertical:   "Switch to Vertical Layout",
+		KeySwitchToHorizontal: "Switch to Horizontal Layout",
+		KeyMenuVerticalStyle:  "Vertical Style",
 		KeyMenuSettings:       "Settings…",
 		KeyMenuPauseCapture:   "Pause Capture",
 		KeyMenuResumeCapture:  "Resume Capture",
@@ -512,19 +532,21 @@ var catalog = map[Lang]map[Key]string{
 		KeyTrayTooltip:       "HamClip",
 		KeyTrayTooltipPaused: "HamClip (Paused)",
 
-		KeySettingsTitle:             "HamClip Settings",
-		KeySettingsTabGeneral:        "General",
-		KeySettingsTabShortcuts:      "Shortcuts",
-		KeySettingsTabPrivacy:        "Privacy",
-		KeySettingsTabData:           "Data & Updates",
-		KeySettingsTabDataOnly:       "Data",
-		KeySettingsStateGeneral:      "%s, %s",
-		KeySettingsStateAutoLanguage: "auto language",
-		KeySettingsStateShortcuts:    "%s to open",
-		KeySettingsStateIgnored:      "Ignored apps: %d",
-		KeySettingsStateIgnoredNone:  "No ignored apps",
-		KeySettingsStateKeep:         "Keeps %s",
-		KeySettingsStateKeepForever:  "Keeps everything",
+		KeySettingsTitle:               "HamClip Settings",
+		KeySettingsTabGeneral:          "General",
+		KeySettingsTabLayout:           "Layout",
+		KeySettingsTabShortcuts:        "Shortcuts",
+		KeySettingsTabPrivacy:          "Privacy",
+		KeySettingsTabData:             "Data & Updates",
+		KeySettingsTabDataOnly:         "Data",
+		KeySettingsStateGeneral:        "%s, %s",
+		KeySettingsStateLayoutVertical: "%s, %s",
+		KeySettingsStateAutoLanguage:   "auto language",
+		KeySettingsStateShortcuts:      "%s to open",
+		KeySettingsStateIgnored:        "Ignored apps: %d",
+		KeySettingsStateIgnoredNone:    "No ignored apps",
+		KeySettingsStateKeep:           "Keeps %s",
+		KeySettingsStateKeepForever:    "Keeps everything",
 
 		KeySettingsOpenAtLogin:      "Open at Login",
 		KeySettingsMenuBarIcon:      "Menu Bar Icon",
@@ -536,6 +558,13 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsAppearanceSystem: "System",
 		KeySettingsAppearanceLight:  "Light",
 		KeySettingsAppearanceDark:   "Dark",
+		KeySettingsPanelLayout:      "Panel Layout",
+		KeySettingsLayoutHorizontal: "Horizontal",
+		KeySettingsLayoutVertical:   "Vertical",
+		KeySettingsVerticalStyle:    "Vertical Style",
+		KeySettingsVStyleCards:      "Cards",
+		KeySettingsVStyleSplit:      "Split",
+		KeySettingsVStyleAccordion:  "Accordion",
 		KeySettingsLanguage:         "Language",
 		KeySettingsLanguageAuto:     "Auto",
 		KeySettingsLanguageZhHans:   "简体中文",
@@ -618,6 +647,11 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsCapLookSystem:       "Switches between light and dark with the system.",
 		KeySettingsCapLookLight:        "The panel and settings are always light.",
 		KeySettingsCapLookDark:         "The panel and settings are always dark.",
+		KeySettingsCapLayoutHorizontal: "A horizontal card strip along the bottom of the screen.",
+		KeySettingsCapLayoutVertical:   "Opens vertically beside the text cursor, or by the pointer if none.",
+		KeySettingsCapVStyleCards:      "Stacks clip cards vertically beside your cursor.",
+		KeySettingsCapVStyleSplit:      "Shows a dense list alongside a live preview card.",
+		KeySettingsCapVStyleAccordion:  "Keeps a narrow list and expands only the focused clip.",
 		KeySettingsCapLanguage:         "Changes the words in the interface. Your clips stay as they are.",
 		KeySettingsCapToggle:           "Opens the panel from any app.",
 		KeySettingsCapReopenClose:      "Press the shortcut again while the panel is open to close it.",
@@ -737,6 +771,9 @@ var catalog = map[Lang]map[Key]string{
 		KeyResumeCaptureLabel: "恢复剪贴板记录",
 		KeyNewPinboard:        "新建收藏夹",
 		KeyMoreOptions:        "更多选项",
+		KeySwitchToVertical:   "切换为竖屏展示",
+		KeySwitchToHorizontal: "切换为横屏展示",
+		KeyMenuVerticalStyle:  "竖屏样式",
 		KeyMenuSettings:       "设置…",
 		KeyMenuPauseCapture:   "暂停记录",
 		KeyMenuResumeCapture:  "恢复记录",
@@ -867,19 +904,21 @@ var catalog = map[Lang]map[Key]string{
 		KeyTrayTooltip:       "HamClip",
 		KeyTrayTooltipPaused: "HamClip（已暂停）",
 
-		KeySettingsTitle:             "HamClip 设置",
-		KeySettingsTabGeneral:        "通用",
-		KeySettingsTabShortcuts:      "快捷键",
-		KeySettingsTabPrivacy:        "隐私",
-		KeySettingsTabData:           "数据与更新",
-		KeySettingsTabDataOnly:       "数据",
-		KeySettingsStateGeneral:      "%s，%s",
-		KeySettingsStateAutoLanguage: "自动语言",
-		KeySettingsStateShortcuts:    "%s 呼出面板",
-		KeySettingsStateIgnored:      "忽略 %d 个应用",
-		KeySettingsStateIgnoredNone:  "没有忽略的应用",
-		KeySettingsStateKeep:         "保留 %s",
-		KeySettingsStateKeepForever:  "永久保留历史",
+		KeySettingsTitle:               "HamClip 设置",
+		KeySettingsTabGeneral:          "通用",
+		KeySettingsTabLayout:           "布局",
+		KeySettingsTabShortcuts:        "快捷键",
+		KeySettingsTabPrivacy:          "隐私",
+		KeySettingsTabData:             "数据与更新",
+		KeySettingsTabDataOnly:         "数据",
+		KeySettingsStateGeneral:        "%s，%s",
+		KeySettingsStateLayoutVertical: "%s，%s",
+		KeySettingsStateAutoLanguage:   "自动语言",
+		KeySettingsStateShortcuts:      "%s 呼出面板",
+		KeySettingsStateIgnored:        "忽略 %d 个应用",
+		KeySettingsStateIgnoredNone:    "没有忽略的应用",
+		KeySettingsStateKeep:           "保留 %s",
+		KeySettingsStateKeepForever:    "永久保留历史",
 
 		KeySettingsOpenAtLogin:      "开机启动",
 		KeySettingsMenuBarIcon:      "菜单栏图标",
@@ -891,6 +930,13 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsAppearanceSystem: "跟随系统",
 		KeySettingsAppearanceLight:  "浅色",
 		KeySettingsAppearanceDark:   "深色",
+		KeySettingsPanelLayout:      "展示形式",
+		KeySettingsLayoutHorizontal: "横屏",
+		KeySettingsLayoutVertical:   "竖屏",
+		KeySettingsVerticalStyle:    "竖屏样式",
+		KeySettingsVStyleCards:      "卡片流",
+		KeySettingsVStyleSplit:      "分栏预览",
+		KeySettingsVStyleAccordion:  "焦点展开",
 		KeySettingsLanguage:         "语言",
 		KeySettingsLanguageAuto:     "自动",
 		KeySettingsLanguageZhHans:   "简体中文",
@@ -973,6 +1019,11 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsCapLookSystem:       "跟着系统切换浅色和深色。",
 		KeySettingsCapLookLight:        "面板和设置一直用浅色。",
 		KeySettingsCapLookDark:         "面板和设置一直用深色。",
+		KeySettingsCapLayoutHorizontal: "以横屏卡片条固定在屏幕底部。",
+		KeySettingsCapLayoutVertical:   "以竖屏列表在输入光标旁弹出，无光标时在鼠标旁弹出。",
+		KeySettingsCapVStyleCards:      "在光标旁以独立卡片纵向排列展示剪贴内容。",
+		KeySettingsCapVStyleSplit:      "左侧紧凑列表速览，右侧实时展示当前条目完整预览。",
+		KeySettingsCapVStyleAccordion:  "极窄单栏不遮挡正文，仅自动展开当前选中的条目。",
 		KeySettingsCapLanguage:         "界面上的文字换成所选语言，剪贴内容不变。",
 		KeySettingsCapToggle:           "在任何应用里都能呼出面板。",
 		KeySettingsCapReopenClose:      "面板开着时再按一次呼出键，面板收起。",

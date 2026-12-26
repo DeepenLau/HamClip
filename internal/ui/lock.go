@@ -112,11 +112,11 @@ func pinboardSpokenLabel(lang i18n.Lang, pinboard domain.Pinboard, unlocked bool
 	}
 }
 
-func renderLockedCard(c *mygoui.Context, lang i18n.Lang, cardSide float32, dispatch func(domain.PanelAction)) {
+func renderLockedCard(c *mygoui.Context, lang i18n.Lang, cardSide float32, vertical bool, dispatch func(domain.PanelAction)) {
 	theme := c.Theme()
-	renderCenteredCard(c, "locked", cardSide, func() {
+	renderCenteredCard(c, "locked", cardSide, vertical, func() {
 		mygoui.Icon(c, lockIcon).Size(26, 26).TextColor(theme.TextMuted)
-		mygoui.Text(c, i18n.T(lang, i18n.KeyLockTitle)).FontSize(17).FontWeight(600).TextColor(theme.Text).SingleLine()
+		mygoui.Text(c, i18n.T(lang, i18n.KeyLockTitle)).FontSize(17).FontWeight(600).TextColor(theme.Text).TextAlign(mygoui.Center)
 		mygoui.Text(c, i18n.T(lang, i18n.KeyLockSubtitle)).FontSize(13).TextColor(theme.TextMuted).TextAlign(mygoui.Center)
 		if renderCardButton(c, "unlock", i18n.T(lang, i18n.KeyLockUnlock)).Clicked() {
 			dispatch(domain.ActionUnlock{})

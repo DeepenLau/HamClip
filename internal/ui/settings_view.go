@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -412,16 +413,28 @@ func switchControl(field func(*app.Settings) *bool) func(*settingsView, settings
 type choicePillMatch struct{ Setting settingID }
 
 func choiceControl[T ~string](choices []settingChoice, field func(*app.Settings) *T) func(*settingsView, settingsRow, string) {
+	return choiceControlSet(
+		choices,
+		func(s app.Settings) T { return *field(&s) },
+		func(s *app.Settings, v T) { *field(s) = v },
+	)
+}
+
+func choiceControlSet[T ~string](choices []settingChoice, get func(app.Settings) T, set func(*app.Settings, T)) func(*settingsView, settingsRow, string) {
 	return func(v *settingsView, row settingsRow, title string) {
 		c := v.c
-		current := string(*field(&v.settings))
+		current := string(get(v.settings))
 		selected := slices.IndexFunc(choices, func(o settingChoice) bool { return o.Value == current })
 		segments := mygoui.SegmentedBase(c.Key("choice"), &selected, len(choices))
 		segments.Track.Height(32).Padding(3).Radius(16).Background(v.colors.Well).AlignItems(mygoui.Center).Label(title)
+		clicked := -1
 		segments.Track.Children(func() {
 			for i, choice := range choices {
 				text := choice.text(v.lang, v.hooks.GOOS)
 				segment := segments.Segment(i).Height(26).Padding(0, 11).Radius(13).Label(i18n.Tf(v.lang, i18n.KeySettingsLabelled, title, text)).FocusRingColor(v.colors.On)
+				if segment.Clicked() {
+					clicked = i
+				}
 				color, weight := v.colors.Muted, 400
 				if i == selected {
 					color, weight = v.colors.Ink, 600
@@ -438,7 +451,15 @@ func choiceControl[T ~string](choices []settingChoice, field func(*app.Settings)
 			}
 		})
 		if segments.Track.Changed() {
-			v.update(func(s *app.Settings) { *field(s) = T(choices[selected].Value) })
+			v.update(func(s *app.Settings) { set(s, T(choices[selected].Value)) })
+		} else if clicked >= 0 {
+			chosen := T(choices[clicked].Value)
+			before := v.settings.Clone()
+			after := before.Clone()
+			set(&after, chosen)
+			if !reflect.DeepEqual(before, after) {
+				v.update(func(s *app.Settings) { set(s, chosen) })
+			}
 		}
 	}
 }

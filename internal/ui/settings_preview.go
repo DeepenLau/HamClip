@@ -44,6 +44,8 @@ type previewScene struct {
 	TrayHighlighted bool
 	PlainText       bool
 	PanelShown      bool
+	Vertical        bool
+	VerticalStyle   app.VerticalPanelStyle
 	// Tab is the chosen tab of the panel: 0 is the history.
 	Tab   int
 	Cards []previewCard
@@ -99,12 +101,18 @@ var previewTabs = []i18n.Key{
 
 func buildPreviewScene(in previewInput) previewScene {
 	s := in.Settings
+	vstyle := s.VerticalStyle
+	if !vstyle.Valid() {
+		vstyle = app.VerticalStyleCards
+	}
 	scene := previewScene{
 		Caption:         previewCaption(in),
 		TrayIcon:        s.ShowTrayIcon,
 		TrayHighlighted: s.ShowTrayIcon && (in.Focus == settingTrayIcon || in.Focus == settingOpenAtLogin),
 		PlainText:       s.AlwaysPastePlainText,
 		PanelShown:      true,
+		Vertical:        s.PanelLayout == app.PanelLayoutVertical || in.Focus == settingVerticalStyle,
+		VerticalStyle:   vstyle,
 		LinkPreview:     s.FetchLinkPreviews,
 	}
 
@@ -213,6 +221,20 @@ func previewCaption(in previewInput) string {
 			return i18n.Tf(in.Lang, i18n.KeySettingsCapPlainOn, enter, modifierKeycaps(s.PlainTextModifier, "Enter", in.GOOS)[0])
 		}
 		return i18n.Tf(in.Lang, i18n.KeySettingsCapPlainOff, enter)
+	case settingPanelLayout:
+		if s.PanelLayout == app.PanelLayoutVertical {
+			return i18n.T(in.Lang, i18n.KeySettingsCapLayoutVertical)
+		}
+		return i18n.T(in.Lang, i18n.KeySettingsCapLayoutHorizontal)
+	case settingVerticalStyle:
+		switch s.VerticalStyle {
+		case app.VerticalStyleSplit:
+			return i18n.T(in.Lang, i18n.KeySettingsCapVStyleSplit)
+		case app.VerticalStyleAccordion:
+			return i18n.T(in.Lang, i18n.KeySettingsCapVStyleAccordion)
+		default:
+			return i18n.T(in.Lang, i18n.KeySettingsCapVStyleCards)
+		}
 	case settingAppearance:
 		switch s.Appearance {
 		case app.AppearanceLight:
@@ -365,10 +387,21 @@ func renderPreviewDocument(c *mygoui.Context, scene previewScene, lang i18n.Lang
 	if scene.PlainText {
 		strong.Color, strong.Weight = ink, 0
 	}
+	left := float32(44)
+	width := float32(372)
+	if scene.Vertical {
+		if scene.VerticalStyle == app.VerticalStyleSplit {
+			left = 18
+			width = 278
+		} else {
+			left = 28
+			width = 330
+		}
+	}
 	mygoui.Column(c).
 		Key("preview-document").
-		Absolute().Left(44).Top(34).
-		Size(372, 200).
+		Absolute().Left(left).Top(34).
+		Size(width, 210).
 		Padding(14, 20).
 		Gap(5).
 		Radius(12).
@@ -376,15 +409,23 @@ func renderPreviewDocument(c *mygoui.Context, scene previewScene, lang i18n.Lang
 		Shadow(0, 10, 30, 0, mygoui.RGBA(0, 0, 0, 0.24)).
 		Children(func() {
 			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoDocTitle)).FontSize(12).FixedLineHeight(20).TextColor(cardMutedColor(dark))
-			mygoui.RichText(c,
-				mygoui.Span{Text: i18n.T(lang, i18n.KeySettingsDemoDocBefore), Color: ink},
+			spans := []mygoui.Span{
+				{Text: i18n.T(lang, i18n.KeySettingsDemoDocBefore), Color: ink},
 				strong,
-				mygoui.Span{Text: i18n.T(lang, i18n.KeySettingsDemoDocAfter), Color: ink},
-			).FontSize(16).FixedLineHeight(24)
+				{Text: i18n.T(lang, i18n.KeySettingsDemoDocAfter), Color: ink},
+			}
+			if scene.Vertical {
+				spans = append(spans, mygoui.Span{Text: "│", Color: c.Theme().Accent, Weight: 700})
+			}
+			mygoui.RichText(c, spans...).FontSize(16).FixedLineHeight(24)
 		})
 }
 
 func renderPreviewPanel(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool, width float32) {
+	if scene.Vertical {
+		renderPreviewVerticalPanel(c, scene, lang, dark)
+		return
+	}
 	fill, rim := mygoui.Hex("#eef3f8b8"), mygoui.Hex("#ffffffd9")
 	if dark {
 		fill, rim = mygoui.Hex("#12161cd4"), mygoui.Hex("#ffffff38")
@@ -406,6 +447,617 @@ func renderPreviewPanel(c *mygoui.Context, scene previewScene, lang i18n.Lang, d
 		mygoui.Column(c).Fill().Radius(previewPanelRadius).Background(fill).Border(0.5, rim).Children(func() {
 			renderPreviewBar(c, scene, lang, dark)
 			renderPreviewCards(c, scene, lang, dark)
+		})
+	})
+}
+
+func renderPreviewVerticalPanel(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool) {
+	fill, rim := mygoui.Hex("#eef3f8c2"), mygoui.Hex("#ffffffd9")
+	if dark {
+		fill, rim = mygoui.Hex("#12161cd9"), mygoui.Hex("#ffffff38")
+	}
+
+	vLeft, vTop, vWidth, vHeight, vRadius := float32(364), float32(38), float32(248), float32(232), float32(16)
+	switch scene.VerticalStyle {
+	case app.VerticalStyleSplit:
+		vLeft, vTop, vWidth, vHeight, vRadius = 308, 40, 336, 228, 15
+	case app.VerticalStyleAccordion:
+		vLeft, vTop, vWidth, vHeight, vRadius = 384, 38, 218, 232, 15
+	}
+
+	panel := mygoui.Box(c).
+		Key("preview-panel-vertical-"+string(scene.VerticalStyle)).
+		Absolute().Left(vLeft).Top(vTop).
+		Size(vWidth, vHeight).
+		Radius(vRadius).
+		Clip()
+	hidden := panel.AnimateTo("hidden", unit(!scene.PanelShown), previewMove)
+	if hidden >= 1 {
+		return
+	}
+	panel.Translate(hidden*24, 0).Opacity(1-hidden).
+		Shadow(0, 10, 28, 0, mygoui.RGBA(0, 0, 0, 0.3)).
+		Material(glass.Blur{Radius: 18})
+	panel.Children(func() {
+		mygoui.Column(c).Fill().Radius(vRadius).Background(fill).Border(0.5, rim).Padding(8, 5, 5, 5).Gap(5).Children(func() {
+			switch scene.VerticalStyle {
+			case app.VerticalStyleSplit:
+				renderPreviewVerticalSplitBar(c, scene, lang, dark)
+				renderPreviewVerticalSplitBody(c, scene, lang, dark)
+			case app.VerticalStyleAccordion:
+				renderPreviewVerticalAccordionBar(c, scene, lang, dark)
+				renderPreviewVerticalAccordionBody(c, scene, lang, dark)
+			default:
+				renderPreviewVerticalBar(c, scene, lang, dark)
+				renderPreviewVerticalCards(c, scene, lang, dark)
+			}
+		})
+	})
+}
+
+func renderPreviewVerticalSplitBar(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool) {
+	strong, muted := cardTextColor(dark), cardMutedColor(dark)
+	capsule := mygoui.Hex("#ffffffa6")
+	if dark {
+		capsule = mygoui.Hex("#ffffff1a")
+	}
+	mygoui.Row(c).FillWidth().Height(22).Shrink(0).Padding(0, 3).Gap(4).AlignItems(mygoui.Center).Children(func() {
+		mygoui.Row(c).Width(76).Height(22).Shrink(0).Padding(0, 7).Radius(11).Background(capsule).AlignItems(mygoui.Center).Children(func() {
+			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoSearch)).FontSize(10).TextColor(muted).SingleLine()
+		})
+		mygoui.Row(c).Grow(1).Shrink(1).MinWidth(0).Height(22).Padding(2).Radius(11).Background(capsule).AlignItems(mygoui.Center).Clip().Children(func() {
+			for i, tab := range previewTabs {
+				mygoui.Row(c).Key("preview-stab-"+string(tab)).Height(18).Padding(0, 5).AlignItems(mygoui.Center).Children(func() {
+					label := mygoui.Text(c, i18n.T(lang, tab)).FontSize(9.5).TextColor(strong).SingleLine()
+					if i == scene.Tab {
+						renderSlidingPill(c, previewTabMatch{}, 9, settingsColorsFor(dark).Drop)
+						label.FontWeight(600)
+					}
+				})
+			}
+		})
+		mygoui.Row(c).Size(22, 22).Shrink(0).Radius(11).Center().Background(capsule).Children(func() {
+			mygoui.Icon(c, layoutHorizontalIcon).Size(11, 11).TextColor(strong)
+		})
+	})
+}
+
+func renderPreviewVerticalSplitBody(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool) {
+	firstClipIdx := -1
+	for i, card := range scene.Cards {
+		if card.Shown {
+			firstClipIdx = i
+			break
+		}
+	}
+	if scene.Ghost == nil && firstClipIdx < 0 {
+		mygoui.Column(c).Key("preview-empty").FillWidth().Grow(1).Center().Children(func() {
+			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoNoHistory)).FontSize(12.5).TextColor(cardTextColor(dark))
+		})
+		return
+	}
+
+	mygoui.Row(c).Key("preview-vsplit").FillWidth().Grow(1).Padding(1, 3, 2, 3).Gap(5).AlignItems(mygoui.Stretch).Children(func() {
+		listSheet := mygoui.Column(c).
+			Width(154).
+			Shrink(0).
+			FillHeight().
+			Radius(10).
+			Clip().
+			Background(cardSurfaceColor(c, false)).
+			Padding(3).
+			Gap(2)
+		applyCardShadow(listSheet)
+		listSheet.Children(func() {
+			if scene.Ghost != nil {
+				renderPreviewMiniListGhost(c, *scene.Ghost, lang, dark)
+			}
+			shownIdx := 0
+			for i, card := range scene.Cards {
+				if !card.Shown {
+					continue
+				}
+				renderPreviewMiniListRow(c, previewClips[i], card, scene, lang, dark, shownIdx == 0 && scene.Ghost == nil)
+				shownIdx++
+			}
+		})
+
+		mygoui.Column(c).Grow(1).Shrink(1).MinWidth(0).FillHeight().Children(func() {
+			if scene.Ghost != nil {
+				renderPreviewSplitDetailGhost(c, *scene.Ghost, lang, dark)
+				return
+			}
+			renderPreviewSplitDetailClip(c, previewClips[firstClipIdx], scene, lang, dark)
+		})
+	})
+}
+
+func previewMiniClipText(clip previewClip, scene previewScene, lang i18n.Lang) string {
+	switch clip.App {
+	case i18n.KeySettingsDemoAppChat:
+		return i18n.T(lang, i18n.KeySettingsDemoChatText)
+	case i18n.KeySettingsDemoAppBrowser:
+		if scene.LinkPreview {
+			return i18n.T(lang, i18n.KeySettingsDemoLinkTitle)
+		}
+		return "coast.example/walks"
+	case i18n.KeySettingsDemoAppImages:
+		return "960 × 640"
+	case i18n.KeySettingsDemoAppColor:
+		return "#12B981"
+	default:
+		return "5555-0142"
+	}
+}
+
+func renderPreviewMiniClipGlyph(c *mygoui.Context, clip previewClip, scene previewScene, lang i18n.Lang) {
+	switch clip.App {
+	case i18n.KeySettingsDemoAppColor:
+		mygoui.Box(c).Size(12, 12).Shrink(0).Radius(3.5).Background(mygoui.Hex("#12B981"))
+	case i18n.KeySettingsDemoAppImages:
+		mygoui.Image(c, previewPicture).Size(15, 12).Shrink(0).Radius(3).Clip()
+	case i18n.KeySettingsDemoAppBrowser:
+		if scene.LinkPreview {
+			mygoui.Image(c, previewCoast).Size(15, 12).Shrink(0).Radius(3).Clip()
+			return
+		}
+		appFace{Name: i18n.T(lang, clip.App), Tile: clip.Tile}.render(c, 12)
+	default:
+		appFace{Name: i18n.T(lang, clip.App), Tile: clip.Tile}.render(c, 12)
+	}
+}
+
+func renderPreviewMiniListRow(c *mygoui.Context, clip previewClip, card previewCard, scene previewScene, lang i18n.Lang, dark, selected bool) {
+	tones := cardToneSet(clip.Accent, dark)
+	row := mygoui.Row(c).
+		Key("srow-"+string(clip.App)).
+		FillWidth().
+		Height(24).
+		Shrink(0).
+		Padding(0, 5).
+		Gap(5).
+		Radius(6.5).
+		AlignItems(mygoui.Center)
+	fg := cardTextColor(dark)
+	slotColor := cardMutedColor(dark).Alpha(0.75)
+	weight := 400
+	if selected {
+		row.Background(tones.HeaderFill)
+		fg = tones.HeaderText
+		slotColor = tones.HeaderText.Alpha(0.75)
+		weight = 600
+		pulse := row.AnimateTo("sound", unit(scene.SoundPulse), mygoui.Animation{Duration: 700 * time.Millisecond})
+		if scene.SoundPulse && pulse < 1 {
+			row.Shadow(0, 0, 0, 1.5+10*pulse, settingsColorsFor(dark).On.Alpha(0.65*(1-pulse)))
+		}
+	}
+	row.Children(func() {
+		renderPreviewMiniClipGlyph(c, clip, scene, lang)
+		mygoui.Text(c, previewMiniClipText(clip, scene, lang)).
+			Grow(1).
+			Shrink(1).
+			MinWidth(0).
+			FontSize(9.5).
+			FontWeight(weight).
+			TextColor(fg).
+			SingleLine()
+		if card.Slot != "" {
+			mygoui.Text(c, card.Slot).Shrink(0).FontSize(8.5).TextColor(slotColor).SingleLine()
+		}
+	})
+}
+
+func renderPreviewMiniListGhost(c *mygoui.Context, ghost previewGhost, lang i18n.Lang, dark bool) {
+	ink, muted := cardTextColor(dark), cardMutedColor(dark)
+	row := mygoui.Row(c).
+		Key("srow-ghost").
+		FillWidth().
+		Height(24).
+		Shrink(0).
+		Padding(0, 5).
+		Gap(5).
+		Radius(6.5).
+		AlignItems(mygoui.Center)
+	if ghost.Recorded {
+		row.Background(panelHoverFill(dark))
+	} else {
+		row.Border(1, muted)
+	}
+	row.Children(func() {
+		ghost.Face.render(c, 12)
+		mygoui.Text(c, ghost.Body).Grow(1).Shrink(1).MinWidth(0).FontSize(9.5).FontWeight(600).TextColor(ink).SingleLine()
+	})
+}
+
+func renderPreviewSplitDetailClip(c *mygoui.Context, clip previewClip, scene previewScene, lang i18n.Lang, dark bool) {
+	tones := cardToneSet(clip.Accent, dark)
+	card := mygoui.Column(c).
+		Key("sdetail-"+string(clip.App)).
+		Fill().
+		Radius(10).
+		Clip().
+		Background(cardSurfaceColor(c, false))
+	applyCardShadow(card)
+	pulse := card.AnimateTo("sound", unit(scene.SoundPulse), mygoui.Animation{Duration: 700 * time.Millisecond})
+	if scene.SoundPulse && pulse < 1 {
+		card.Shadow(0, 0, 0, 2+14*pulse, settingsColorsFor(dark).On.Alpha(0.7*(1-pulse)))
+	}
+	card.Children(func() {
+		mygoui.Row(c).
+			FillWidth().
+			Height(22).
+			Shrink(0).
+			Padding(0, 7).
+			Gap(4).
+			AlignItems(mygoui.Center).
+			LinearGradient(mygoui.LinearGradient{From: tones.HeaderFill, To: tones.HeaderFill.Alpha(0), Angle: 180}).
+			Children(func() {
+				appFace{Name: i18n.T(lang, clip.App), Tile: clip.Tile}.render(c, 12)
+				mygoui.Text(c, i18n.T(lang, clip.App)).Grow(1).Shrink(1).FontSize(10).FontWeight(600).TextColor(tones.HeaderText).SingleLine()
+				mygoui.Text(c, i18n.T(lang, clip.Age)).Shrink(0).FontSize(9).TextColor(tones.HeaderText.Alpha(0.8)).SingleLine()
+			})
+
+		footer := renderPreviewRichMiniBody(c, clip, scene, lang, dark, true)
+
+		divider := mygoui.RGBA(0, 0, 0, 0.08)
+		if dark {
+			divider = mygoui.RGBA(255, 255, 255, 0.08)
+		}
+		mygoui.Row(c).
+			FillWidth().
+			Height(24).
+			Shrink(0).
+			Padding(0, 7).
+			Gap(4).
+			AlignItems(mygoui.Center).
+			BorderWidth(1, 0, 0, 0).
+			BorderColor(divider).
+			Children(func() {
+				mygoui.Text(c, footer).Grow(1).Shrink(1).MinWidth(0).FontSize(9).TextColor(cardMutedColor(dark)).SingleLine()
+				mygoui.Row(c).Height(16).Padding(0, 6).Radius(8).Center().Background(tones.ButtonFill).Children(func() {
+					mygoui.Text(c, i18n.T(lang, i18n.KeyCardPasteAction)).FontSize(8.5).FontWeight(600).TextColor(tones.ButtonText).SingleLine()
+				})
+			})
+	})
+}
+
+func renderPreviewSplitDetailGhost(c *mygoui.Context, ghost previewGhost, lang i18n.Lang, dark bool) {
+	ink, muted := cardTextColor(dark), cardMutedColor(dark)
+	badge := i18n.T(lang, i18n.KeySettingsDemoNotRecorded)
+	card := mygoui.Column(c).Key("sdetail-ghost").Fill().Radius(10).Clip()
+	if ghost.Recorded {
+		badge = i18n.T(lang, i18n.KeySettingsDemoRecorded)
+		card.Background(cardSurfaceColor(c, false))
+		applyCardShadow(card)
+	} else {
+		card.Border(1.2, muted)
+	}
+	card.Children(func() {
+		mygoui.Row(c).FillWidth().Height(22).Padding(0, 7).Gap(4).AlignItems(mygoui.Center).Children(func() {
+			ghost.Face.render(c, 12)
+			mygoui.Text(c, ghost.Face.Name).Grow(1).Shrink(1).FontSize(10).FontWeight(600).TextColor(ink).SingleLine()
+		})
+		mygoui.Column(c).FillWidth().Grow(1).Padding(4, 8).Children(func() {
+			mygoui.Text(c, ghost.Body).FontSize(12).FontWeight(600).TextColor(ink).MaxLines(3)
+		})
+		mygoui.Row(c).FillWidth().Height(22).Padding(0, 7).AlignItems(mygoui.Center).Children(func() {
+			mygoui.Text(c, badge).FontSize(9.5).TextColor(muted).SingleLine()
+		})
+	})
+}
+
+func renderPreviewRichMiniBody(c *mygoui.Context, clip previewClip, scene previewScene, lang i18n.Lang, dark, tall bool) string {
+	body := mygoui.Column(c).FillWidth().Grow(1).Shrink(1).Clip()
+	mediaH := float32(42)
+	if tall {
+		mediaH = 88
+	}
+	switch clip.App {
+	case i18n.KeySettingsDemoAppChat:
+		value := i18n.T(lang, i18n.KeySettingsDemoChatText)
+		body.Padding(4, 8, 2, 8).Children(func() {
+			size, lh := float32(11), float32(15)
+			if tall {
+				size, lh = 12, 16.5
+			}
+			mygoui.Text(c, value).FontSize(size).FixedLineHeight(lh).FontWeight(600).TextColor(cardTextColor(dark)).MaxLines(3)
+		})
+		return i18n.Tf(lang, i18n.KeySettingsDemoCharacters, utf8.RuneCountInString(value))
+
+	case i18n.KeySettingsDemoAppBrowser:
+		body.Padding(3, 6, 2, 6).Gap(3).Children(func() {
+			if scene.LinkPreview {
+				imgH := float32(24)
+				if tall {
+					imgH = 42
+				}
+				mygoui.Image(c, previewCoast).FillWidth().Height(imgH).Fit(mygoui.Cover).Radius(5).Clip()
+				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoLinkTitle)).FontSize(10.5).FontWeight(600).TextColor(cardTextColor(dark)).SingleLine()
+			} else {
+				mygoui.Text(c, "coast.example/walks").FontSize(10.5).TextColor(cardTextColor(dark)).SingleLine()
+			}
+		})
+		return "coast.example"
+
+	case i18n.KeySettingsDemoAppImages:
+		body.Padding(3, 6, 2, 6).Children(func() {
+			mygoui.Box(c).FillWidth().Height(mediaH).Radius(6).Clip().Children(func() {
+				mygoui.Image(c, previewPicture).Fill().Fit(mygoui.Cover)
+			})
+		})
+		return "960 × 640"
+
+	case i18n.KeySettingsDemoAppColor:
+		body.Padding(3, 6, 2, 6).Children(func() {
+			mygoui.Box(c).FillWidth().Height(mediaH).Radius(6).Center().Background(mygoui.Hex("#12B981")).Children(func() {
+				mygoui.Text(c, "#12B981").FontSize(11.5).FontWeight(600).TextColor(mygoui.Hex("#06281c"))
+			})
+		})
+		return "18, 185, 129"
+
+	default:
+		value := "5555-0142"
+		body.Padding(4, 8, 2, 8).Children(func() {
+			mygoui.Text(c, value).FontSize(11.5).FontWeight(600).TextColor(cardTextColor(dark)).SingleLine()
+		})
+		return i18n.Tf(lang, i18n.KeySettingsDemoCharacters, utf8.RuneCountInString(value))
+	}
+}
+
+func renderPreviewVerticalAccordionBar(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool) {
+	strong, muted := cardTextColor(dark), cardMutedColor(dark)
+	capsule := mygoui.Hex("#ffffffa6")
+	if dark {
+		capsule = mygoui.Hex("#ffffff1a")
+	}
+	mygoui.Row(c).FillWidth().Height(22).Shrink(0).Padding(0, 3).Gap(4).AlignItems(mygoui.Center).Children(func() {
+		mygoui.Row(c).Grow(1).Height(22).Padding(0, 8).Radius(11).Background(capsule).AlignItems(mygoui.Center).Children(func() {
+			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoSearch)).FontSize(10).TextColor(muted).SingleLine()
+		})
+		mygoui.Row(c).Size(22, 22).Shrink(0).Radius(11).Center().Background(capsule).Children(func() {
+			mygoui.Icon(c, layoutHorizontalIcon).Size(11, 11).TextColor(strong)
+		})
+	})
+	mygoui.Row(c).FillWidth().Height(18).Shrink(0).Padding(0, 4).Gap(2).AlignItems(mygoui.Center).Clip().Children(func() {
+		for i, tab := range previewTabs {
+			mygoui.Row(c).Key("preview-atab-"+string(tab)).Height(16).Padding(0, 5).AlignItems(mygoui.Center).Children(func() {
+				label := mygoui.Text(c, i18n.T(lang, tab)).FontSize(9.5).TextColor(strong).SingleLine()
+				if i == scene.Tab {
+					renderSlidingPill(c, previewTabMatch{}, 8, settingsColorsFor(dark).Drop)
+					label.FontWeight(600)
+				}
+			})
+		}
+	})
+}
+
+func renderPreviewVerticalAccordionBody(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool) {
+	mygoui.Column(c).Key("preview-vacc").FillWidth().Grow(1).Padding(3, 4, 2, 4).Gap(4).Clip().Children(func() {
+		empty := scene.Ghost == nil
+		if scene.Ghost != nil {
+			renderPreviewVerticalGhost(c, *scene.Ghost, lang, dark)
+		}
+		shownIdx := 0
+		for i, card := range scene.Cards {
+			if !card.Shown {
+				continue
+			}
+			empty = false
+			if shownIdx == 0 && scene.Ghost == nil {
+				renderPreviewAccordionExpanded(c, previewClips[i], scene, lang, dark)
+			} else {
+				renderPreviewAccordionSlim(c, previewClips[i], card, scene, lang, dark)
+			}
+			shownIdx++
+		}
+		if empty {
+			mygoui.Column(c).Key("preview-empty").Fill().Center().Children(func() {
+				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoNoHistory)).FontSize(12).TextColor(cardTextColor(dark))
+			})
+		}
+	})
+}
+
+func renderPreviewAccordionExpanded(c *mygoui.Context, clip previewClip, scene previewScene, lang i18n.Lang, dark bool) {
+	tones := cardToneSet(clip.Accent, dark)
+	box := mygoui.Column(c).
+		Key("aopen-"+string(clip.App)).
+		FillWidth().
+		Height(82).
+		Shrink(0).
+		Radius(10).
+		Clip().
+		Background(cardSurfaceColor(c, false))
+	pulse := box.AnimateTo("sound", unit(scene.SoundPulse), mygoui.Animation{Duration: 700 * time.Millisecond})
+	if scene.SoundPulse && pulse < 1 {
+		box.Shadow(0, 0, 0, 2+14*pulse, settingsColorsFor(dark).On.Alpha(0.7*(1-pulse)))
+	}
+	box.Shadow(0, 0, 0, 2, tones.Ring)
+	box.Children(func() {
+		mygoui.Row(c).
+			FillWidth().
+			Height(19).
+			Shrink(0).
+			Padding(0, 7).
+			Gap(4).
+			AlignItems(mygoui.Center).
+			LinearGradient(mygoui.LinearGradient{From: tones.HeaderFill, To: tones.HeaderFill.Alpha(0), Angle: 180}).
+			Children(func() {
+				appFace{Name: i18n.T(lang, clip.App), Tile: clip.Tile}.render(c, 11)
+				mygoui.Text(c, i18n.T(lang, clip.App)).Grow(1).Shrink(1).FontSize(9.5).FontWeight(600).TextColor(tones.HeaderText).SingleLine()
+				mygoui.Text(c, i18n.T(lang, clip.Age)).Shrink(0).FontSize(8.5).TextColor(tones.HeaderText.Alpha(0.8)).SingleLine()
+			})
+		footer := renderPreviewRichMiniBody(c, clip, scene, lang, dark, false)
+		mygoui.Row(c).FillWidth().Height(20).Shrink(0).Padding(0, 7, 2, 7).Gap(4).AlignItems(mygoui.Center).Children(func() {
+			mygoui.Text(c, footer).Grow(1).Shrink(1).MinWidth(0).FontSize(8.5).TextColor(cardMutedColor(dark)).SingleLine()
+			mygoui.Row(c).Height(14).Padding(0, 5).Radius(7).Center().Background(tones.ButtonFill).Children(func() {
+				mygoui.Text(c, i18n.T(lang, i18n.KeyCardPasteAction)).FontSize(8).FontWeight(600).TextColor(tones.ButtonText).SingleLine()
+			})
+		})
+	})
+}
+
+func renderPreviewAccordionSlim(c *mygoui.Context, clip previewClip, card previewCard, scene previewScene, lang i18n.Lang, dark bool) {
+	strong, muted := panelInk(dark)
+	bg := mygoui.RGBA(255, 255, 255, 0.54)
+	if dark {
+		bg = mygoui.RGBA(255, 255, 255, 0.09)
+	}
+	mygoui.Row(c).
+		Key("aslim-"+string(clip.App)).
+		FillWidth().
+		Height(23).
+		Shrink(0).
+		Padding(0, 6).
+		Gap(5).
+		Radius(7).
+		Background(bg).
+		AlignItems(mygoui.Center).
+		Children(func() {
+			renderPreviewMiniClipGlyph(c, clip, scene, lang)
+			mygoui.Text(c, previewMiniClipText(clip, scene, lang)).
+				Grow(1).
+				Shrink(1).
+				MinWidth(0).
+				FontSize(9.5).
+				TextColor(strong).
+				SingleLine()
+			if card.Slot != "" {
+				mygoui.Text(c, card.Slot).Shrink(0).FontSize(8.5).TextColor(muted.Alpha(0.75)).SingleLine()
+			}
+		})
+}
+
+func renderPreviewVerticalBar(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool) {
+	strong, muted := cardTextColor(dark), cardMutedColor(dark)
+	capsule := mygoui.Hex("#ffffffa6")
+	if dark {
+		capsule = mygoui.Hex("#ffffff1a")
+	}
+	mygoui.Row(c).FillWidth().Height(22).Shrink(0).Padding(0, 3).Gap(4).AlignItems(mygoui.Center).Children(func() {
+		mygoui.Row(c).Grow(1).Height(22).Padding(0, 8).Radius(11).Background(capsule).AlignItems(mygoui.Center).Children(func() {
+			mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoSearch)).FontSize(10.5).TextColor(muted).SingleLine()
+		})
+		mygoui.Row(c).Size(22, 22).Radius(11).Center().Background(capsule).Children(func() {
+			mygoui.Icon(c, layoutHorizontalIcon).Size(11, 11).TextColor(strong)
+		})
+	})
+	mygoui.Row(c).FillWidth().Height(20).Shrink(0).Padding(0, 3).Children(func() {
+		mygoui.Row(c).Fill().Padding(2).Radius(10).Background(capsule).AlignItems(mygoui.Center).Clip().Children(func() {
+			for i, tab := range previewTabs {
+				mygoui.Row(c).Key("preview-vtab-"+string(tab)).Height(16).Padding(0, 6).AlignItems(mygoui.Center).Children(func() {
+					label := mygoui.Text(c, i18n.T(lang, tab)).FontSize(10).TextColor(strong).SingleLine()
+					if i == scene.Tab {
+						renderSlidingPill(c, previewTabMatch{}, 8, settingsColorsFor(dark).Drop)
+						label.FontWeight(600)
+					}
+				})
+			}
+		})
+	})
+}
+
+func renderPreviewVerticalCards(c *mygoui.Context, scene previewScene, lang i18n.Lang, dark bool) {
+	mygoui.Column(c).Key("preview-vcards").FillWidth().Grow(1).Padding(3, 3, 2, 3).Gap(5).Clip().Children(func() {
+		empty := scene.Ghost == nil
+		if scene.Ghost != nil {
+			renderPreviewVerticalGhost(c, *scene.Ghost, lang, dark)
+		}
+		shownIdx := 0
+		for i, card := range scene.Cards {
+			if !card.Shown {
+				continue
+			}
+			empty = false
+			renderPreviewVerticalClip(c, previewClips[i], card, scene, lang, dark, shownIdx == 0 && scene.Ghost == nil)
+			shownIdx++
+		}
+		if empty {
+			mygoui.Column(c).Key("preview-empty").Fill().Center().Children(func() {
+				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoNoHistory)).FontSize(12.5).TextColor(cardTextColor(dark))
+			})
+		}
+	})
+}
+
+func renderPreviewVerticalClip(c *mygoui.Context, clip previewClip, card previewCard, scene previewScene, lang i18n.Lang, dark, selected bool) {
+	tones := cardToneSet(clip.Accent, dark)
+	box := mygoui.Column(c).
+		Key("vclip-"+string(clip.App)).
+		FillWidth().
+		Height(42).
+		Shrink(0).
+		Radius(10).
+		Clip().
+		Background(cardSurfaceColor(c, false))
+	if selected {
+		pulse := box.AnimateTo("sound", unit(scene.SoundPulse), mygoui.Animation{Duration: 700 * time.Millisecond})
+		if scene.SoundPulse && pulse < 1 {
+			box.Shadow(0, 0, 0, 2+16*pulse, settingsColorsFor(dark).On.Alpha(0.7*(1-pulse)))
+		}
+		box.Shadow(0, 0, 0, 2, tones.Ring)
+	} else {
+		applyCardShadow(box)
+	}
+	box.Children(func() {
+		mygoui.Row(c).
+			FillWidth().
+			Height(17).
+			Shrink(0).
+			Padding(0, 7).
+			Gap(4).
+			AlignItems(mygoui.Center).
+			LinearGradient(mygoui.LinearGradient{From: tones.HeaderFill, To: tones.HeaderFill.Alpha(0), Angle: 180}).
+			Children(func() {
+				appFace{Name: i18n.T(lang, clip.App), Tile: clip.Tile}.render(c, 11)
+				mygoui.Text(c, i18n.T(lang, clip.App)).Grow(1).Shrink(1).FontSize(10).FontWeight(600).TextColor(tones.HeaderText).SingleLine()
+				if card.Slot != "" {
+					mygoui.Text(c, card.Slot).Shrink(0).FontSize(9.5).TextColor(tones.HeaderText.Alpha(0.8)).SingleLine()
+				}
+			})
+		mygoui.Row(c).FillWidth().Grow(1).Padding(0, 7, 2, 7).Gap(6).AlignItems(mygoui.Center).Children(func() {
+			switch clip.App {
+			case i18n.KeySettingsDemoAppChat:
+				mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoChatText)).FontSize(10.5).TextColor(cardTextColor(dark)).SingleLine()
+			case i18n.KeySettingsDemoAppBrowser:
+				if scene.LinkPreview {
+					mygoui.Image(c, previewCoast).Size(26, 15).Radius(3.5).Clip().Shrink(0)
+					mygoui.Text(c, i18n.T(lang, i18n.KeySettingsDemoLinkTitle)).FontSize(10.5).FontWeight(600).TextColor(cardTextColor(dark)).SingleLine()
+				} else {
+					mygoui.Text(c, "coast.example/walks").FontSize(10.5).TextColor(cardTextColor(dark)).SingleLine()
+				}
+			case i18n.KeySettingsDemoAppImages:
+				mygoui.Image(c, previewPicture).Size(26, 16).Radius(3.5).Clip().Shrink(0)
+				mygoui.Text(c, "960 × 640").FontSize(10.5).TextColor(cardMutedColor(dark)).SingleLine()
+			case i18n.KeySettingsDemoAppColor:
+				mygoui.Box(c).Size(16, 16).Radius(4.5).Background(mygoui.Hex("#12B981")).Shrink(0)
+				mygoui.Text(c, "#12B981").FontSize(10.5).FontWeight(600).TextColor(cardTextColor(dark)).SingleLine()
+			default:
+				mygoui.Text(c, "5555-0142").FontSize(10.5).TextColor(cardTextColor(dark)).SingleLine()
+			}
+		})
+	})
+}
+
+func renderPreviewVerticalGhost(c *mygoui.Context, ghost previewGhost, lang i18n.Lang, dark bool) {
+	ink, muted := cardTextColor(dark), cardMutedColor(dark)
+	box := mygoui.Column(c).Key("vghost").FillWidth().Height(42).Shrink(0).Radius(10).Clip()
+	badge := i18n.T(lang, i18n.KeySettingsDemoNotRecorded)
+	if ghost.Recorded {
+		badge = i18n.T(lang, i18n.KeySettingsDemoRecorded)
+		box.Background(cardSurfaceColor(c, false))
+		applyCardShadow(box)
+	} else {
+		box.Border(1.2, muted)
+	}
+	box.Children(func() {
+		mygoui.Row(c).FillWidth().Height(17).Padding(0, 7).Gap(4).AlignItems(mygoui.Center).Children(func() {
+			ghost.Face.render(c, 11)
+			mygoui.Text(c, ghost.Face.Name).Grow(1).Shrink(1).FontSize(10).FontWeight(600).TextColor(ink).SingleLine()
+			mygoui.Text(c, badge).Shrink(0).FontSize(9.5).TextColor(muted).SingleLine()
+		})
+		mygoui.Row(c).FillWidth().Grow(1).Padding(0, 7, 2, 7).AlignItems(mygoui.Center).Children(func() {
+			mygoui.Text(c, ghost.Body).FontSize(10.5).TextColor(ink).SingleLine()
 		})
 	})
 }
