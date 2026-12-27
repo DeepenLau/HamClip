@@ -3,11 +3,11 @@
 # HamClip
 
 **复制过的内容，一个快捷键就能找回来。**<br>
-免费开源的剪贴板管理器，历史记录只存在你自己的电脑上。
+开源剪贴板管理器，历史记录只存在你自己的电脑上。
 
 [![TestFlight：macOS 测试版](https://img.shields.io/badge/TestFlight-macOS%20%E6%B5%8B%E8%AF%95%E7%89%88-0D96F6.svg)](https://testflight.apple.com/join/SgCCxzg9)
 ![Windows：即将推出](https://img.shields.io/badge/Windows-%E5%8D%B3%E5%B0%86%E6%8E%A8%E5%87%BA-lightgrey.svg)
-[![许可证：MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![许可证：GPLv3 / 商业双许可](https://img.shields.io/badge/license-GPLv3%20%2F%20%E5%95%86%E4%B8%9A%E5%8F%8C%E8%AE%B8%E5%8F%AF-blue.svg)](LICENSE)
 
 [English](README.md) · **简体中文**
 
@@ -21,6 +21,9 @@
 </div>
 
 按 `⇧⌘V`，复制过的内容会以一排卡片出现在屏幕底部。选中一张，HamClip 就把它粘贴到你正在用的应用里，那个应用始终不会失去焦点。
+
+> [!NOTE]
+> **开源与发行说明**：HamClip 核心源码在 GitHub 公开（采用 [GPLv3 + 商业双许可](LICENSE)），开发者可按协议自由审计与自行编译完整无限制版本。官网（[hamclip.deepen.dev](https://hamclip.deepen.dev)）与 GitHub Releases 提供的官方预编译安装包为商业发行版，包含官方签名与公证、内置签名自动更新、7 天免费试用以及 $9.9 一次性买断（最多 3 台个人 macOS/Windows 设备，支持 14 天退款，联系 `support@deepen.dev`）。Mac App Store 版通过 Apple StoreKit 独立销售，官网/Releases 版与 Mac App Store 版付费权益互不相通，但同一台 Mac 上两版本共用本机剪贴板历史目录。
 
 ## 安装
 
@@ -116,7 +119,7 @@
 ## 隐私
 
 - **历史只存在你的电脑上。** 没有账号，没有统计，没有同步。
-- **只有两件事会联网。** 为你复制的链接抓取标题和图片，以及检查更新，两项都可以关掉。TestFlight 版的更新由 TestFlight 负责。
+- **联网请求极简。** HamClip 仅为复制的链接抓取标题和预览图，以及检查更新，两项均可关闭。官网与 Windows 商业发行版在首次输入激活码或移除设备授权时会联网校验一次，之后本地离线验签，日常 0 联网；源码自编版与 Mac App Store 版不访问激活服务器，App Store 与 TestFlight 版的更新由 Apple 托管。
 - **跳过密码。** 密码管理器标为机密或临时的内容不会记录。你也可以排除任何应用。
 - **共享屏幕时看不到面板。** 截图和录屏里也没有它，除非你允许。
 - **文字识别在本机完成。** 用的是 macOS 和 Windows 自带的功能。
@@ -165,7 +168,8 @@ HamClip 同时只能运行一份，所以要先退出已安装的版本。把 `H
 
 | 路径 | 内容 |
 |---|---|
-| `cmd/hamclip` | 程序入口 |
+| `cmd/hamclip` | 社区自编入口（完整无付费限制） |
+| `pkg/hamclip` | 中性扩展门面（`Options` 与能力钩子，零值默认无限制） |
 | `internal/domain` | 核心类型和状态逻辑，不依赖界面 |
 | `internal/storage` | SQLite、搜索索引和文件存储，不依赖界面 |
 | `internal/app` | 剪贴板记录、粘贴、链接预览和设置 |
@@ -187,17 +191,11 @@ HamClip 同时只能运行一份，所以要先退出已安装的版本。把 `H
 
 ## 参与贡献
 
-欢迎反馈问题和提交 PR。改动较大时，请先[开一个 issue](https://github.com/DeepenLau/HamClip/issues)，商量好做法再动手。
-
-提交 PR 之前：
-
-1. 运行 `go test ./...` 和 `go vet ./...`，并确认 Windows 版能编译。
-2. 不要引入 cgo，也不要让 `internal/domain` 和 `internal/storage` 依赖界面。
-3. 新增界面文字时，英文和简体中文都要写。
-4. 图标、音效和图片只用原创的，不要提交证书或密钥。
+欢迎反馈问题和提交 PR。提交 PR 前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。所有外部 PR 在合并前都必须签署 [CONTRIBUTING.md](CONTRIBUTING.md) 中的贡献者许可协议（CLA）。
 
 发现安全问题请通过[私密报告表单](https://github.com/DeepenLau/HamClip/security/advisories/new)告诉我们，不要开公开的 issue。
 
-## 许可证
+## 许可证与商标
 
-[MIT](LICENSE)
+- 源代码：[GNU GPLv3 + 商业双许可](LICENSE)
+- 品牌名称与原创视觉资产：[TRADEMARKS.md](TRADEMARKS.md)

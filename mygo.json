@@ -3,7 +3,7 @@
   "slug": "hamclip",
   "identifier": "com.deepen.hamclip",
   "version": "0.1.0",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "main": "./cmd/hamclip",
   "out": "build",
   "icon": "packaging/icon/icon.png",

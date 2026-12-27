@@ -3,11 +3,11 @@
 # HamClip
 
 **Everything you copy, one shortcut away.**<br>
-A free, open-source clipboard manager that keeps your history on your own computer.
+An open-source clipboard manager that keeps your history on your own computer.
 
 [![TestFlight: macOS beta](https://img.shields.io/badge/TestFlight-macOS%20beta-0D96F6.svg)](https://testflight.apple.com/join/SgCCxzg9)
 ![Windows: coming soon](https://img.shields.io/badge/Windows-coming%20soon-lightgrey.svg)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: GPLv3 / Commercial](https://img.shields.io/badge/license-GPLv3%20%2F%20Commercial-blue.svg)](LICENSE)
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -21,6 +21,9 @@ A free, open-source clipboard manager that keeps your history on your own comput
 </div>
 
 Press `⇧⌘V` and what you copied appears as a row of cards at the bottom of the screen. Pick a card, and HamClip pastes it into the app you were using. That app keeps its focus the whole time.
+
+> [!NOTE]
+> **Open source and official distribution:** HamClip's core source code is public on GitHub under [GPLv3 with commercial dual licensing](LICENSE). You can audit the code and build an unrestricted copy from source at any time. Official prebuilt installers distributed on [hamclip.deepen.dev](https://hamclip.deepen.dev) and GitHub Releases are commercial builds with Developer ID signing, Apple notarization, built-in signed updates, a 7-day free trial, and a $9.9 one-time purchase (up to 3 personal macOS/Windows devices, 14-day refund via `support@deepen.dev`). The Mac App Store edition is sold separately through Apple StoreKit. Paid entitlements do not transfer between the website/GitHub Releases edition and the Mac App Store edition, though both macOS editions share your local clipboard history.
 
 ## Install
 
@@ -116,7 +119,7 @@ To always copy without pasting, turn off **Paste Directly** in the HamClip setti
 ## Privacy
 
 - **Your history stays on your computer.** There is no account, no telemetry and no sync.
-- **Two things use the network.** HamClip fetches titles and images for links you copy, and checks for updates. You can turn off each one. The TestFlight version leaves updates to TestFlight.
+- **Network requests are minimal.** HamClip fetches titles and images for links you copy, and checks for updates; you can turn off each one. Official website and Windows commercial builds also make a one-time request when you activate or remove a license key, and then verify your license offline with zero daily network calls. Source builds and the Mac App Store edition make no license-server calls, and App Store or TestFlight builds leave updates to Apple.
 - **Passwords are skipped.** HamClip does not record content that password managers mark as confidential or temporary. You can also exclude any app.
 - **Screen sharing does not show the panel.** It stays out of screenshots and recordings too, unless you allow it.
 - **Text recognition runs on your computer.** It uses what macOS and Windows have built in.
@@ -165,7 +168,8 @@ Only one copy of HamClip can run at a time, so quit the installed one first. Set
 
 | Path | Contents |
 |---|---|
-| `cmd/hamclip` | Entry point |
+| `cmd/hamclip` | Community entry point (runs unrestricted) |
+| `pkg/hamclip` | Neutral extension facade (`Options` and hooks; zero-value defaults run unrestricted) |
 | `internal/domain` | Core types and state logic, with no UI dependency |
 | `internal/storage` | SQLite, search index and file storage, with no UI dependency |
 | `internal/app` | Clipboard recording, pasting, link previews and settings |
@@ -187,17 +191,11 @@ An iOS app may follow later. The Windows version stays on one computer, without 
 
 ## Contributing
 
-Bug reports and pull requests are welcome. For larger changes, please [open an issue](https://github.com/DeepenLau/HamClip/issues) first so we can agree on the approach.
-
-Before sending a pull request:
-
-1. Run `go test ./...` and `go vet ./...`, and check that the Windows build compiles.
-2. Keep the code free of cgo, and keep `internal/domain` and `internal/storage` independent of the UI.
-3. Add both English and Simplified Chinese for any new interface text.
-4. Use only original icons, sounds and images, and never commit certificates or keys.
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. External pull requests require signing the Contributor License Agreement (CLA) in [CONTRIBUTING.md](CONTRIBUTING.md) before merge.
 
 To report a security problem, use the [private report form](https://github.com/DeepenLau/HamClip/security/advisories/new) instead of an issue.
 
-## License
+## License and trademarks
 
-[MIT](LICENSE)
+- Source code: [GNU GPLv3 + Commercial Dual License](LICENSE)
+- Brand name and original artwork: [TRADEMARKS.md](TRADEMARKS.md)
