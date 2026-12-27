@@ -2,7 +2,8 @@
 // hands finished instance data to the renderer.
 
 import { buildAtlas, kindForInstance, loadImages, tileForInstance } from './cards.js';
-import { FILTERS, SHORTCUTS } from './content.js';
+import { SITE_CONFIG } from './config.js';
+import { FILTERS, SHORTCUTS, UI_TEXT } from './content.js';
 import { cardTime, createRoute, fly, leaderTime } from './convoy.js';
 import { createDodger } from './dodge.js';
 import { createHamsterMotion } from './hamster-motion.js';
@@ -339,7 +340,7 @@ const queueButton = document.getElementById('qk');
 const queueLabel = document.getElementById('ql');
 queueButton.onclick = () => {
   queueTarget = queueTarget >= 8 ? 0 : queueTarget + 1;
-  queueLabel.textContent = queueTarget >= 8 ? '贴完了，再来一遍' : '贴出下一张';
+  queueLabel.textContent = queueTarget >= 8 ? UI_TEXT.queueReset : UI_TEXT.queueNext;
 };
 
 initLayoutDemo(mode => {
@@ -362,8 +363,22 @@ filterButtons.forEach(button => {
 const lockButton = document.getElementById('lk');
 lockButton.onclick = () => {
   lockTarget = 1 - lockTarget;
-  lockButton.textContent = lockTarget ? '打开' : '锁上';
+  lockButton.textContent = lockTarget ? UI_TEXT.unlock : UI_TEXT.lock;
 };
+
+if (SITE_CONFIG.macDownloadUrl) {
+  document.querySelectorAll('[data-mac-download]').forEach(el => {
+    el.setAttribute('href', SITE_CONFIG.macDownloadUrl);
+  });
+}
+if (SITE_CONFIG.creemCheckoutUrl) {
+  document.querySelectorAll('[data-creem-buy]').forEach(el => {
+    el.setAttribute('href', SITE_CONFIG.creemCheckoutUrl);
+    el.setAttribute('target', '_blank');
+    el.setAttribute('rel', 'noopener');
+    el.textContent = UI_TEXT.buyNow;
+  });
+}
 
 const shortcutList = document.getElementById('kl');
 const osButtons = [...document.querySelectorAll('#os .k')];

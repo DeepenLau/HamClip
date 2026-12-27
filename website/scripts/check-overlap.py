@@ -38,7 +38,7 @@ CHROME_ARGS = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']
 
 # Every card corner is projected with the same camera the page uses.
 STATIC_JS = r"""async () => {
- const m = await import('./js/main.js');
+ const m = await import('/js/main.js');
  await m.ready;
  const raf = () => new Promise(r => requestAnimationFrame(r));
  const pins = [...document.querySelectorAll('.pin')];
@@ -123,13 +123,13 @@ STATIC_JS = r"""async () => {
 }"""
 
 LIVE_JS = r"""async () => {
- const m = await import('./js/main.js');
+ const m = await import('/js/main.js');
  await m.ready;
  const log = { frames: 0, bad: 0, max: 0, where: {}, ft: [] };
  window.__overlapLog = log;
  let last = performance.now();
  const txt = [...document.querySelectorAll(
-   '.copy h1,.copy h2,.copy .p,.facts p,.kl span,.kl kbd,pre,.btn,.k,.key,footer a')];
+   '.copy h1,.copy h2,.copy .p,.copy .dl-meta,.facts p,.plan-name,.plan-badge,.plan-price strong,.plan-price span,.plan-list li,.kl span,.kl kbd,pre,.btn,.k,.key,footer a')];
  const inside = (q, x, y) => {
    let s = 0;
    for (let i = 0; i < 4; i++) {
@@ -257,11 +257,11 @@ def check_static(browser, url, width, height, scheme):
 def check_live(browser, url, width, height, scheme, step, shots):
     page, errors = open_page(browser, width, height, scheme, reduced=False)
     page.goto(url)
-    page.evaluate("async () => { const m = await import('./js/main.js'); await m.ready; }")
+    page.evaluate("async () => { const m = await import('/js/main.js'); await m.ready; }")
     page.wait_for_timeout(2200)
     page.evaluate(LIVE_JS)
     page.mouse.move(width * 0.6, height * 0.5)
-    end = page.evaluate("async () => { const m = await import('./js/main.js'); const t = m.sectionTops(); return t[t.length-1]; }")
+    end = page.evaluate("async () => { const m = await import('/js/main.js'); const t = m.sectionTops(); return t[t.length-1]; }")
     steps = int(end / (height * step)) + 2
     for k in range(steps):
         page.mouse.wheel(0, height * step)
@@ -287,7 +287,7 @@ def check_nogl(browser, url, width, height, scheme):
     page.add_init_script(NO_WEBGL2_JS)
     page.goto(url)
     state = page.evaluate("""async () => {
-      const m = await import('./js/main.js');
+      const m = await import('/js/main.js');
       await m.ready;
       const os = [...document.querySelectorAll('#os .k')];
       os[1].click();
@@ -340,7 +340,7 @@ def check_lost(browser, url, width, height, scheme):
     page, errors = open_page(browser, width, height, scheme, reduced=True)
     page.goto(url)
     page.evaluate("""async () => {
-      const m = await import('./js/main.js');
+      const m = await import('/js/main.js');
       await m.ready;
       m.setTime(4);
       const copy = document.querySelector('#priv .copy').getBoundingClientRect();
@@ -407,6 +407,7 @@ def main() -> int:
     parser.add_argument('--step', type=float, default=0.2, help='live scroll step, in viewport heights')
     parser.add_argument('--jobs', type=int, default=4, help='browsers at once, at most 4')
     parser.add_argument('--shots', type=Path, help='write live screenshots to this folder')
+    parser.add_argument('--path', default='', help='relative path under website/ to check (e.g. en/)')
     args = parser.parse_args()
 
     scheme = 'dark' if args.dark else 'light'
@@ -414,7 +415,8 @@ def main() -> int:
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
 
-    httpd, url = serve(SITE)
+    httpd, base_url = serve(SITE)
+    url = base_url + args.path.lstrip('/')
     modes = ['static', 'live'] if args.mode == 'all' else [args.mode]
     jobs = [(m, url, w, h, scheme, args.step, args.shots) for m in modes for w, h in sizes]
     if args.mode == 'all':

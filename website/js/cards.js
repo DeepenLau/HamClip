@@ -2,10 +2,11 @@
 // 4x4 atlas the renderer samples. Sizes and colour rules come from internal/ui
 // (tone.go, card_view.go).
 
+import { IS_EN } from './content.js';
 import { drawSleeping } from './hamster.js';
 
 // app key -> [display name, accent colour]
-const APPS = {
+const APPS_ZH = {
   chat: ['聊天', '#C2185B'],
   edit: ['编辑器', '#6B4FD8'],
   photo: ['照片', '#2E9E63'],
@@ -17,8 +18,22 @@ const APPS = {
   mail: ['邮件', '#1B7FC4'],
 };
 
+const APPS_EN = {
+  chat: ['Chat', '#C2185B'],
+  edit: ['Editor', '#6B4FD8'],
+  photo: ['Photos', '#2E9E63'],
+  web: ['Browser', '#2F6FE4'],
+  term: ['Terminal', '#2A3AA8'],
+  note: ['Notes', '#C98A00'],
+  drop: ['Color', '#7A4FD0'],
+  file: ['Files', '#1E8FE0'],
+  mail: ['Mail', '#1B7FC4'],
+};
+
+const APPS = IS_EN ? APPS_EN : APPS_ZH;
+
 // The 15 cards the atlas holds. Tile 15 is the card back, drawn by buildAtlas.
-export const CARDS = [
+const CARDS_ZH = [
   { app: 'chat', k: 'text', t: '周五 18:00 前确认方案', ago: '1 分钟前' },
   { app: 'photo', k: 'image', src: 'noon', m: '1440 × 900', ago: '4 分钟前' },
   { app: 'drop', k: 'color', t: '#12B981', m: '18, 185, 129', ago: '9 分钟前' },
@@ -35,6 +50,26 @@ export const CARDS = [
   { app: 'term', k: 'code', t: 'git log --oneline\nmain..HEAD', ago: '昨天' },
   { app: 'chat', k: 'text', t: '收到，我看完今天回复你。', ago: '昨天' },
 ];
+
+const CARDS_EN = [
+  { app: 'chat', k: 'text', t: 'Confirm the plan by Fri 18:00', ago: '1m ago' },
+  { app: 'photo', k: 'image', src: 'noon', m: '1440 × 900', ago: '4m ago' },
+  { app: 'drop', k: 'color', t: '#12B981', m: '18, 185, 129', ago: '9m ago' },
+  { app: 'edit', k: 'code', t: 'func Select(i int) {\n  if i < 0 {\n    return\n  }\n  r.selected = i\n}', ago: '12m ago' },
+  { app: 'web', k: 'link', h: 'SQLite FTS5 Extension', t: 'sqlite.org/fts5.html', m: 'sqlite.org', ago: '22m ago' },
+  { app: 'photo', k: 'image', src: 'sunset', m: '1440 × 900', ago: '31m ago' },
+  { app: 'note', k: 'text', t: '5555-0142', ago: '47m ago' },
+  { app: 'drop', k: 'color', t: '#F0A31C', m: '240, 163, 28', ago: '1h ago' },
+  { app: 'photo', k: 'image', src: 'receipt', m: '720 × 560', ago: '2h ago', ocr: 'Total' },
+  { app: 'file', k: 'link', h: 'Proposal-Dec.pdf', t: 'Documents/Clients', m: '1 file', ago: '2h ago' },
+  { app: 'mail', k: 'text', t: 'The quote holds until month end if confirmed by Friday.', ago: '3h ago' },
+  { app: 'drop', k: 'color', t: '#1296DB', m: '18, 150, 219', ago: '5h ago' },
+  { app: 'photo', k: 'image', src: 'night', m: '1440 × 900', ago: 'Yesterday' },
+  { app: 'term', k: 'code', t: 'git log --oneline\nmain..HEAD', ago: 'Yesterday' },
+  { app: 'chat', k: 'text', t: 'Got it, I will reply today after reading.', ago: 'Yesterday' },
+];
+
+export const CARDS = IS_EN ? CARDS_EN : CARDS_ZH;
 
 // Which card each of the 96 instances shows. Repeating a 23-long sequence over
 // 96 instances keeps neighbours from pairing up the same way twice.
@@ -202,7 +237,7 @@ export function drawCard(ctx, card, size, images, options = {}) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#596270';
   ctx.font = `400 ${12.5 * u}px ${UI_FONT}`;
-  ctx.fillText(card.m || [...card.t].length + ' 个字符', 15 * u, size - 19 * u);
+  ctx.fillText(card.m || [...card.t].length + (IS_EN ? ' chars' : ' 个字符'), 15 * u, size - 19 * u);
   ctx.restore();
 }
 

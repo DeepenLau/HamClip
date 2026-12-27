@@ -342,6 +342,36 @@ export const SCREENS = [
     }),
   },
   {
+    id: 'pricing',
+    room: { desktop: 0.80, mobile: 0.68 },
+    // A calm ring of cards parked to the right of the pricing plans on desktop,
+    // or floating high above the plans on mobile.
+    formation(i, s) {
+      const ring = i % 24;
+      const layer = Math.floor(i / 24);
+      const a = (ring / 24) * Math.PI * 2 + s.time * 0.14 + layer * 0.28;
+      const radius = (s.mobile ? 0.96 : 1.54 * s.scaleFit) + layer * 0.15;
+      const x = Math.cos(a) * radius;
+      const y = Math.sin(a) * radius * (s.mobile ? 0.40 : 0.72);
+      const z = -0.9 - layer * 0.48 + Math.sin(a * 2) * 0.16;
+      const group = quatMultiply(
+        quatX(0.32 + s.tiltY * 0.10),
+        quatY(-0.34 + s.tiltX * 0.22),
+      );
+      const offset = s.mobile
+        ? [0, 2.58, -1.6]
+        : [s.halfWidth * 0.63, 0.18, -0.8];
+      const r = tilt([x, y, z], quatZ(a - Math.PI / 2), group, offset, s.mobile ? 0.34 : 0.58 * s.scaleFit);
+      return { ...r, s: r.s * 0.80, sh: layer === 0 ? 0.5 : 0, dim: 0.18 + layer * 0.10 };
+    },
+    // Inside the ring on desktop; tucked high on the right on mobile.
+    hamster: s => ({
+      p: s.mobile ? [1.14, 2.16, 0.5] : [s.halfWidth * 0.63, 0.20, 1.4],
+      s: s.mobile ? 0.80 : 1.90 * s.scaleFit,
+      cheeks: 1.04,
+    }),
+  },
+  {
     id: 'get',
     room: { desktop: 0.80, mobile: 0.52 },
     // The hero knot again, turned to face the other way.

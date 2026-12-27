@@ -17,28 +17,36 @@ python3 -m http.server 8000
 ## Layout
 
 ```
-index.html   markup and all the copy, plus a tiny inline script in <head> that
-             picks the theme before first paint so dark visitors see no flash
-css/site.css the whole stylesheet
-js/hamster.js  the app icon's hamster as flat layers; the card backs use it too
-js/convoy.js   the flight between screens: the hamster leads, the cards follow
+index.html         Chinese homepage (marketing site + #pricing + legal footer)
+privacy.html       Chinese Privacy Policy
+terms.html         Chinese Terms of Service
+refund.html        Chinese Refund Policy
+en/index.html      English homepage sharing the same CSS, JS, images and font
+en/privacy.html    English Privacy Policy
+en/terms.html      English Terms of Service
+en/refund.html     English Refund Policy
+css/site.css       Main marketing site stylesheet
+css/legal.css      Legal document stylesheet (shares the same palette & dark mode)
+js/config.js       Central pricing, support email, download and Creem checkout URLs
+js/hamster.js      the app icon's hamster as flat layers; the card backs use it too
+js/convoy.js       the flight between screens: the hamster leads, the cards follow
 js/hamster-motion.js  its movement: springs for the eyes, head, cheeks and ears
-js/content.js  the shortcut table and the search filters
-js/cards.js    the clipboard cards: content, 2D drawing, and the texture atlas
-js/math.js     quaternion and camera helpers
-js/screens.js  one entry per <section>: its id, its card formation, how much
-               room its copy may take, and where the hamster is. Add or reorder a section here and in
-               index.html together, in the same order.
-js/layout.js   viewport metrics, text fitting, section tops, the flat fallback,
-               the text boxes the cards dodge, scroll progress
-js/dodge.js    projects a card to the screen and keeps it off the copy
-js/renderer.js WebGL2 setup, shaders, the instanced cards and the hamster among
-               them. Knows nothing about the page.
-js/theme.js    the dark/light switch (localStorage key `hamclip-theme`)
-js/main.js     interaction state, the frame loop, and the wiring
-img/           the four card photos and the app icon
-fonts/         hamclip-sans.woff2, a subset of Noto Sans SC, with its OFL licence
-scripts/       the two checks below
+js/content.js      bilingual shortcuts, filters, layout demo copy and UI labels
+js/cards.js        the clipboard cards: bilingual content, 2D drawing, and the texture atlas
+js/math.js         quaternion and camera helpers
+js/screens.js      one entry per <section>: its id, its card formation, how much
+                   room its copy may take, and where the hamster is. Add or reorder a section here and in
+                   both index.html and en/index.html together, in the same order.
+js/layout.js       viewport metrics, text fitting, section tops, the flat fallback,
+                   the text boxes the cards dodge, scroll progress
+js/dodge.js        projects a card to the screen and keeps it off the copy
+js/renderer.js     WebGL2 setup, shaders, the instanced cards and the hamster among
+                   them. Knows nothing about the page.
+js/theme.js        the dark/light switch (localStorage key `hamclip-theme`)
+js/main.js         interaction state, the frame loop, and the wiring
+img/               the four card photos and the app icon
+fonts/             hamclip-sans.woff2, a subset of Noto Sans SC, with its OFL licence
+scripts/           the two checks below
 ```
 
 Without WebGL2 the scene never starts: the canvas is hidden, the page falls back
@@ -106,8 +114,9 @@ cd website
 npx wrangler deploy
 ```
 
-## Download links
+## Download & checkout links
 
-The macOS button in the `#get` section opens the public link of the external
-TestFlight group. The Windows entry is a plain "Coming soon" label until there is
-a build to link to.
+`js/config.js` holds `macDownloadUrl`, `testflightUrl`, `creemCheckoutUrl`, and `supportEmail`.
+Once you publish a signed macOS `.dmg` release or create a live Creem product checkout link,
+update `js/config.js` and redeploy; buttons with `data-mac-download` and `data-creem-buy`
+wire up automatically on both `/` and `/en/`.

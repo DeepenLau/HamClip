@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HamClip — Everything you copy, one shortcut away</title>
+<meta name="description" content="HamClip is a local-first clipboard manager for macOS and Windows. Pure Go, zero cgo, local SQLite storage. Free 7-day trial, then $9.9 one-time for up to 3 devices.">
+<link rel="canonical" href="https://hamclip.deepen.dev/en/">
+<link rel="alternate" hreflang="zh-CN" href="https://hamclip.deepen.dev/">
+<link rel="alternate" hreflang="en" href="https://hamclip.deepen.dev/en/">
+<link rel="alternate" hreflang="x-default" href="https://hamclip.deepen.dev/en/">
+<meta name="theme-color" content="#1F55E8">
+<link rel="icon" href="../img/icon.png">
+<script>
+/* Runs before the stylesheet paints so a dark visitor never sees a light flash. */
+(()=>{try{const s=localStorage.getItem('hamclip-theme');const d=s?s==='dark':matchMedia('(prefers-color-scheme:dark)').matches;if(d)document.documentElement.dataset.theme='dark'}catch{}})();
+</script>
+<link rel="stylesheet" href="../css/site.css">
+</head><body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<nav data-tone="blue">
+  <b><img src="../img/icon.png" alt="">HamClip</b>
+  <a href="#layout">Layout</a>
+  <a href="#queue">Queue</a>
+  <a href="#find">Search</a>
+  <a href="#priv">Privacy</a>
+  <a href="#keys">Shortcuts</a>
+  <a href="#pricing">Pricing</a>
+  <a href="#get">Download</a>
+  <a class="lang-btn" href="../" lang="zh-CN" hreflang="zh-CN" aria-label="切换到简体中文">中文</a>
+  <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle light and dark theme" aria-pressed="false">
+    <svg class="ic-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.8A5.7 5.7 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3Z"/></svg>
+    <svg class="ic-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>
+    <span id="themeLbl">Dark</span>
+  </button>
+</nav>
+<section id="hero" data-tone="blue"><div class="pin hero"><div class="copy"><h1>Everything you copy,<br>one shortcut away</h1><p class="p">A local-first clipboard manager for macOS and Windows. Keep text, images, links, files, and colors within reach. Free 7-day trial, then $9.9 once.</p><div class="row"><a class="btn" href="#get" style="text-decoration:none">Download 7-Day Trial</a><a class="btn o" href="#pricing" style="text-decoration:none">Pricing · $9.9</a></div></div></div></section>
+<section id="paste" data-tone="sky"><div class="pin t split"><div class="copy"><h2>One shortcut,<br>all in a row</h2></div><div class="bar" aria-hidden="true"><span>Search…</span><span><b>Clipboard History</b></span><span><i style="--d:#12b981"></i>Snippets</span><span><i style="--d:#1296db"></i>Commands</span><span><i style="--d:#e58a1f"></i>Colors</span></div><div class="copy"><p class="p">Press ⇧⌘V on macOS or Ctrl+Shift+V on Windows. The panel rises without taking focus from your app. Hit Return to paste at your cursor, or pick the first nine by number.</p></div></div></section>
+<section id="layout" data-tone="cream"><div class="pin layout-pin"><div class="copy"><h2>Bottom dock,<br>or right beside<br>your cursor</h2><p class="p" id="layoutCopy">Docks along the bottom edge with wide cards, or switches to a vertical panel beside your text caret with three styles to choose from.</p><div class="row" id="layoutModes" role="group" aria-label="Switch panel layout and vertical styles"></div><div class="row layout-anchors" id="layoutAnchors" role="group" aria-label="Switch vertical anchor position"></div></div><div class="layout-stage" id="layoutStage" aria-label="Live horizontal and vertical layout preview"></div></div></section>
+<section id="queue" data-tone="blue"><div class="pin r"><div class="copy"><h2>Line them up,<br>paste in order</h2><p class="p">Open the paste queue and copy everything you need in one pass. Press your normal paste shortcut to drop the next clip, reorder items, or paste the whole queue at once.</p><button class="key" id="qk">⌘V<small id="ql">Paste next</small></button></div></div></section>
+<section id="find" data-tone="sky"><div class="pin"><div class="copy"><h2>Type a word,<br>find the clip</h2><p class="p">Full-text search covers English and CJK, plus offline OCR for text inside images. Filter by type, source app, date, or collection.</p><div class="row" id="fl"></div></div></div></section>
+<section id="lock" data-tone="night"><div class="pin r"><div class="copy"><h2>Lock a collection,<br>keep it out of sight</h2><p class="p">Place private clips in a locked collection so they stay hidden from the panel and search until unlocked with Touch ID, Windows Hello, or your system password. Locking hides clips; it is not disk encryption.</p><div class="row"><button class="btn" id="lk">Lock</button></div></div></div></section>
+<section id="priv" data-tone="cream"><div class="pin"><div class="copy copy-wide"><h2>Your whole stack<br>stays on this machine</h2><div class="facts"><p><b>No account, no cloud, no telemetry</b>History lives in a local SQLite database, kept for one month by default, unencrypted.</p><p><b>Network only for previews, updates &amp; activation</b>Link title fetching can be turned off. Website builds check updates and validate your license key once on activation.</p><p><b>Passwords skipped by default</b>Content marked confidential by password managers is never recorded, and you can exclude any app.</p><p><b>Hidden during screen sharing</b>Excluded from screenshots and screen recordings by default.</p></div></div></div></section>
+<section id="keys" data-tone="sky"><div class="pin"><div class="copy copy-full"><h2>Keyboard first</h2><div class="row" id="os"><button class="k" aria-pressed="true">macOS</button><button class="k" aria-pressed="false">Windows</button></div><div class="kl" id="kl"></div></div></div></section>
+<section id="pricing" data-tone="cream"><div class="pin"><div class="copy copy-wide"><h2>Try free for 7 days.<br>Buy once for $9.9.</h2><p class="p">No subscription and no account. One-time license covers up to 3 devices across macOS and Windows, all v1.x updates, and a 14-day full refund.</p><div class="plans"><div class="plan"><div class="plan-top"><span class="plan-name">7-Day Free Trial</span></div><div class="plan-price"><strong>$0</strong><span>/ 7 days</span></div><ul class="plan-list"><li>Full capture, direct paste, paste queue &amp; OCR</li><li>No account or credit card required</li><li>Existing history stays readable &amp; searchable after expiry</li></ul></div><div class="plan is-plus"><div class="plan-top"><span class="plan-name">HamClip Plus</span><span class="plan-badge">One-time</span></div><div class="plan-price"><strong>$9.9</strong><span>/ USD once</span></div><ul class="plan-list"><li>Up to 3 devices across macOS &amp; Windows</li><li>All v1.x updates &amp; offline-verified license key</li><li>14-day no-questions-asked full refund</li></ul></div></div><div class="row"><a class="btn" href="#get" style="text-decoration:none">Download 7-Day Trial</a><a class="btn o" data-creem-buy href="./refund.html" style="text-decoration:none">License &amp; Refund Terms</a></div><p class="dl-meta">Payments, taxes, and invoices are handled by Creem (Merchant of Record), supporting cards, Apple Pay, and Alipay. Support: <a href="mailto:support@deepen.dev">support@deepen.dev</a>.</p></div></div></section>
+<section id="get" data-tone="blue"><div class="pin"><div class="copy"><h2>Download HamClip.<br>Start in seconds.</h2><p class="p">Requires macOS 14 or later. Start your 7-day free trial right away, then unlock permanently for $9.9 (up to 3 devices). Windows 10/11 coming soon.</p>
+<div class="row"><a class="btn" data-mac-download href="https://github.com/DeepenLau/HamClip/releases" style="text-decoration:none">Download for macOS</a><a class="btn o" href="https://testflight.apple.com/join/SgCCxzg9" style="text-decoration:none">macOS via TestFlight</a><span class="btn o soon">Windows Coming Soon</span></div>
+<p class="dl-meta">$9.9 one-time · Up to 3 devices · 14-day full refund · Support: <a href="mailto:support@deepen.dev">support@deepen.dev</a></p>
+<footer><a href="./privacy.html">Privacy Policy</a><a href="./terms.html">Terms of Service</a><a href="./refund.html">Refund Policy</a><a href="mailto:support@deepen.dev">support@deepen.dev</a><a href="https://github.com/DeepenLau/HamClip">GitHub</a><a href="https://github.com/DeepenLau/HamClip/releases">Releases</a></footer></div></div></section>
+<script type="module" src="../js/main.js"></script>
+</body></html>

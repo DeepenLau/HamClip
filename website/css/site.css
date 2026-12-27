@@ -32,16 +32,18 @@ nav img{width:34px;border-radius:7px}
 nav a{padding:0 13px;min-height:44px;display:flex;align-items:center;text-decoration:none;font-size:16px;color:var(--fg);transition:color .2s}
 nav a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:6px}
 
-.theme-btn{
+.lang-btn,.theme-btn{
   all:unset;box-sizing:border-box;cursor:pointer;margin-left:10px;
   display:inline-flex;align-items:center;gap:7px;
   min-height:38px;padding:0 14px;border-radius:19px;
   background:var(--wash);box-shadow:inset 0 0 0 1px var(--line);color:var(--fg);font-size:14px;font-weight:600;
-  white-space:nowrap;transition:background .2s,color .2s,box-shadow .2s,transform .12s;
+  white-space:nowrap;text-decoration:none;transition:background .2s,color .2s,box-shadow .2s,transform .12s;
 }
-.theme-btn:hover{background:var(--line)}
-.theme-btn:active{transform:scale(.96)}
-.theme-btn:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.lang-btn:hover,.theme-btn:hover{background:var(--line);text-decoration:none}
+.lang-btn:active,.theme-btn:active{transform:scale(.96)}
+.lang-btn:focus-visible,.theme-btn:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+nav a.lang-btn{min-height:38px;padding:0 13px;font-size:14px}
+nav a.lang-btn:hover{text-decoration:none}
 .theme-btn svg{width:15px;height:15px;flex:none}
 .theme-btn .ic-sun{display:none}
 :root[data-theme="dark"] .theme-btn .ic-sun{display:block}
@@ -62,7 +64,10 @@ section{height:140svh}section:last-of-type{height:100svh}
 .copy-full{width:100%;max-width:none}
 h1,h2{font-weight:900;line-height:1.08;word-break:keep-all;letter-spacing:-0.015em;color:var(--fg);transition:color .3s}
 h1{font-size:clamp(46px,6.8vw,124px)}h2{font-size:clamp(34px,4.9vw,86px)}
+html[lang=en] h1{font-size:clamp(40px,5.6vw,104px)}
+html[lang=en] h2{font-size:clamp(30px,4.3vw,74px)}
 #paste h2{font-size:clamp(32px,min(4.6vw,6.8vh),82px)}
+html[lang=en] #paste h2{font-size:clamp(28px,min(4.0vw,6.0vh),70px)}
 .p{max-width:27em;margin-top:20px;text-wrap:pretty;color:var(--mut);transition:color .3s}
 .r{padding-left:calc(100% - var(--gut) - min(32rem,45vw))}.t{justify-content:flex-start}
 .r .copy{max-width:100%}
@@ -94,6 +99,38 @@ kbd{font:600 18px/1 -apple-system,"Segoe UI",sans-serif;letter-spacing:.05em;whi
 
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:20px 42px;max-width:740px;margin-top:30px;color:var(--mut);transition:color .3s}
 .facts b{display:block;font-weight:900;font-size:20px;color:var(--fg);margin-bottom:4px;transition:color .3s}
+
+#pricing h2{font-size:clamp(32px,min(4.5vw,6.4vh),78px)}
+#pricing .p{max-width:34em;margin-top:14px}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:740px;margin-top:22px}
+.plan{
+  padding:18px 20px;border-radius:18px;background:var(--wash);
+  box-shadow:inset 0 0 0 1px var(--line);
+  display:flex;flex-direction:column;gap:8px;
+}
+.plan.is-plus{box-shadow:inset 0 0 0 2px var(--accent)}
+.plan-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.plan-name{font-size:17px;font-weight:900;color:var(--fg)}
+.plan-badge{
+  padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;
+  background:var(--accent);color:var(--on-accent);white-space:nowrap;
+}
+.plan-price{display:flex;align-items:baseline;gap:8px;margin-top:2px}
+.plan-price strong{font-size:clamp(26px,2.4vw,34px);font-weight:900;line-height:1.1;color:var(--fg)}
+.plan-price span{font-size:14px;font-weight:600;color:var(--mut)}
+.plan-list{
+  margin:2px 0 0;padding:0;list-style:none;
+  display:flex;flex-direction:column;gap:4px;
+  font-size:14.5px;line-height:1.5;color:var(--mut);
+}
+.plan-list li{position:relative;padding-left:14px}
+.plan-list li::before{
+  content:"";position:absolute;left:0;top:.62em;width:5px;height:5px;
+  border-radius:50%;background:var(--accent);
+}
+#pricing .row{margin-top:18px}
+#pricing .dl-meta{margin-top:14px}
+#pricing .dl-meta a,#get .dl-meta a{text-decoration:underline;text-underline-offset:4px}
 
 .dl-meta{margin-top:22px;font-size:15px;color:var(--mut);max-width:34em;line-height:1.65}
 
@@ -306,15 +343,34 @@ footer a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:5
 .ld-srow:focus-visible,.ld-aslim:focus-visible,.ld-vcard:focus-visible{outline:2px solid #1F55E8;outline-offset:1px}
 .flat .pin.layout-pin{align-items:center}
 
+@media(min-width:861px) and (max-width:1120px){
+  nav a{padding:0 9px;font-size:15px}
+  nav a.lang-btn{padding:0 11px;font-size:13.5px}
+}
 @media(max-width:860px){
   nav a{display:none}
-  .theme-btn{min-height:44px;padding:0 15px}
+  nav a.lang-btn{display:inline-flex;min-height:44px;padding:0 14px;margin-left:8px}
+  .theme-btn{min-height:44px;padding:0 15px;margin-left:8px}
   .pin{padding-bottom:26px}
   .r{padding-left:var(--gut)}#get footer{margin-top:14px}#get .btn{min-height:46px;padding:0 18px}#get .dl-meta{display:none}
   .copy,.copy-wide{max-width:100%}
-  .kl,.facts{grid-template-columns:1fr}.kl div:nth-child(n+8){display:none}.kl div{min-height:44px}
+  .kl,.facts,.plans{grid-template-columns:1fr}.kl div:nth-child(n+8){display:none}.kl div{min-height:44px}
+  #pricing h2{font-size:clamp(26px,7.6vw,38px)}
+  #pricing .p{margin-top:8px;font-size:14.5px;line-height:1.5}
+  .plans{gap:10px;margin-top:12px}
+  .plan{padding:12px 14px;border-radius:14px;gap:5px}
+  .plan-name{font-size:15.5px}
+  .plan-price strong{font-size:24px}
+  .plan-price span{font-size:13px}
+  .plan-list{font-size:13.5px;line-height:1.4;gap:2px}
+  #pricing .row{margin-top:12px}
+  #pricing .btn{min-height:44px;padding:0 18px;font-size:15px}
+  #pricing .dl-meta{margin-top:10px;font-size:13px;line-height:1.45}
   .p{font-size:16px;line-height:1.65}.bar span:nth-child(n+3){display:none}
   .key{width:160px;height:110px;font-size:42px}.facts{gap:14px}h1{font-size:13.6vw}
+  html[lang=en] h1{font-size:clamp(34px,10.2vw,52px)}
+  html[lang=en] h2{font-size:clamp(26px,7.8vw,40px)}
+  html[lang=en] #keys h2{max-width:62%}
 
   .pin.layout-pin{flex-direction:column;justify-content:flex-end;align-items:stretch;gap:12px}
   #layout .copy{flex:none;max-width:100%}
@@ -351,6 +407,8 @@ footer a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:5
   #layout .p{display:none}
   #layout h2{font-size:24px}
   .ld-aslim:nth-child(n+4),.ld-srow:nth-child(n+4){display:none}
+  #pricing .p,#pricing .dl-meta{display:none}
+  .plan{padding:10px 12px}
 }
 @media(min-width:861px) and (max-height:840px){
   .kl{margin-top:16px;gap:0 clamp(24px,4vw,64px)}.kl div{min-height:40px}#os{margin-top:14px}#os .k{min-height:44px}kbd{padding:6px 10px;font-size:16px}#keys h2{font-size:clamp(32px,6.4vh,60px)}
@@ -359,6 +417,13 @@ footer a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:5
   #layout .row{margin-top:14px}
   #layout .layout-anchors{margin-top:8px}
   .layout-stage{height:min(340px,47vh)}
+  #pricing h2{font-size:clamp(30px,5.2vh,56px)}
+  #pricing .p{margin-top:10px;font-size:15.5px;line-height:1.55}
+  .plans{gap:12px;margin-top:14px}
+  .plan{padding:14px 16px;gap:6px}
+  .plan-list{font-size:13.5px;line-height:1.45}
+  #pricing .row{margin-top:14px}
+  #pricing .dl-meta{margin-top:10px;font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
