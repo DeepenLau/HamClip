@@ -1,148 +1,247 @@
 <div align="center">
 
+<img src="website/img/icon.png" width="96" height="96" alt="HamClip app icon" />
+
 # HamClip
 
 **Everything you copy, one shortcut away.**<br>
-An open-source clipboard manager that keeps your history on your own computer.
+A local-first, open-source clipboard manager built in pure Go.
 
-[![TestFlight: macOS beta](https://img.shields.io/badge/TestFlight-macOS%20beta-0D96F6.svg)](https://testflight.apple.com/join/SgCCxzg9)
-![Windows: coming soon](https://img.shields.io/badge/Windows-coming%20soon-lightgrey.svg)
-[![License: GPLv3 / Commercial](https://img.shields.io/badge/license-GPLv3%20%2F%20Commercial-blue.svg)](LICENSE)
+[English](README.md) · [简体中文](README.zh-CN.md)
 
-**English** · [简体中文](README.zh-CN.md)
+<p>
+  <a href="https://testflight.apple.com/join/SgCCxzg9"><img src="https://img.shields.io/badge/TestFlight-macOS%20Beta-2563EB?style=flat-square&logo=apple&logoColor=white" alt="TestFlight macOS Beta" /></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-1E293B?style=flat-square" alt="macOS 14+" />
+  <img src="https://img.shields.io/badge/Windows-Coming%20Soon-64748B?style=flat-square" alt="Windows Coming Soon" />
+  <img src="https://img.shields.io/badge/Go-Pure%20Go%20%C2%B7%20Zero%20CGO-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Pure Go Zero CGO" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3%20%2F%20Commercial-0F766E?style=flat-square" alt="License GPLv3 / Commercial" /></a>
+</p>
 
-[**Try the macOS beta**](https://testflight.apple.com/join/SgCCxzg9) · [Website](https://hamclip.deepen.dev) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#privacy) · [Build from source](#build-from-source)
+<p>
+  <a href="https://testflight.apple.com/join/SgCCxzg9"><strong>Try macOS Beta</strong></a> ·
+  <a href="https://hamclip.deepen.dev">Website</a> ·
+  <a href="#layouts">Layouts</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#editions">Editions</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#build-from-source">Build from Source</a>
+</p>
+
+<br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-  <img alt="The HamClip panel: a row of cards with copied text, code, an image, a link and a color" src="docs/images/panel-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png" />
+  <img src="docs/images/panel-light.png" alt="HamClip panel showing copied text, code, image, link, and color cards" width="900" />
 </picture>
+
+<p><sub>Press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>V</kbd> to summon your history as a bottom card strip or a vertical list. Pick a card to paste directly without stealing focus.</sub></p>
 
 </div>
 
-Press `⇧⌘V` and what you copied appears as a row of cards at the bottom of the screen. Pick a card, and HamClip pastes it into the app you were using. That app keeps its focus the whole time.
+---
 
 > [!NOTE]
-> **Open source and official distribution:** HamClip's core source code is public on GitHub under [GPLv3 with commercial dual licensing](LICENSE). You can audit the code and build an unrestricted copy from source at any time. Official prebuilt installers distributed on [hamclip.deepen.dev](https://hamclip.deepen.dev) and GitHub Releases are commercial builds with Developer ID signing, Apple notarization, built-in signed updates, a 7-day free trial, and a $9.9 one-time purchase (up to 3 personal macOS/Windows devices, 14-day refund via `support@deepen.dev`). The Mac App Store edition is sold separately through Apple StoreKit. Paid entitlements do not transfer between the website/GitHub Releases edition and the Mac App Store edition, though both macOS editions share your local clipboard history.
+> HamClip's core source code is public under [GNU GPLv3 with commercial dual licensing](LICENSE). Building from this repository gives you the full app for free with no paywall or account. Official signed prebuilt builds on [hamclip.deepen.dev](https://hamclip.deepen.dev), GitHub Releases, and the Mac App Store fund ongoing development.
+
+## Editions
+
+| Edition | Price | Signing & Updates | Details |
+| :--- | :--- | :--- | :--- |
+| **Build from Source**<br><sub>This repository</sub> | **Free** | Self-built, no built-in updater | Full unrestricted app under GPLv3, zero network license checks |
+| **Website / GitHub Releases**<br><sub>Official direct build</sub> | **7-day free trial**<br>$9.9 one-time | Developer ID signed & Apple notarized, built-in signed updates | Up to 3 personal macOS/Windows devices, all v1.x updates, offline license verification after activation, 14-day full refund (`support@deepen.dev`) |
+| **Mac App Store**<br><sub>Official store build</sub> | **Sold separately**<br>via Apple StoreKit | Signed and updated by Apple | Free macOS beta currently available on TestFlight |
+
+> Paid entitlements do not transfer between the Website / GitHub Releases edition and the Mac App Store edition. Both macOS editions share your local clipboard history.
+
+## Layouts
+
+Switch between the bottom horizontal strip and three vertical modes tailored to cursor-adjacent pasting and dense browsing.
+
+<table>
+  <tr>
+    <td width="27%" align="center" valign="bottom">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-vertical-cards-dark.png" />
+        <img src="docs/images/panel-vertical-cards-light.png" alt="HamClip vertical Cards layout" />
+      </picture>
+      <p><strong>Cards</strong><br><sub>Full-detail vertical stack</sub></p>
+    </td>
+    <td width="47%" align="center" valign="bottom">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-vertical-split-dark.png" />
+        <img src="docs/images/panel-vertical-split-light.png" alt="HamClip vertical Split layout with live preview pane" />
+      </picture>
+      <p><strong>Split</strong><br><sub>Dense list beside a live preview</sub></p>
+    </td>
+    <td width="26%" align="center" valign="bottom">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-vertical-accordion-dark.png" />
+        <img src="docs/images/panel-vertical-accordion-light.png" alt="HamClip vertical Accordion layout" />
+      </picture>
+      <p><strong>Accordion</strong><br><sub>Slim rows, focused clip expands</sub></p>
+    </td>
+  </tr>
+</table>
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Fast Pasting</h3>
+      <ul>
+        <li><strong>Paste directly.</strong> Press <kbd>Return</kbd> for the selected card, or <kbd>⌘</kbd> <kbd>1</kbd> through <kbd>⌘</kbd> <kbd>9</kbd> for the first nine, with formatting kept or stripped.</li>
+        <li><strong>Paste queue.</strong> Line up several clips and paste them one by one with your normal paste shortcut, or paste the whole queue at once.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Instant Search</h3>
+      <ul>
+        <li><strong>Six content types.</strong> Text, rich text, links, images, files, and colors. History defaults to 30 days and scales from one day to forever.</li>
+        <li><strong>CJK full-text search &amp; OCR.</strong> SQLite FTS5 search handles Chinese, Japanese, and Korean, filters by type/app/date/collection, and searches text inside images locally.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Clean Organization</h3>
+      <ul>
+        <li><strong>Collections.</strong> Pin snippets you reuse. Collections stay intact when history is cleared or expires.</li>
+        <li><strong>Locked collections.</strong> Hide sensitive collections until unlocked with Touch ID, Windows Hello, or your password.</li>
+        <li><strong>Quick preview &amp; edit.</strong> Press <kbd>Space</kbd> to inspect any clip, edit text inline, or rotate an image.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Flexible Layout &amp; Native Feel</h3>
+      <ul>
+        <li><strong>Horizontal &amp; vertical modes.</strong> Use a bottom horizontal strip or switch to vertical layout with <strong>Cards</strong>, <strong>Split</strong>, or <strong>Accordion</strong> styles.</li>
+        <li><strong>System integration.</strong> Drag cards into other apps, use the macOS Share menu, or automate with macOS Shortcuts.</li>
+        <li><strong>Native polish.</strong> GPU-rendered UI with Light/Dark appearance, English/Simplified Chinese, and custom shortcuts.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png" />
+        <img src="docs/images/settings-light.png" alt="HamClip General settings with live horizontal preview" />
+      </picture>
+      <p><sub>General settings with live horizontal preview</sub></p>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-layout-dark.png" />
+        <img src="docs/images/settings-layout-light.png" alt="HamClip Layout settings with live vertical Split preview" />
+      </picture>
+      <p><sub>Layout settings with live cursor-side vertical preview</sub></p>
+    </td>
+  </tr>
+</table>
 
 ## Install
 
-**macOS 14 or later.** The beta is free on TestFlight.
+### macOS 14 or later (TestFlight beta)
 
 1. Install Apple's [TestFlight](https://apps.apple.com/app/testflight/id899247664) from the App Store.
-2. Open the [HamClip beta](https://testflight.apple.com/join/SgCCxzg9) and choose **Install**.
-3. Copy something, then press `⇧⌘V`.
+2. Open the [HamClip beta](https://testflight.apple.com/join/SgCCxzg9) and click **Install**.
+3. Copy anything, then press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>V</kbd>.
 
-The first time you choose a card, HamClip asks for permission to paste for you. Without it, choosing a card only copies it to the clipboard.
+The first time you paste a card, HamClip asks for macOS paste permission. Without it, picking a card copies it to your clipboard instead.
 
 <details>
-<summary>Where macOS keeps that permission</summary>
+<summary>Where macOS keeps the paste permission</summary>
 
-Open **System Settings**, then **Privacy & Security**. The name of the list depends on your version of macOS:
+<br />
 
-| macOS | List |
-|---|---|
+Open **System Settings** > **Privacy & Security**. The list name depends on your macOS version:
+
+| macOS | Permission list |
+| :--- | :--- |
 | 14 to 26 | **Accessibility** |
 | 27 | **Device Control and Data Access** |
 | 27.3 and later | **System & App Protection Override** |
 
-To always copy without pasting, turn off **Paste Directly** in the HamClip settings.
+To always copy without auto-pasting, turn off **Paste Directly** in HamClip Settings.
 
 </details>
 
-**Windows 10 or 11.** Coming soon. The Windows version compiles, but nobody has tested it on a real machine yet. You can [build it from source](#build-from-source).
+### Windows 10 or 11
 
-## Features
-
-**Paste**
-
-- **Paste directly.** Press `Return` for the selected card, or a number for one of the first nine. Keep the formatting or drop it.
-- **Paste queue.** Line up several clips, then press the normal paste key once for each. You can reorder them or paste them all at once.
-
-**Find**
-
-- **Every kind of content.** History holds text, rich text, links, images, files and colors. It goes back a month by default, and you can keep it from one day to forever.
-- **Full-text search.** It handles Chinese, Japanese and Korean, and filters by type, source app, date and collection.
-- **Text in images.** Search finds an image by the words in it, and you can turn those words into a new clip.
-
-**Organize**
-
-- **Collections.** Keep the snippets you reuse. They stay when history is cleared or expires.
-- **Locked collections.** Hide a collection until you unlock it with Touch ID, Windows Hello or your password.
-- **Preview and edit.** Press `Space` to look at a clip, then edit its text or rotate an image.
-
-**Fit in**
-
-- **Works with other apps.** Drag cards out, send them through the macOS share menu, or use the actions in the Shortcuts app.
-- **Looks at home.** Light and dark appearance, English and Simplified Chinese, and shortcuts you can change.
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-  <img alt="The settings window, with a live preview above the options" src="docs/images/settings-light.png" width="720">
-</picture>
-</div>
+Coming soon. The Windows binary compiles with zero CGO, and awaits real-hardware QA. You can [build it from source](#build-from-source) today.
 
 ## Keyboard shortcuts
 
 | Action | macOS | Windows |
-|---|---|---|
-| Show or hide the panel \* | `⇧⌘V` | `Ctrl+Shift+V` |
-| Paste the selected card | `Return` | `Enter` |
-| Paste as plain text \* | `⇧Return` | `Shift+Enter` |
-| Paste one of the first nine cards \* | `⌘1` – `⌘9` | `Ctrl+1` – `Ctrl+9` |
-| Open or close the paste queue \* | `⇧⌘C` | `Ctrl+Shift+C` |
-| Search | `⌘F` | `Ctrl+F` |
-| Preview | `Space` | `Space` |
+| :--- | :--- | :--- |
+| Show or hide panel \* | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>V</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd> |
+| Paste selected card | <kbd>Return</kbd> | <kbd>Enter</kbd> |
+| Paste as plain text \* | <kbd>⇧</kbd> <kbd>Return</kbd> | <kbd>Shift</kbd> <kbd>Enter</kbd> |
+| Quick paste first nine \* | <kbd>⌘</kbd> <kbd>1</kbd> .. <kbd>⌘</kbd> <kbd>9</kbd> | <kbd>Ctrl</kbd> <kbd>1</kbd> .. <kbd>Ctrl</kbd> <kbd>9</kbd> |
+| Toggle paste queue \* | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd> |
+| Search | <kbd>⌘</kbd> <kbd>F</kbd> | <kbd>Ctrl</kbd> <kbd>F</kbd> |
+| Preview | <kbd>Space</kbd> | <kbd>Space</kbd> |
 
 <details>
-<summary>All other shortcuts</summary>
+<summary>Show all other shortcuts</summary>
+
+<br />
 
 | Action | macOS | Windows |
-|---|---|---|
-| Paste the next queued clip | `⌘V` | `Ctrl+V` |
-| Paste the whole queue | `⌃⌥⌘V` | `Ctrl+Alt+Shift+V` |
-| Copy without pasting | `⌘C` | `Ctrl+C` |
-| Previous or next collection \* | `⌘←` / `⌘→` | `Ctrl+←` / `Ctrl+→` |
-| Extend the selection | `⇧←` / `⇧→` | `Shift+←` / `Shift+→` |
-| Edit | `⌘E` | `Ctrl+E` |
-| Rename | `⌘R` | `Ctrl+R` |
-| New text clip | `⌘N` | `Ctrl+N` |
-| Open a link or file | `⌘O` | `Ctrl+O` |
-| Lock collections now | `⇧⌘L` | `Ctrl+Shift+L` |
-| Delete, undo | `Delete`, `⌘Z` | `Delete`, `Ctrl+Z` |
+| :--- | :--- | :--- |
+| Paste next queued clip | <kbd>⌘</kbd> <kbd>V</kbd> | <kbd>Ctrl</kbd> <kbd>V</kbd> |
+| Paste entire queue | <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>V</kbd> | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>V</kbd> |
+| Copy without pasting | <kbd>⌘</kbd> <kbd>C</kbd> | <kbd>Ctrl</kbd> <kbd>C</kbd> |
+| Previous / next collection \* | <kbd>⌘</kbd> <kbd>←</kbd> / <kbd>⌘</kbd> <kbd>→</kbd> | <kbd>Ctrl</kbd> <kbd>←</kbd> / <kbd>Ctrl</kbd> <kbd>→</kbd> |
+| Extend selection | <kbd>⇧</kbd> <kbd>←</kbd> / <kbd>⇧</kbd> <kbd>→</kbd> | <kbd>Shift</kbd> <kbd>←</kbd> / <kbd>Shift</kbd> <kbd>→</kbd> |
+| Edit clip | <kbd>⌘</kbd> <kbd>E</kbd> | <kbd>Ctrl</kbd> <kbd>E</kbd> |
+| Rename clip | <kbd>⌘</kbd> <kbd>R</kbd> | <kbd>Ctrl</kbd> <kbd>R</kbd> |
+| New text clip | <kbd>⌘</kbd> <kbd>N</kbd> | <kbd>Ctrl</kbd> <kbd>N</kbd> |
+| Open link or file | <kbd>⌘</kbd> <kbd>O</kbd> | <kbd>Ctrl</kbd> <kbd>O</kbd> |
+| Lock collections now | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>L</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> |
+| Delete / undo | <kbd>Delete</kbd> / <kbd>⌘</kbd> <kbd>Z</kbd> | <kbd>Delete</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd> |
 
 </details>
 
-\* You can change these in Settings, and set one more that pauses recording.
+<sub>\* Customizable in Settings. You can also bind a shortcut to pause or resume recording.</sub>
 
 ## Privacy
 
-- **Your history stays on your computer.** There is no account, no telemetry and no sync.
-- **Network requests are minimal.** HamClip fetches titles and images for links you copy, and checks for updates; you can turn off each one. Official website and Windows commercial builds also make a one-time request when you activate or remove a license key, and then verify your license offline with zero daily network calls. Source builds and the Mac App Store edition make no license-server calls, and App Store or TestFlight builds leave updates to Apple.
-- **Passwords are skipped.** HamClip does not record content that password managers mark as confidential or temporary. You can also exclude any app.
-- **Screen sharing does not show the panel.** It stays out of screenshots and recordings too, unless you allow it.
-- **Text recognition runs on your computer.** It uses what macOS and Windows have built in.
+- **Local-only history.** No account, no telemetry, and no cloud upload.
+- **Minimal network activity.** Link metadata previews and update checks can each be turned off. Official Website and Windows commercial builds contact the license server only when activating or removing a device, then verify offline with zero daily network calls. Source builds and the Mac App Store edition never call a license server, and App Store or TestFlight builds leave updates to Apple.
+- **Passwords skipped automatically.** Content marked confidential or transient by password managers is never stored, and you can ignore any app.
+- **Hidden from screen sharing.** The panel stays out of screenshots and recordings unless you explicitly allow it.
+- **On-device OCR.** Image text recognition runs locally using built-in macOS and Windows APIs.
 
 > [!IMPORTANT]
-> The history is a SQLite database, and it is not encrypted. Locking a collection hides it from the panel, search and Shortcuts, but anyone who can read the database file can read its clips. Signed builds on macOS 15 and later keep the file where other apps cannot read it. Unsigned builds, macOS 14 and Windows do not have this protection.
+> History is stored in an unencrypted SQLite database. Locking a collection hides it from the panel, search, and Shortcuts, but any process that can read the database file can read its rows. Signed builds on macOS 15+ keep the database inside an App Group container protected from other apps; unsigned builds, macOS 14, and Windows do not have this OS-level container protection.
 
 ## Build from source
 
-You need [Go](https://go.dev/dl/) 1.27.3 or later. You do not need a C compiler.
+Requires [Go](https://go.dev/dl/) 1.27.3 or later. Personal source builds need **no C compiler, no Apple Developer account, and no paid signing certificate**.
 
-**macOS**
+### macOS
 
 ```bash
 git clone https://github.com/DeepenLau/HamClip.git
 cd HamClip
 ./scripts/release-macos.sh --unsigned
+codesign --force --deep --sign - dist/macos/HamClip.app
 open dist/macos
 ```
 
-Drag `HamClip.app` to Applications and open it. macOS ties the paste permission to the app's signature, so you have to grant it again after each unsigned build. The actions for the Shortcuts app need a full Xcode installation. Without it, the script prints a warning and leaves them out.
+Drag `HamClip.app` into `/Applications` and open it. The ad-hoc `codesign` command lets Apple Silicon Macs launch the unsigned universal binary. Because macOS ties paste permission to the app signature, you need to re-grant it after each unsigned rebuild. macOS Shortcuts actions require full Xcode; without Xcode, the script warns and skips them.
 
-**Windows**
+To run directly without packaging an `.app`:
+
+```bash
+CGO_ENABLED=0 go run ./cmd/hamclip
+```
+
+### Windows
 
 ```powershell
 git clone https://github.com/DeepenLau/HamClip.git
@@ -152,50 +251,57 @@ go build -ldflags "-H=windowsgui" -o HamClip.exe ./cmd/hamclip
 .\HamClip.exe
 ```
 
-## Development
+> Redistributing modified binaries to others requires complying with GPLv3 in [LICENSE](LICENSE) and replacing the app name, bundle ID, icon, and signing certificates per [TRADEMARKS.md](TRADEMARKS.md).
 
-HamClip is written in pure Go without cgo. The interface is drawn on the GPU by [MyGo](https://github.com/egoist/mygo), and storage uses [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) with FTS5.
+## Architecture & development
+
+HamClip is written in pure Go (`CGO_ENABLED=0`), rendered on the GPU with [MyGo](https://github.com/egoist/mygo), and backed by [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) with FTS5.
 
 ```bash
 export CGO_ENABLED=0
-go run ./cmd/hamclip   # run from source
-go test ./...            # run the tests
-go vet ./...
-GOOS=windows go build -o /dev/null ./cmd/hamclip   # check the Windows build
+go run ./cmd/hamclip                               # Run from source
+go test ./...                                      # Run unit tests
+go vet ./...                                       # Static analysis
+GOOS=windows go build -o /dev/null ./cmd/hamclip   # Verify Windows cross-compile
 ```
 
-Only one copy of HamClip can run at a time, so quit the installed one first. Set `HAMCLIP_DATA_DIR` to a scratch folder to keep your real history out of testing.
+Only one copy of HamClip runs at a time, so quit any installed instance first. Set `HAMCLIP_DATA_DIR` to a temporary folder to test without touching your real history.
 
-| Path | Contents |
-|---|---|
+<details>
+<summary>Repository layout</summary>
+
+<br />
+
+| Path | Responsibility |
+| :--- | :--- |
 | `cmd/hamclip` | Community entry point (runs unrestricted) |
-| `pkg/hamclip` | Neutral extension facade (`Options` and hooks; zero-value defaults run unrestricted) |
-| `internal/domain` | Core types and state logic, with no UI dependency |
-| `internal/storage` | SQLite, search index and file storage, with no UI dependency |
-| `internal/app` | Clipboard recording, pasting, link previews and settings |
-| `internal/platform` | macOS and Windows system calls |
-| `internal/ui` | Panel, settings, onboarding and translations |
-| `packaging` | macOS entitlements and the Swift library for the Shortcuts actions |
-| `scripts` | Release, local install and benchmark scripts |
-| `website` | The website at hamclip.deepen.dev |
+| `pkg/hamclip` | Neutral extension facade (`Options` and capability hooks; zero-value defaults run unrestricted) |
+| `internal/domain` | Core domain models, classifier, and panel state logic (zero UI dependency) |
+| `internal/storage` | SQLite WAL store, CJK FTS5 index, and blob store (zero UI dependency) |
+| `internal/app` | Clipboard capture, paste service, link previews, OCR, and settings |
+| `internal/platform` | Thin macOS and Windows OS adapters |
+| `internal/ui` | GPU panel, layouts, settings, onboarding, and localization |
+| `packaging` | macOS entitlements, icons, and Shortcuts Swift library |
+| `scripts` | Build, release, local install, and benchmark scripts |
+| `website` | Product website at `hamclip.deepen.dev` |
 
-The [technical design](docs/tech-design-p0.md) is written in Chinese.
+See the [technical design doc](docs/tech-design-p0.md) (in Chinese) for schema and architecture details.
+
+</details>
 
 ## Roadmap
 
 - First stable macOS release
-- Testing on real Windows hardware
-- Optional sync between Macs through your own iCloud, off until you turn it on
+- Real-hardware Windows 10/11 verification
+- Optional Mac-to-Mac sync through your own iCloud (off by default)
+- Future iOS companion app (Windows stays single-device with no sync)
 
-An iOS app may follow later. The Windows version stays on one computer, without sync.
+## Contributing & security
 
-## Contributing
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. External pull requests require agreeing to the Contributor License Agreement (CLA).
+- Report security issues privately via [GitHub Security Advisories](https://github.com/DeepenLau/HamClip/security/advisories/new) instead of opening a public issue.
 
-Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. External pull requests require signing the Contributor License Agreement (CLA) in [CONTRIBUTING.md](CONTRIBUTING.md) before merge.
+## License & trademarks
 
-To report a security problem, use the [private report form](https://github.com/DeepenLau/HamClip/security/advisories/new) instead of an issue.
-
-## License and trademarks
-
-- Source code: [GNU GPLv3 + Commercial Dual License](LICENSE)
-- Brand name and original artwork: [TRADEMARKS.md](TRADEMARKS.md)
+- **Source code:** [GNU GPLv3 + Commercial Dual License](LICENSE)
+- **Brand name & original artwork:** [TRADEMARKS.md](TRADEMARKS.md)
