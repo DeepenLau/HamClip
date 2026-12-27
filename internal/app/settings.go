@@ -192,7 +192,8 @@ type Settings struct {
 	ShowDuringScreenSharing bool           `json:"show_during_screen_sharing"`
 	FetchLinkPreviews       bool           `json:"fetch_link_previews"`
 
-	AutoCheckUpdates bool `json:"auto_check_updates"`
+	AutoCheckUpdates          bool   `json:"auto_check_updates"`
+	LastNotifiedUpdateVersion string `json:"last_notified_update_version,omitempty"`
 }
 
 func DefaultSettings() Settings {
@@ -279,6 +280,7 @@ func (s *Settings) Normalize() {
 	}
 
 	s.IgnoredApps = normalizeAppIDs(s.IgnoredApps)
+	s.LastNotifiedUpdateVersion = strings.TrimSpace(s.LastNotifiedUpdateVersion)
 }
 
 func (s Settings) Clone() Settings {

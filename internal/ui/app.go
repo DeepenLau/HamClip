@@ -250,6 +250,9 @@ func RunWithOptions(opts Options) error {
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		a.cleanup()
 	})
+	if !a.storeManaged {
+		a.registerUpdateNotificationHandler()
+	}
 	mygo.App.WhenReady(a.onReady)
 
 	err = mygo.App.Run()
@@ -352,6 +355,12 @@ func (a *hamClipApp) currentLang() i18n.Lang {
 	choice := app.LocaleAuto
 	if a.settings != nil {
 		choice = a.settings.Get().Locale
+	}
+	switch choice {
+	case app.LocaleZhHans:
+		return i18n.LangZhHans
+	case app.LocaleEn:
+		return i18n.LangEn
 	}
 	return i18n.Resolve(string(choice), mygo.App.Locale())
 }
@@ -633,15 +642,19 @@ func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 	}
 	a.trayPauseItem = pauseItem
 
-	items := []*mygo.MenuItem{
-		{
+	var items []*mygo.MenuItem
+	if updateItem := a.trayUpdateMenuItem(lang); updateItem != nil {
+		items = append(items, updateItem, mygo.Separator())
+	}
+	items = append(items,
+		&mygo.MenuItem{
 			Label:       i18n.T(lang, i18n.KeyTrayShow),
 			Accelerator: toggleAcc,
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.dispatch(domain.ActionSummon{})
 			},
 		},
-		{
+		&mygo.MenuItem{
 			Label:       queueMenuLabel(lang, a.queue.clips.IsOpen()),
 			Accelerator: strings.TrimSpace(settings.PasteQueueShortcut),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -650,7 +663,7 @@ func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 		},
 		pauseItem,
 		mygo.Separator(),
-	}
+	)
 	if a.ext.TrayAction != nil && a.ext.TrayAction.Label != nil {
 		if label := strings.TrimSpace(a.ext.TrayAction.Label(string(lang))); label != "" {
 			onClick := a.ext.TrayAction.OnClick
@@ -688,6 +701,13 @@ func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 		&mygo.MenuItem{Role: mygo.RoleQuit},
 	)
 	return mygo.NewMenu(items)
+}
+
+func (a *hamClipApp) refreshTrayMenu() {
+	if a.settings == nil {
+		return
+	}
+	a.rebuildTrayMenu(a.settings.Get())
 }
 
 func (a *hamClipApp) rebuildTrayMenu(settings app.Settings) {

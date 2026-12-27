@@ -794,6 +794,8 @@ func (v *settingsView) versionControl(_ settingsRow, _ string) {
 		text = i18n.T(v.lang, i18n.KeySettingsCheckingUpdates)
 	case st.UpdateError != "":
 		text, color = st.UpdateError, v.colors.Bad
+	case st.UpdateAvailableVersion != "":
+		text = i18n.Tf(v.lang, i18n.KeySettingsUpdateAvailable, st.UpdateAvailableVersion)
 	}
 	if text != "" {
 		text = " · " + text

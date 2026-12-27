@@ -29,8 +29,11 @@ Options:
   --sign                        Codesign HamClip.app and DMG (default mode)
   --notarize                    Codesign, submit to notarytool --wait, staple, and spctl --assess
   --release-base-url <url>      Base download URL for update manifests
-  --update-feed <url>           MyGo update feed URL embedded via -ldflags (or HAMCLIP_UPDATE_FEED)
-  --update-public-key <base64>  Ed25519 public key embedded via -ldflags (or HAMCLIP_UPDATE_PUBLIC_KEY)
+  --update-feed <url>           MyGo update feed URL embedded via -ldflags (or HAMCLIP_UPDATE_FEED;
+                                default for direct builds: https://github.com/DeepenLau/HamClip/releases/latest/download/update-darwin-{arch}.json)
+  --update-public-key <base64>  Ed25519 public key embedded via -ldflags (or HAMCLIP_UPDATE_PUBLIC_KEY;
+                                required for --sign / --notarize unless --disable-updates is passed)
+  --disable-updates             Explicitly opt out of embedding auto-update metadata in --sign / --notarize builds
   --notes <markdown>            Release notes string for update manifests
   --notes-file <path>           Path to Markdown release notes file
   --update-key-file <path>      Ed25519 private key file (or set HAMCLIP_UPDATE_SIGNING_KEY)
@@ -54,12 +57,17 @@ except Exception:
 PY
 }
 
+DEFAULT_UPDATE_FEED="https://github.com/DeepenLau/HamClip/releases/latest/download/update-darwin-{arch}.json"
+
 VERSION=""
 OUT_DIR="dist/macos"
 MODE="sign"
 RELEASE_BASE_URL=""
 UPDATE_FEED="${HAMCLIP_UPDATE_FEED:-}"
 UPDATE_PUBLIC_KEY="${HAMCLIP_UPDATE_PUBLIC_KEY:-}"
+UPDATE_FEED_CLI=0
+UPDATE_PUBLIC_KEY_CLI=0
+DISABLE_UPDATES=0
 NOTES=""
 NOTES_FILE=""
 UPDATE_KEY_FILE=""
@@ -104,11 +112,17 @@ while [[ $# -gt 0 ]]; do
       ;;
     --update-feed)
       UPDATE_FEED="${2:?--update-feed requires a value}"
+      UPDATE_FEED_CLI=1
       shift 2
       ;;
     --update-public-key)
       UPDATE_PUBLIC_KEY="${2:?--update-public-key requires a value}"
+      UPDATE_PUBLIC_KEY_CLI=1
       shift 2
+      ;;
+    --disable-updates)
+      DISABLE_UPDATES=1
+      shift
       ;;
     --notes)
       NOTES="${2:?--notes requires a value}"
@@ -134,16 +148,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ ( -n "$UPDATE_FEED" && -z "$UPDATE_PUBLIC_KEY" ) || ( -z "$UPDATE_FEED" && -n "$UPDATE_PUBLIC_KEY" ) ]]; then
-  echo "error: --update-feed (HAMCLIP_UPDATE_FEED) and --update-public-key (HAMCLIP_UPDATE_PUBLIC_KEY) must both be set together" >&2
-  exit 1
-fi
-
 if [[ "$MODE" == "app-store" ]]; then
-  if [[ -n "$UPDATE_FEED" ]]; then
-    echo "error: the Mac App Store edition must not update itself; drop --update-feed" >&2
+  if [[ "$UPDATE_FEED_CLI" == 1 || "$UPDATE_PUBLIC_KEY_CLI" == 1 ]]; then
+    echo "error: the Mac App Store edition must not update itself; drop --update-feed / --update-public-key" >&2
     exit 1
   fi
+  UPDATE_FEED=""
+  UPDATE_PUBLIC_KEY=""
   STORE_PLIST="
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>
@@ -151,6 +162,35 @@ if [[ "$MODE" == "app-store" ]]; then
   <true/>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>"
+elif [[ "$DISABLE_UPDATES" == 1 ]]; then
+  if [[ "$UPDATE_FEED_CLI" == 1 || "$UPDATE_PUBLIC_KEY_CLI" == 1 ]]; then
+    echo "error: --disable-updates cannot be combined with --update-feed or --update-public-key" >&2
+    exit 1
+  fi
+  UPDATE_FEED=""
+  UPDATE_PUBLIC_KEY=""
+elif [[ "$MODE" == "sign" || "$MODE" == "notarize" ]]; then
+  if [[ -z "$UPDATE_FEED" ]]; then
+    UPDATE_FEED="$DEFAULT_UPDATE_FEED"
+  fi
+  if [[ -z "$UPDATE_PUBLIC_KEY" ]]; then
+    cat >&2 <<EOF
+error: --${MODE} requires an auto-update public key so official direct builds do not ship with updates disabled.
+
+Provide --update-public-key <base64> or set HAMCLIP_UPDATE_PUBLIC_KEY
+(default feed: ${DEFAULT_UPDATE_FEED}).
+
+To intentionally build without auto-updates, pass --disable-updates.
+EOF
+    exit 1
+  fi
+else
+  if [[ -n "$UPDATE_PUBLIC_KEY" && -z "$UPDATE_FEED" ]]; then
+    UPDATE_FEED="$DEFAULT_UPDATE_FEED"
+  elif [[ -n "$UPDATE_FEED" && -z "$UPDATE_PUBLIC_KEY" ]]; then
+    echo "error: --update-feed (HAMCLIP_UPDATE_FEED) requires --update-public-key (HAMCLIP_UPDATE_PUBLIC_KEY)" >&2
+    exit 1
+  fi
 fi
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
@@ -412,28 +452,32 @@ echo "[6/6] Computing SHA256SUMS.txt and emitting update manifests"
   shasum -a 256 "$DMG_NAME" "$TAR_NAME" > SHA256SUMS.txt
 )
 
-MANIFEST_ARGS=()
-if [[ -n "$NOTES" ]]; then
-  MANIFEST_ARGS+=(--notes "$NOTES")
-fi
-if [[ -n "$NOTES_FILE" ]]; then
-  MANIFEST_ARGS+=(--notes-file "$NOTES_FILE")
-fi
-if [[ -n "$UPDATE_KEY_FILE" ]]; then
-  MANIFEST_ARGS+=(--key-file "$UPDATE_KEY_FILE")
-elif [[ "$MODE" == "unsigned" && -z "${HAMCLIP_UPDATE_SIGNING_KEY:-}" ]]; then
-  MANIFEST_ARGS+=(--unsigned)
-fi
+if [[ "$DISABLE_UPDATES" == 1 && -z "$UPDATE_KEY_FILE" && -z "${HAMCLIP_UPDATE_SIGNING_KEY:-}" ]]; then
+  echo "Skipping update manifests (--disable-updates)"
+else
+  MANIFEST_ARGS=()
+  if [[ -n "$NOTES" ]]; then
+    MANIFEST_ARGS+=(--notes "$NOTES")
+  fi
+  if [[ -n "$NOTES_FILE" ]]; then
+    MANIFEST_ARGS+=(--notes-file "$NOTES_FILE")
+  fi
+  if [[ -n "$UPDATE_KEY_FILE" ]]; then
+    MANIFEST_ARGS+=(--key-file "$UPDATE_KEY_FILE")
+  elif [[ "$MODE" == "unsigned" && -z "${HAMCLIP_UPDATE_SIGNING_KEY:-}" ]]; then
+    MANIFEST_ARGS+=(--unsigned)
+  fi
 
-DOWNLOAD_URL="${RELEASE_BASE_URL}/${TAR_NAME}"
-for arch in arm64 amd64; do
-  go run ./scripts/update_manifest.go \
-    --version "$VERSION" \
-    --file "$TAR_PATH" \
-    --url "$DOWNLOAD_URL" \
-    --out "${OUT_DIR_ABS}/update-darwin-${arch}.json" \
-    ${MANIFEST_ARGS[@]+"${MANIFEST_ARGS[@]}"}
-done
+  DOWNLOAD_URL="${RELEASE_BASE_URL}/${TAR_NAME}"
+  for arch in arm64 amd64; do
+    go run ./scripts/update_manifest.go \
+      --version "$VERSION" \
+      --file "$TAR_PATH" \
+      --url "$DOWNLOAD_URL" \
+      --out "${OUT_DIR_ABS}/update-darwin-${arch}.json" \
+      ${MANIFEST_ARGS[@]+"${MANIFEST_ARGS[@]}"}
+  done
+fi
 
 echo ""
 echo "macOS release artifacts ready in ${OUT_DIR_ABS}:"

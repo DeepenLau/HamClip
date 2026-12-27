@@ -6,6 +6,7 @@ param(
     [string]$ReleaseBaseUrl = "",
     [string]$UpdateFeed = "",
     [string]$UpdatePublicKey = "",
+    [switch]$DisableUpdates,
     [string]$Notes = "",
     [string]$NotesFile = "",
     [string]$UpdateKeyFile = "",
@@ -37,17 +38,40 @@ try {
     }
     $ReleaseBaseUrl = $ReleaseBaseUrl.TrimEnd("/")
 
+    $DefaultUpdateFeed = "https://github.com/DeepenLau/HamClip/releases/latest/download/update-windows-{arch}.json"
+    $cliHasFeed = -not [string]::IsNullOrWhiteSpace($UpdateFeed)
+    $cliHasKey = -not [string]::IsNullOrWhiteSpace($UpdatePublicKey)
+
     if ([string]::IsNullOrWhiteSpace($UpdateFeed) -and -not [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_FEED)) {
         $UpdateFeed = $env:HAMCLIP_UPDATE_FEED
     }
     if ([string]::IsNullOrWhiteSpace($UpdatePublicKey) -and -not [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_PUBLIC_KEY)) {
         $UpdatePublicKey = $env:HAMCLIP_UPDATE_PUBLIC_KEY
     }
+
+    if ($DisableUpdates) {
+        if ($cliHasFeed -or $cliHasKey) {
+            throw "-DisableUpdates cannot be combined with -UpdateFeed or -UpdatePublicKey."
+        }
+        $UpdateFeed = ""
+        $UpdatePublicKey = ""
+    } elseif ($Sign) {
+        if ([string]::IsNullOrWhiteSpace($UpdateFeed)) {
+            $UpdateFeed = $DefaultUpdateFeed
+        }
+        if ([string]::IsNullOrWhiteSpace($UpdatePublicKey)) {
+            throw "-Sign requires an auto-update public key so official direct builds do not ship with updates disabled. Pass -UpdatePublicKey <base64> or set HAMCLIP_UPDATE_PUBLIC_KEY (default feed: $DefaultUpdateFeed). To intentionally build without auto-updates, pass -DisableUpdates."
+        }
+    } else {
+        if (-not [string]::IsNullOrWhiteSpace($UpdatePublicKey) -and [string]::IsNullOrWhiteSpace($UpdateFeed)) {
+            $UpdateFeed = $DefaultUpdateFeed
+        } elseif (-not [string]::IsNullOrWhiteSpace($UpdateFeed) -and [string]::IsNullOrWhiteSpace($UpdatePublicKey)) {
+            throw "-UpdateFeed (HAMCLIP_UPDATE_FEED) requires -UpdatePublicKey (HAMCLIP_UPDATE_PUBLIC_KEY)."
+        }
+    }
+
     $hasFeed = -not [string]::IsNullOrWhiteSpace($UpdateFeed)
     $hasKey = -not [string]::IsNullOrWhiteSpace($UpdatePublicKey)
-    if ($hasFeed -ne $hasKey) {
-        throw "-UpdateFeed (HAMCLIP_UPDATE_FEED) and -UpdatePublicKey (HAMCLIP_UPDATE_PUBLIC_KEY) must both be set together."
-    }
 
     $TarCmd = Get-Command "tar.exe" -ErrorAction SilentlyContinue
     if (-not $TarCmd) {
@@ -252,35 +276,39 @@ Filename: "{app}\HamClip.exe"; Description: "Launch HamClip"; Flags: nowait post
         }
         Set-Content -Path (Join-Path $OutDirAbs "SHA256SUMS.txt") -Value ($sumLines -join "`n") -Encoding ASCII
 
-        Write-Host "[4/5] Emitting MyGo update manifests"
-        foreach ($arch in $Arches) {
-            $artifactName = $ArchUpdateArtifact[$arch]
-            $artifactPath = Join-Path $OutDirAbs $artifactName
-            $manifestOut = Join-Path $OutDirAbs "update-windows-$arch.json"
-            $downloadUrl = "$ReleaseBaseUrl/$artifactName"
+        if ($DisableUpdates -and [string]::IsNullOrWhiteSpace($UpdateKeyFile) -and [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_SIGNING_KEY)) {
+            Write-Host "[4/5] Skipping update manifests (-DisableUpdates)"
+        } else {
+            Write-Host "[4/5] Emitting MyGo update manifests"
+            foreach ($arch in $Arches) {
+                $artifactName = $ArchUpdateArtifact[$arch]
+                $artifactPath = Join-Path $OutDirAbs $artifactName
+                $manifestOut = Join-Path $OutDirAbs "update-windows-$arch.json"
+                $downloadUrl = "$ReleaseBaseUrl/$artifactName"
 
-            $goArgs = @(
-                "run", "./scripts/update_manifest.go",
-                "--version", $Version,
-                "--file", $artifactPath,
-                "--url", $downloadUrl,
-                "--out", $manifestOut
-            )
-            if (-not [string]::IsNullOrWhiteSpace($Notes)) {
-                $goArgs += @("--notes", $Notes)
-            }
-            if (-not [string]::IsNullOrWhiteSpace($NotesFile)) {
-                $goArgs += @("--notes-file", $NotesFile)
-            }
-            if (-not [string]::IsNullOrWhiteSpace($UpdateKeyFile)) {
-                $goArgs += @("--key-file", $UpdateKeyFile)
-            } elseif ($UnsignedManifest -or ((-not $Sign) -and [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_SIGNING_KEY))) {
-                $goArgs += @("--unsigned")
-            }
+                $goArgs = @(
+                    "run", "./scripts/update_manifest.go",
+                    "--version", $Version,
+                    "--file", $artifactPath,
+                    "--url", $downloadUrl,
+                    "--out", $manifestOut
+                )
+                if (-not [string]::IsNullOrWhiteSpace($Notes)) {
+                    $goArgs += @("--notes", $Notes)
+                }
+                if (-not [string]::IsNullOrWhiteSpace($NotesFile)) {
+                    $goArgs += @("--notes-file", $NotesFile)
+                }
+                if (-not [string]::IsNullOrWhiteSpace($UpdateKeyFile)) {
+                    $goArgs += @("--key-file", $UpdateKeyFile)
+                } elseif ($UnsignedManifest -or ((-not $Sign) -and [string]::IsNullOrWhiteSpace($env:HAMCLIP_UPDATE_SIGNING_KEY))) {
+                    $goArgs += @("--unsigned")
+                }
 
-            & go @goArgs
-            if ($LASTEXITCODE -ne 0) {
-                throw "update_manifest.go failed for windows/$arch (exit $LASTEXITCODE)"
+                & go @goArgs
+                if ($LASTEXITCODE -ne 0) {
+                    throw "update_manifest.go failed for windows/$arch (exit $LASTEXITCODE)"
+                }
             }
         }
 

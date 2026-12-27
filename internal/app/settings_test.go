@@ -125,6 +125,7 @@ func TestSettingsStorePersistAndReload(t *testing.T) {
 		s.QuickPasteModifier = ModShift
 		s.FetchLinkPreviews = false
 		s.ShowDuringScreenSharing = true
+		s.LastNotifiedUpdateVersion = " 1.4.0 "
 		s.IgnoredApps = []domain.AppID{" com.1password.1password ", "COM.1PASSWORD.1PASSWORD", "", "keepassxc.exe"}
 	})
 	if err != nil {
@@ -133,6 +134,9 @@ func TestSettingsStorePersistAndReload(t *testing.T) {
 
 	if len(updated.IgnoredApps) != 2 || updated.IgnoredApps[0] != "com.1password.1password" || updated.IgnoredApps[1] != "keepassxc.exe" {
 		t.Fatalf("IgnoredApps normalized = %v", updated.IgnoredApps)
+	}
+	if updated.LastNotifiedUpdateVersion != "1.4.0" {
+		t.Fatalf("LastNotifiedUpdateVersion = %q, want 1.4.0", updated.LastNotifiedUpdateVersion)
 	}
 
 	reloaded, err := NewSettingsStore(dir)
@@ -145,7 +149,7 @@ func TestSettingsStorePersistAndReload(t *testing.T) {
 		got.ReopenBehavior != ReopenNextPinboard || got.PanelHeight != 420 || got.Locale != LocaleZhHans ||
 		!got.OnboardingCompleted || got.PauseShortcut != "CmdOrCtrl+Shift+P" ||
 		got.PlainTextModifier != ModAlt || got.QuickPasteModifier != ModShift ||
-		got.FetchLinkPreviews || !got.ShowDuringScreenSharing {
+		got.FetchLinkPreviews || !got.ShowDuringScreenSharing || got.LastNotifiedUpdateVersion != "1.4.0" {
 		t.Fatalf("reloaded settings mismatch: %+v", got)
 	}
 

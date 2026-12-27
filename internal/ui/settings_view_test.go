@@ -202,12 +202,12 @@ func TestSettingsAllFiveTabsAndPersistence(t *testing.T) {
 		t.Fatalf("settings after reopening the file:\n got %+v\nwant %+v", got, want)
 	}
 
-	// Every setting but the two the window does not show was changed.
+	// Every setting the window shows was changed.
 	changed, was, is := 0, reflect.ValueOf(before), reflect.ValueOf(want)
 	for i := range was.NumField() {
 		if !reflect.DeepEqual(was.Field(i).Interface(), is.Field(i).Interface()) {
 			changed++
-		} else if name := was.Type().Field(i).Name; name != "PanelHeight" && name != "OnboardingCompleted" && name != "Locale" {
+		} else if name := was.Type().Field(i).Name; name != "PanelHeight" && name != "OnboardingCompleted" && name != "Locale" && name != "LastNotifiedUpdateVersion" {
 			t.Errorf("%s was not exercised", name)
 		}
 	}

@@ -138,11 +138,17 @@ const (
 	KeyButtonClear              Key = "button.clear"
 	KeyButtonAdd                Key = "button.add"
 
-	KeyTrayShow          Key = "tray.show"
-	KeyTraySettings      Key = "tray.settings"
-	KeyTrayOpenAtLogin   Key = "tray.open_at_login"
-	KeyTrayTooltip       Key = "tray.tooltip"
-	KeyTrayTooltipPaused Key = "tray.tooltip_paused"
+	KeyTrayShow                Key = "tray.show"
+	KeyTraySettings            Key = "tray.settings"
+	KeyTrayOpenAtLogin         Key = "tray.open_at_login"
+	KeyTrayTooltip             Key = "tray.tooltip"
+	KeyTrayTooltipPaused       Key = "tray.tooltip_paused"
+	KeyTrayUpdateAvailable     Key = "tray.update_available"
+	KeyTrayUpdateInstalling    Key = "tray.update_installing"
+	KeyTrayUpdateInstallFailed Key = "tray.update_install_failed"
+
+	KeyNotifyUpdateAvailableTitle Key = "notify.update_available.title"
+	KeyNotifyUpdateAvailableBody  Key = "notify.update_available.body"
 
 	KeySettingsTitle               Key = "settings.title"
 	KeySettingsTabGeneral          Key = "settings.tab.general"
@@ -530,11 +536,17 @@ var catalog = map[Lang]map[Key]string{
 		KeyButtonClear:              "Clear",
 		KeyButtonAdd:                "Add",
 
-		KeyTrayShow:          "Show HamClip",
-		KeyTraySettings:      "Settings…",
-		KeyTrayOpenAtLogin:   "Open at Login",
-		KeyTrayTooltip:       "HamClip",
-		KeyTrayTooltipPaused: "HamClip (Paused)",
+		KeyTrayShow:                "Show HamClip",
+		KeyTraySettings:            "Settings…",
+		KeyTrayOpenAtLogin:         "Open at Login",
+		KeyTrayTooltip:             "HamClip",
+		KeyTrayTooltipPaused:       "HamClip (Paused)",
+		KeyTrayUpdateAvailable:     "New Version %s, Install & Relaunch",
+		KeyTrayUpdateInstalling:    "Installing Update…",
+		KeyTrayUpdateInstallFailed: "Update %s Failed, Click to Retry",
+
+		KeyNotifyUpdateAvailableTitle: "HamClip %s Is Available",
+		KeyNotifyUpdateAvailableBody:  "Click to open Settings and install the update.",
 
 		KeySettingsTitle:               "HamClip Settings",
 		KeySettingsTabGeneral:          "General",
@@ -904,11 +916,17 @@ var catalog = map[Lang]map[Key]string{
 		KeyButtonClear:              "清除",
 		KeyButtonAdd:                "添加",
 
-		KeyTrayShow:          "显示 HamClip",
-		KeyTraySettings:      "设置…",
-		KeyTrayOpenAtLogin:   "开机启动",
-		KeyTrayTooltip:       "HamClip",
-		KeyTrayTooltipPaused: "HamClip（已暂停）",
+		KeyTrayShow:                "显示 HamClip",
+		KeyTraySettings:            "设置…",
+		KeyTrayOpenAtLogin:         "开机启动",
+		KeyTrayTooltip:             "HamClip",
+		KeyTrayTooltipPaused:       "HamClip（已暂停）",
+		KeyTrayUpdateAvailable:     "有新版本 %s，安装并重启",
+		KeyTrayUpdateInstalling:    "正在安装更新…",
+		KeyTrayUpdateInstallFailed: "更新 %s 安装失败，点击重试",
+
+		KeyNotifyUpdateAvailableTitle: "HamClip 有新版本 %s",
+		KeyNotifyUpdateAvailableBody:  "点击打开设置并安装更新。",
 
 		KeySettingsTitle:               "HamClip 设置",
 		KeySettingsTabGeneral:          "通用",
