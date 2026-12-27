@@ -153,6 +153,11 @@ export function measureObstacles() {
     });
     const bar = pin.querySelector('.bar');
     if (bar && !metrics.flat) add(obstacles, [bar], 8, false);
+    const stage = pin.querySelector('.layout-stage');
+    if (stage) {
+      add(obstacles, [stage], 16, true);
+      add(textBoxes, [stage], 14, false);
+    }
   });
   textBoxes.push(...obstacles.filter(o => o.push).map(o => ({ ...o, steerOnly: true })));
 }

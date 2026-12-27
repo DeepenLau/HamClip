@@ -147,6 +147,38 @@ export const SCREENS = [
     }),
   },
   {
+    id: 'layout',
+    room: { desktop: 0.78, mobile: 0.44 },
+    // A calm upper-right arc of cards that subtly fans horizontally or stacks
+    // tighter when the visitor toggles the layout preview below.
+    formation(i, s) {
+      const v = s.layoutVertical ?? 1;
+      const band = i % 16;
+      const tier = Math.floor(i / 16);
+      const u = (band - 7.5) / 7.5;
+      const spreadX = (s.mobile ? 1.35 : 2.35 * s.scaleFit) * (1 - v * 0.42);
+      const spreadY = (s.mobile ? 0.22 : 0.38) * (0.45 + v * 0.55);
+      const x = u * spreadX + Math.sin(s.time * 0.6 + i * 0.4) * 0.08;
+      const y = -Math.abs(u) * spreadY + (tier - 2.5) * 0.14;
+      const z = -1.6 - tier * 0.55 - Math.abs(u) * 0.4;
+      const group = quatMultiply(
+        quatX(-0.22 + s.tiltY * 0.08),
+        quatY((-0.24 + v * 0.36) + s.tiltX * 0.16),
+      );
+      const offset = s.mobile
+        ? [-0.55, 2.26, -1.6]
+        : [s.halfWidth * 0.28, 2.15, -1.2];
+      const r = tilt([x, y, z], quatZ(u * (v ? -0.18 : 0.08)), group, offset, s.mobile ? 0.38 : 0.58 * s.scaleFit);
+      return { ...r, s: r.s * 0.78, sh: 0, dim: 0.28 + tier * 0.08 };
+    },
+    // Perches in the open cream sky above the desktop layout stage.
+    hamster: s => ({
+      p: s.mobile ? [0.92, 2.24, 0.6] : [s.halfWidth * 0.56, 2.02, 0.7],
+      s: s.mobile ? 0.88 : 1.66 * s.scaleFit,
+      cheeks: 1,
+    }),
+  },
+  {
     id: 'queue',
     room: { desktop: 0.60, mobile: 0.44 },
     // A fan of queued cards. Everything before scene.queue has already been

@@ -7,6 +7,7 @@ import { cardTime, createRoute, fly, leaderTime } from './convoy.js';
 import { createDodger } from './dodge.js';
 import { createHamsterMotion } from './hamster-motion.js';
 import { EXTENT, buildSheet } from './hamster.js';
+import { initLayoutDemo } from './layout-demo.js';
 import * as layout from './layout.js';
 import {
   CAMERA_Z,
@@ -48,6 +49,8 @@ let tiltX = 0;
 let tiltY = 0;
 let queueTarget = 3;
 let queueEased = 3;
+let layoutVerticalTarget = 1;
+let layoutVerticalEased = 1;
 let lockTarget = 0;
 let lockEased = 0;
 let activeFilter = FILTERS[0][0];
@@ -145,6 +148,7 @@ const scene = {
   tiltX: 0,
   tiltY: 0,
   queue: queueTarget,
+  layoutVertical: layoutVerticalTarget,
   lock: 0,
   wallX: 0,
 };
@@ -220,6 +224,9 @@ function frame(t) {
   else queueEased = Math.min(queueTarget, queueEased + dt * Math.max(1.5, (queueTarget - queueEased) * 2.4));
   // Halfway through a card's trip it is in the hamster's mouth.
   if (Math.floor(queueEased + 0.5) > Math.floor(queueBefore + 0.5)) motion.spit();
+  layoutVerticalEased = reducedMotion
+    ? layoutVerticalTarget
+    : layoutVerticalEased + (layoutVerticalTarget - layoutVerticalEased) * (1 - Math.exp(-dt * 6));
   lockEased = reducedMotion ? lockTarget : lockEased + (lockTarget - lockEased) * (1 - Math.exp(-dt * 4.5));
   const darkTarget = isDark() ? 1 : 0;
   darkAmount = reducedMotion ? darkTarget : darkAmount + (darkTarget - darkAmount) * (1 - Math.exp(-dt * 7.5));
@@ -253,6 +260,7 @@ function frame(t) {
   scene.tiltX = tiltX;
   scene.tiltY = tiltY;
   scene.queue = queueEased;
+  scene.layoutVertical = layoutVerticalEased;
   scene.lock = lockEased;
 
   const seatA = SCREENS[current].hamster(scene);
@@ -333,6 +341,11 @@ queueButton.onclick = () => {
   queueTarget = queueTarget >= 8 ? 0 : queueTarget + 1;
   queueLabel.textContent = queueTarget >= 8 ? '贴完了，再来一遍' : '贴出下一张';
 };
+
+initLayoutDemo(mode => {
+  layoutVerticalTarget = mode === 'horizontal' ? 0 : 1;
+  layout.measureObstacles();
+});
 
 const filterRow = document.getElementById('fl');
 filterRow.innerHTML = FILTERS.map(
