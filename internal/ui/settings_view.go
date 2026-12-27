@@ -91,9 +91,10 @@ type settingsViewHooks struct {
 	SourceApps []domain.SourceApp
 	// Installed is nil where the system's apps cannot be ignored by their
 	// installed ID.
-	Installed *installedApps
-	Bitmaps   *BitmapCache
-	State     *settingsViewState
+	Installed  *installedApps
+	Bitmaps    *BitmapCache
+	State      *settingsViewState
+	ExtSection *SettingsSectionExtension
 
 	OnUpdateSettings func(mutate func(*app.Settings)) error
 	OnApplyShortcut  func(slot shortcutSlot, acc string) error
@@ -168,6 +169,12 @@ func renderSettingsView(c *mygoui.Context, hooks settingsViewHooks) {
 		c: c, hooks: hooks, st: hooks.State, settings: hooks.Settings,
 		lang: resolveViewLang(c, hooks.Settings.Locale), dark: dark, colors: settingsColorsFor(dark),
 	}
+	sections := v.sections()
+	if v.st.Section < 0 {
+		v.st.Section = 0
+	} else if v.st.Section >= len(sections) {
+		v.st.Section = len(sections) - 1
+	}
 	c.Root().Background(settingsSlabColor(c, dark))
 	mygoui.Row(c).Key("settings-root").Fill().AlignItems(mygoui.Stretch).ObserveInput(v.watchPress).Children(func() {
 		v.sidebar()
@@ -197,11 +204,63 @@ type settingsTabMatch struct{}
 // updates reports whether the app updates itself, which a store does for it.
 func (v *settingsView) updates() bool { return v.hooks.OnCheckForUpdates != nil }
 
+func settingsSectionIndex(id string, ext *SettingsSectionExtension) int {
+	for i, s := range settingsSections {
+		if s.Key == id {
+			return i
+		}
+	}
+	if ext != nil && ext.ID == id {
+		return len(settingsSections)
+	}
+	return -1
+}
+
+func (v *settingsView) sections() []settingsSection {
+	if v.hooks.ExtSection == nil || v.hooks.ExtSection.Render == nil {
+		return settingsSections
+	}
+	icon := v.hooks.ExtSection.Icon
+	if icon == nil {
+		icon = slidersIcon
+	}
+	all := make([]settingsSection, 0, len(settingsSections)+1)
+	all = append(all, settingsSections...)
+	all = append(all, settingsSection{
+		Key:  v.hooks.ExtSection.ID,
+		Icon: icon,
+	})
+	return all
+}
+
+func (v *settingsView) isExternalSection(section settingsSection) bool {
+	return v.hooks.ExtSection != nil && section.Key == v.hooks.ExtSection.ID
+}
+
 func (v *settingsView) sectionTitle(section settingsSection) string {
+	if v.isExternalSection(section) {
+		if v.hooks.ExtSection.Title != nil {
+			return v.hooks.ExtSection.Title(string(v.lang))
+		}
+		return section.Key
+	}
 	if section.Title == i18n.KeySettingsTabData && !v.updates() {
 		return i18n.T(v.lang, i18n.KeySettingsTabDataOnly)
 	}
 	return i18n.T(v.lang, section.Title)
+}
+
+func (v *settingsView) sectionState(section settingsSection) string {
+	if v.isExternalSection(section) {
+		if v.hooks.ExtSection.State != nil {
+			return v.hooks.ExtSection.State(string(v.lang))
+		}
+		return ""
+	}
+	if section.State == nil {
+		return ""
+	}
+	return section.State(v.settings, v.lang, v.hooks.GOOS)
 }
 
 func (v *settingsView) sidebar() {
@@ -210,18 +269,22 @@ func (v *settingsView) sidebar() {
 	if v.hooks.GOOS != "darwin" {
 		top = 14
 	}
+	sections := v.sections()
 	mygoui.Column(c).Key("settings-sidebar").Width(settingsSidebarWidth).FillHeight().Shrink(0).Padding(top, 4, 14, 10).Children(func() {
 		if v.hooks.GOOS == "darwin" {
 			mygoui.Box(c).Key("settings-drag").Absolute().Top(0).Left(0).Right(0).Height(settingsTitleBarHeight).DragWindow()
 		}
-		tabs := mygoui.TabsBase(c, &v.st.Section, len(settingsSections))
+		tabs := mygoui.TabsBase(c, &v.st.Section, len(sections))
 		tabs.List.Column().Vertical().Gap(3).FillWidth().Label(i18n.T(v.lang, i18n.KeySettingsTitle)).Children(func() {
-			for i, section := range settingsSections {
+			for i, section := range sections {
 				v.sidebarTab(tabs.Tab(i), section, i == v.st.Section)
 			}
 		})
 		if tabs.List.Changed() {
 			v.st.reset(v.hooks.OnRecording)
+			if v.st.Section >= 0 && v.st.Section < len(sections) && v.isExternalSection(sections[v.st.Section]) && v.hooks.ExtSection.OnOpen != nil {
+				v.hooks.ExtSection.OnOpen()
+			}
 			c.AnimationFrame()
 		}
 	})
@@ -229,7 +292,7 @@ func (v *settingsView) sidebar() {
 
 func (v *settingsView) sidebarTab(tab mygoui.Element, section settingsSection, active bool) {
 	c := v.c
-	title, state := v.sectionTitle(section), section.State(v.settings, v.lang, v.hooks.GOOS)
+	title, state := v.sectionTitle(section), v.sectionState(section)
 	tab.FillWidth().Height(54).Padding(0, 12, 0, 11).Gap(11).Radius(15).AlignItems(mygoui.Center).
 		Label(title).Description(state).FocusRingColor(v.colors.On)
 	if !active && tab.Hovered() {
@@ -255,15 +318,20 @@ func (v *settingsView) page() {
 	if v.dark {
 		edge = mygoui.RGBA(1, 1, 1, 0.14)
 	}
+	sections := v.sections()
+	section := sections[v.st.Section]
 	mygoui.Column(c).Key("settings-page").Grow(1).Shrink(1).Margin(settingsPageInset, settingsPageInset, settingsPageInset, 0).
 		Radius(settingsPageRadius).Clip().Background(cardSurfaceColor(c, false)).
 		Shadow(0, 2, 10, 0, mygoui.RGBA(0, 0, 0, 0.08)).Shadow(0, 0, 0, 0.5, edge).
 		Children(func() {
+			if v.isExternalSection(section) {
+				v.hooks.ExtSection.Render(c, string(v.lang), v.dark)
+				return
+			}
 			scene := buildPreviewScene(v.previewInput())
 			renderPreview(c, scene, v.lang, settingsPageWidth)
 			v.caption(scene.Caption)
 
-			section := settingsSections[v.st.Section]
 			mygoui.Scroll(c).Key("settings-rows-" + section.Key).Grow(1).Shrink(1).FillWidth().Scrollbars(false).
 				Role(mygoui.RoleTabPanel).Label(v.sectionTitle(section)).
 				Children(func() {

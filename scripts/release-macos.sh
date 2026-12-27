@@ -432,7 +432,7 @@ for arch in arm64 amd64; do
     --file "$TAR_PATH" \
     --url "$DOWNLOAD_URL" \
     --out "${OUT_DIR_ABS}/update-darwin-${arch}.json" \
-    "${MANIFEST_ARGS[@]}"
+    ${MANIFEST_ARGS[@]+"${MANIFEST_ARGS[@]}"}
 done
 
 echo ""

@@ -26,13 +26,13 @@ import (
 )
 
 const (
-	cardCornerRadius       float32 = 20
-	cardHeaderHeight       float32 = 42
-	cardFooterHeight       float32 = 36
-	cardBodyPadTop         float32 = 5
-	cardBodyPadSide        float32 = 15
-	cardMediaInset         float32 = 6
-	cardMediaRadius        float32 = 14
+	cardCornerRadius         float32 = 20
+	cardHeaderHeight         float32 = 42
+	cardFooterHeight         float32 = 36
+	cardBodyPadTop           float32 = 5
+	cardBodyPadSide          float32 = 15
+	cardMediaInset           float32 = 6
+	cardMediaRadius          float32 = 14
 	verticalCardHeight       float32 = 78
 	verticalCardRadius       float32 = 16
 	verticalHeaderHeight     float32 = 26
@@ -47,42 +47,44 @@ const (
 	accordionFooterHeight    float32 = 32
 	accordionMediaHeight     float32 = 84
 	cardAppIconMaxSide               = 48
-	cardThumbMaxSide               = 480
-	cardFaviconMaxSide             = 32
-	quickPasteSlots                = 9
+	cardThumbMaxSide                 = 480
+	cardFaviconMaxSide               = 32
+	quickPasteSlots                  = 9
 )
 
 type cardRenderOptions struct {
-	Index            int
-	Side             float32
-	Selected         bool
-	Focused          bool
-	HoverLive        bool
-	SelectedCount    int
-	ScrollIntoView   bool
-	ReportBounds     bool
-	NowMs            int64
-	Lang             i18n.Lang
-	Store            *storage.Store
-	Files            *app.FileAccess
-	Blobs            *storage.BlobStore
-	Bitmaps          *BitmapCache
-	Pinboards        []domain.Pinboard
-	ActivePinboardID *domain.PinboardID
-	SelectedIDs      []domain.ClipItemID
-	AllItemIDs       []domain.ClipItemID
-	OnAction         func(domain.PanelAction)
-	OnSelect         func(index int, toggleMod bool, rangeShift bool)
-	OnActivate       func(index int)
-	OnRename         func(index int, id domain.ClipItemID)
-	OnBounds         func(id domain.ClipItemID, rect mygoui.Rect)
-	PasteTarget      string
-	QuickPasteMod    app.ModifierChoice
-	PlainMod         mygoui.Modifiers
-	AlwaysPlain      bool
-	ShareServices    func([]domain.ClipItemID) []shareMenuEntry
-	OnQueueClips     func([]domain.ClipItemID)
-	OnExtractText    func(domain.ClipItemID)
+	Index              int
+	Side               float32
+	Selected           bool
+	Focused            bool
+	HoverLive          bool
+	SelectedCount      int
+	ScrollIntoView     bool
+	ReportBounds       bool
+	NowMs              int64
+	Lang               i18n.Lang
+	Store              *storage.Store
+	Files              *app.FileAccess
+	Blobs              *storage.BlobStore
+	Bitmaps            *BitmapCache
+	Pinboards          []domain.Pinboard
+	ActivePinboardID   *domain.PinboardID
+	SelectedIDs        []domain.ClipItemID
+	AllItemIDs         []domain.ClipItemID
+	OnAction           func(domain.PanelAction)
+	OnSelect           func(index int, toggleMod bool, rangeShift bool)
+	OnActivate         func(index int)
+	OnRename           func(index int, id domain.ClipItemID)
+	OnBounds           func(id domain.ClipItemID, rect mygoui.Rect)
+	PasteTarget        string
+	DisableDirectPaste bool
+	DisablePasteQueue  bool
+	QuickPasteMod      app.ModifierChoice
+	PlainMod           mygoui.Modifiers
+	AlwaysPlain        bool
+	ShareServices      func([]domain.ClipItemID) []shareMenuEntry
+	OnQueueClips       func([]domain.ClipItemID)
+	OnExtractText      func(domain.ClipItemID)
 }
 
 func effectiveCardLang(lang i18n.Lang) i18n.Lang {
@@ -198,9 +200,7 @@ func renderClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts cardRen
 	})
 
 	if pasteClicked {
-		if opts.OnAction != nil {
-			opts.OnAction(domain.ActionPasteSelected{})
-		}
+		dispatchCardPrimaryAction(opts)
 		return
 	}
 	if titleClicked {
@@ -227,7 +227,7 @@ func renderVerticalClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts
 	tones := cardToneSet(headerAccentHex(item), theme.Dark)
 
 	card := mygoui.Column(c).
-		Key("card-"+string(item.ID)).
+		Key("card-" + string(item.ID)).
 		FillWidth().
 		Height(verticalCardHeight).
 		Shrink(0).
@@ -290,9 +290,7 @@ func renderVerticalClipCard(c *mygoui.Context, item domain.ClipCardSummary, opts
 	})
 
 	if pasteClicked {
-		if opts.OnAction != nil {
-			opts.OnAction(domain.ActionPasteSelected{})
-		}
+		dispatchCardPrimaryAction(opts)
 		return
 	}
 	if titleClicked {
@@ -375,10 +373,7 @@ func renderVerticalCardHeader(
 
 		switch {
 		case opts.Focused:
-			label := i18n.T(opts.Lang, i18n.KeyCardPasteAction)
-			if opts.SelectedCount > 1 {
-				label = i18n.Tf(opts.Lang, i18n.KeyCardPasteCount, opts.SelectedCount)
-			}
+			label := cardPrimaryActionLabel(opts)
 			btn := mygoui.ButtonBase(c).
 				Key("card-paste-"+string(item.ID)).
 				Height(20).
@@ -726,6 +721,30 @@ func attachPinboardReorderDrop(el mygoui.Element, item domain.ClipCardSummary, o
 	}
 }
 
+func cardPrimaryActionLabel(opts cardRenderOptions) string {
+	if opts.DisableDirectPaste {
+		if opts.SelectedCount > 1 {
+			return i18n.Tf(opts.Lang, i18n.KeyCardCopyCount, opts.SelectedCount)
+		}
+		return i18n.T(opts.Lang, i18n.KeyCardCopyAction)
+	}
+	if opts.SelectedCount > 1 {
+		return i18n.Tf(opts.Lang, i18n.KeyCardPasteCount, opts.SelectedCount)
+	}
+	return i18n.T(opts.Lang, i18n.KeyCardPasteAction)
+}
+
+func dispatchCardPrimaryAction(opts cardRenderOptions) {
+	if opts.OnAction == nil {
+		return
+	}
+	if opts.DisableDirectPaste {
+		opts.OnAction(domain.ActionCopySelected{})
+		return
+	}
+	opts.OnAction(domain.ActionPasteSelected{})
+}
+
 func renderCardPastePill(
 	c *mygoui.Context,
 	item domain.ClipCardSummary,
@@ -733,15 +752,12 @@ func renderCardPastePill(
 	tones cardTones,
 	height, padX, fontSize float32,
 ) bool {
-	label := i18n.T(opts.Lang, i18n.KeyCardPasteAction)
-	if opts.SelectedCount > 1 {
-		label = i18n.Tf(opts.Lang, i18n.KeyCardPasteCount, opts.SelectedCount)
-	}
+	label := cardPrimaryActionLabel(opts)
 	btn := mygoui.ButtonBase(c).
 		Key("card-paste-"+string(item.ID)).
 		Height(height).
 		Padding(0, padX).
-		Radius(height/2).
+		Radius(height / 2).
 		Shrink(0).
 		Background(tones.ButtonFill).
 		Cursor(mygoui.CursorPointer).
@@ -1084,9 +1100,7 @@ func renderSplitPreviewPane(c *mygoui.Context, item domain.ClipCardSummary, opts
 	})
 
 	if pasteClicked {
-		if opts.OnAction != nil {
-			opts.OnAction(domain.ActionPasteSelected{})
-		}
+		dispatchCardPrimaryAction(opts)
 		return
 	}
 	if titleClicked {
@@ -1274,7 +1288,7 @@ func renderSplitPreviewTextBody(c *mygoui.Context, item domain.ClipCardSummary, 
 	}
 
 	mygoui.Scroll(c).
-		Key("split-preview-scroll-"+string(item.ID)).
+		Key("split-preview-scroll-" + string(item.ID)).
 		Scrollbars(false).
 		Grow(1).
 		Shrink(1).
@@ -1493,9 +1507,7 @@ func renderAccordionExpandedCard(c *mygoui.Context, item domain.ClipCardSummary,
 	})
 
 	if pasteClicked {
-		if opts.OnAction != nil {
-			opts.OnAction(domain.ActionPasteSelected{})
-		}
+		dispatchCardPrimaryAction(opts)
 		return
 	}
 	if titleClicked {
@@ -1717,15 +1729,19 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 	}
 
 	pasteLabel := i18n.T(lang, i18n.KeyCardMenuPaste)
-	if opts.PasteTarget != "" {
+	if !opts.DisableDirectPaste && opts.PasteTarget != "" {
 		pasteLabel = i18n.Tf(lang, i18n.KeyCardMenuPasteTo, opts.PasteTarget)
 	}
-	if m.Item(pasteLabel).ID("paste").Shortcut(0, mygoui.KeyEnter).Chosen() {
+	pasteItem := m.Item(pasteLabel).ID("paste").Disabled(opts.DisableDirectPaste)
+	if !opts.DisableDirectPaste {
+		pasteItem.Shortcut(0, mygoui.KeyEnter)
+	}
+	if pasteItem.Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionPasteSelected{PlainTextModifier: false})
 	}
-	pastePlain := m.Item(i18n.T(lang, i18n.KeyCardMenuPastePlain)).ID("paste-plain")
-	if !opts.AlwaysPlain {
+	pastePlain := m.Item(i18n.T(lang, i18n.KeyCardMenuPastePlain)).ID("paste-plain").Disabled(opts.DisableDirectPaste)
+	if !opts.AlwaysPlain && !opts.DisableDirectPaste {
 		// With "always paste as plain text" on, the modifier means the
 		// opposite, so the item neither shows nor sends it.
 		pastePlain.Shortcut(opts.PlainMod, mygoui.KeyEnter)
@@ -1734,11 +1750,17 @@ func buildCardContextMenu(m *mygoui.Menu, item domain.ClipCardSummary, opts card
 		ensureSelected()
 		dispatch(domain.ActionPasteSelected{PlainTextModifier: !opts.AlwaysPlain})
 	}
-	if m.Item(i18n.T(lang, i18n.KeyCardMenuCopy)).ID("copy").Shortcut(mygoui.Cmd, mygoui.KeyC).Chosen() {
+	copyItem := m.Item(i18n.T(lang, i18n.KeyCardMenuCopy)).ID("copy")
+	if opts.DisableDirectPaste {
+		copyItem.Shortcut(0, mygoui.KeyEnter)
+	} else {
+		copyItem.Shortcut(mygoui.Cmd, mygoui.KeyC)
+	}
+	if copyItem.Chosen() {
 		ensureSelected()
 		dispatch(domain.ActionCopySelected{})
 	}
-	if m.Item(i18n.T(lang, i18n.KeyQueueAdd)).ID("queue").Chosen() && opts.OnQueueClips != nil {
+	if m.Item(i18n.T(lang, i18n.KeyQueueAdd)).ID("queue").Disabled(opts.DisablePasteQueue).Chosen() && opts.OnQueueClips != nil {
 		opts.OnQueueClips(menuIDs)
 	}
 
@@ -2219,10 +2241,7 @@ func renderCardFooter(
 
 			switch {
 			case opts.Focused:
-				label := i18n.T(opts.Lang, i18n.KeyCardPasteAction)
-				if opts.SelectedCount > 1 {
-					label = i18n.Tf(opts.Lang, i18n.KeyCardPasteCount, opts.SelectedCount)
-				}
+				label := cardPrimaryActionLabel(opts)
 				btn := mygoui.ButtonBase(c).
 					Key("card-paste-"+string(item.ID)).
 					Height(24).

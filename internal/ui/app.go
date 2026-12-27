@@ -38,6 +38,9 @@ const (
 var AppVersion = "0.1.0"
 
 type hamClipApp struct {
+	version      string
+	storeManaged bool
+	ext          Options
 	dataDir      string
 	shareDir     string
 	store        *storage.Store
@@ -94,19 +97,30 @@ type hamClipApp struct {
 	moreMenuOpen       bool
 	hasMoreClips       bool
 	loadingMoreClips   bool
-	pendingUpdate      *mygo.Update
+	updater            appUpdaterState
 
 	querySeq                 atomic.Uint64
 	accessibilityGuideActive atomic.Bool
+	startupPruneDone         atomic.Bool
 }
 
 func Run() error {
+	return RunWithOptions(Options{})
+}
+
+func RunWithOptions(opts Options) error {
+	version := strings.TrimSpace(opts.Version)
+	if version == "" {
+		version = AppVersion
+	}
+	storeManaged := opts.StoreManagedUpdates || storeEdition
+
 	mygo.App.SetName("HamClip")
-	mygo.App.SetVersion(AppVersion)
+	mygo.App.SetVersion(version)
 	mygo.App.SetLanguages(string(i18n.LangEn), string(i18n.LangZhHans))
 	// The sandbox has no room for the lock, and the store edition does not need
 	// one: its Info.plist prohibits a second instance.
-	if !storeEdition && !mygo.App.RequestSingleInstanceLock() {
+	if !storeManaged && !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
@@ -139,17 +153,20 @@ func Run() error {
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
 	a := &hamClipApp{
-		dataDir:     dataDir,
-		shareDir:    shareDir,
-		store:       store,
-		settings:    settings,
-		system:      platform.NewSystem(),
-		bitmaps:     NewBitmapCache(DefaultBitmapCacheBytes),
-		bgCtx:       bgCtx,
-		bgCancel:    bgCancel,
-		state:       domain.NewPanelState(),
-		panelHeight: settings.Get().PanelHeight,
-		queue:       pasteQueueState{pastes: make(chan []domain.QueuedClip, maxWaitingPastes)},
+		version:      version,
+		storeManaged: storeManaged,
+		ext:          opts,
+		dataDir:      dataDir,
+		shareDir:     shareDir,
+		store:        store,
+		settings:     settings,
+		system:       platform.NewSystem(),
+		bitmaps:      NewBitmapCache(DefaultBitmapCacheBytes),
+		bgCtx:        bgCtx,
+		bgCancel:     bgCancel,
+		state:        domain.NewPanelState(),
+		panelHeight:  settings.Get().PanelHeight,
+		queue:        pasteQueueState{pastes: make(chan []domain.QueuedClip, maxWaitingPastes)},
 	}
 	if runtime.GOOS == "darwin" {
 		a.installedApps = &installedApps{
@@ -176,13 +193,15 @@ func Run() error {
 	a.files = app.NewFileAccess(a.store, platform.FileBookmarks{})
 
 	clipSvc, err := app.NewClipboardService(app.ClipboardServiceConfig{
-		Source:      app.NewMyGoClipboard(),
-		Store:       a.store,
-		Settings:    a.settings,
-		FrontApp:    a.system,
-		IconLoader:  app.MyGoFileIconLoader,
-		LinkFetcher: a.linkFetcher,
-		FileAccess:  a.files,
+		Source:       app.NewMyGoClipboard(),
+		Store:        a.store,
+		Settings:     a.settings,
+		FrontApp:     a.system,
+		IconLoader:   app.MyGoFileIconLoader,
+		LinkFetcher:  a.linkFetcher,
+		FileAccess:   a.files,
+		CanRecord:    a.canRecord,
+		CanAutoPrune: a.canAutoPrune,
 		OnCaptured: func(res storage.UpsertClipResult) {
 			a.queueCaptured(res.ID)
 			a.notifyStoreChanged()
@@ -197,13 +216,14 @@ func Run() error {
 	a.clipboard = clipSvc
 
 	pasteSvc, err := app.NewPasteService(app.PasteServiceConfig{
-		Store:      a.store,
-		Writer:     app.NewMyGoClipboardWriter(),
-		Opener:     app.NewMyGoShellOpener(),
-		Sound:      app.NewMyGoSoundPlayer(),
-		System:     pasteSystem{System: a.system, app: a},
-		Settings:   a.settings,
-		FileAccess: a.files,
+		Store:          a.store,
+		Writer:         app.NewMyGoClipboardWriter(),
+		Opener:         app.NewMyGoShellOpener(),
+		Sound:          app.NewMyGoSoundPlayer(),
+		System:         pasteSystem{System: a.system, app: a},
+		Settings:       a.settings,
+		FileAccess:     a.files,
+		CanDirectPaste: a.canDirectPaste,
 	})
 	if err != nil {
 		a.linkFetcher.Close()
@@ -281,6 +301,7 @@ func (a *hamClipApp) onReady() {
 
 	a.initPanel(settings)
 	a.syncLocale(settings)
+	a.startExtension()
 	a.loadInitialState()
 
 	a.stopClipboard = a.clipboard.Start(app.SubscribeMyGoClipboard)
@@ -289,6 +310,9 @@ func (a *hamClipApp) onReady() {
 	go a.imageText.Run(a.bgCtx)
 	mygo.Power.OnSuspend(func() { a.dispatch(domain.ActionLockNow{}) })
 	mygo.Power.OnLockScreen(func() { a.dispatch(domain.ActionLockNow{}) })
+	if a.ext.OnResume != nil {
+		mygo.Power.OnResume(a.ext.OnResume)
+	}
 	a.registerGlobalShortcuts(settings)
 	a.syncTray(settings)
 
@@ -344,6 +368,33 @@ func (a *hamClipApp) syncLocale(settings app.Settings) {
 }
 
 func (a *hamClipApp) startBackgroundMaintenance() {
+	if a.canAutoPrune() {
+		a.maybeRunStartupPrune(true)
+	} else {
+		go a.runStartupBlobGC()
+	}
+
+	if !a.storeManaged {
+		startAutoUpdateLoop(a.bgCtx, autoUpdateInitialDelay, autoUpdateInterval, a.maybeRunAutoUpdateCheck)
+	}
+}
+
+func (a *hamClipApp) runStartupBlobGC() {
+	if a.bgCtx == nil || a.bgCtx.Err() != nil || a.store == nil {
+		return
+	}
+	if _, err := a.store.GCOrphanBlobs(a.bgCtx); err != nil && a.bgCtx.Err() == nil {
+		log.Printf("hamclip: startup orphan blob gc failed: %v", err)
+	}
+}
+
+func (a *hamClipApp) maybeRunStartupPrune(runGC bool) {
+	if a.clipboard == nil || !a.canAutoPrune() {
+		return
+	}
+	if !a.startupPruneDone.CompareAndSwap(false, true) {
+		return
+	}
 	go func() {
 		pruneRes, err := a.clipboard.PruneExpiredHistory(a.bgCtx)
 		if err != nil {
@@ -353,16 +404,97 @@ func (a *hamClipApp) startBackgroundMaintenance() {
 		} else if pruneRes.DeletedCount > 0 || pruneRes.RetainedInPinboards > 0 {
 			a.notifyStoreChanged()
 		}
-
-		if a.bgCtx.Err() != nil {
-			return
-		}
-		if _, err := a.store.GCOrphanBlobs(a.bgCtx); err != nil && a.bgCtx.Err() == nil {
-			log.Printf("hamclip: startup orphan blob gc failed: %v", err)
+		if runGC {
+			a.runStartupBlobGC()
 		}
 	}()
+}
 
-	startAutoUpdateLoop(a.bgCtx, autoUpdateInitialDelay, autoUpdateInterval, a.maybeRunAutoUpdateCheck)
+func (a *hamClipApp) canRecord() bool {
+	return a.ext.Capabilities.CanRecord == nil || a.ext.Capabilities.CanRecord()
+}
+
+func (a *hamClipApp) canDirectPaste() bool {
+	return a.ext.Capabilities.CanDirectPaste == nil || a.ext.Capabilities.CanDirectPaste()
+}
+
+func (a *hamClipApp) canPasteQueue() bool {
+	return a.ext.Capabilities.CanPasteQueue == nil || a.ext.Capabilities.CanPasteQueue()
+}
+
+func (a *hamClipApp) canAutoPrune() bool {
+	return a.ext.Capabilities.CanAutoPrune == nil || a.ext.Capabilities.CanAutoPrune()
+}
+
+func (a *hamClipApp) startExtension() {
+	if a.ext.OnStart == nil {
+		return
+	}
+	a.ext.OnStart(a.bgCtx, Runtime{
+		DataDir:             a.dataDir,
+		Notify:              a.notifyExtensionChanged,
+		OpenSettingsSection: a.openSettingsSection,
+		OpenURL:             mygo.Shell.OpenExternal,
+	})
+}
+
+func (a *hamClipApp) applyExtensionChange() {
+	if a.isClosed() {
+		return
+	}
+	if !a.canPasteQueue() && a.queue.clips.IsOpen() {
+		a.closePasteQueue()
+	}
+	if a.canAutoPrune() {
+		a.maybeRunStartupPrune(false)
+	}
+	if a.settings != nil {
+		a.rebuildTrayMenu(a.settings.Get())
+	}
+	a.invalidateAllWindows()
+}
+
+func (a *hamClipApp) isClosed() bool {
+	a.panelMu.RLock()
+	defer a.panelMu.RUnlock()
+	return a.closed
+}
+
+func (a *hamClipApp) notifyExtensionChanged() {
+	if a.isClosed() {
+		return
+	}
+	win := a.window()
+	if win == nil {
+		win = a.settingsWindow()
+	}
+	if win == nil {
+		win = a.onboardingWindow()
+	}
+	if win != nil {
+		win.Update(a.applyExtensionChange)
+	}
+}
+
+func (a *hamClipApp) openSettingsSection(sectionID string) {
+	if idx := settingsSectionIndex(sectionID, a.ext.SettingsSection); idx >= 0 {
+		a.settingsState.Section = idx
+		if a.ext.SettingsSection != nil && a.ext.SettingsSection.ID == sectionID && a.ext.SettingsSection.OnOpen != nil {
+			a.ext.SettingsSection.OnOpen()
+		}
+	}
+	a.openSettings()
+}
+
+func (a *hamClipApp) activePanelBanner() *PanelBanner {
+	if a.ext.PanelBanner == nil {
+		return nil
+	}
+	b := a.ext.PanelBanner()
+	if b == nil || b.Render == nil {
+		return nil
+	}
+	return b
 }
 
 func startAutoUpdateLoop(ctx context.Context, initialDelay, interval time.Duration, onTick func()) {
@@ -392,25 +524,6 @@ func startAutoUpdateLoop(ctx context.Context, initialDelay, interval time.Durati
 			}
 		}
 	}()
-}
-
-func (a *hamClipApp) maybeRunAutoUpdateCheck() {
-	if a.settings == nil || !a.settings.Get().AutoCheckUpdates || !mygo.Updater.Enabled() {
-		return
-	}
-	win := a.settingsWindow()
-	if win == nil {
-		win = a.window()
-	}
-	if win == nil {
-		return
-	}
-	win.Update(func() {
-		if a.settings == nil || !a.settings.Get().AutoCheckUpdates || !mygo.Updater.Enabled() {
-			return
-		}
-		a.checkForUpdates()
-	})
 }
 
 func (a *hamClipApp) pruneExpiredHistoryAsync() {
@@ -520,7 +633,7 @@ func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 	}
 	a.trayPauseItem = pauseItem
 
-	return mygo.NewMenu([]*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		{
 			Label:       i18n.T(lang, i18n.KeyTrayShow),
 			Accelerator: toggleAcc,
@@ -537,13 +650,28 @@ func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 		},
 		pauseItem,
 		mygo.Separator(),
-		{
+	}
+	if a.ext.TrayAction != nil && a.ext.TrayAction.Label != nil {
+		if label := strings.TrimSpace(a.ext.TrayAction.Label(string(lang))); label != "" {
+			onClick := a.ext.TrayAction.OnClick
+			items = append(items, &mygo.MenuItem{
+				Label: label,
+				Click: func(*mygo.MenuItem, *mygo.Window) {
+					if onClick != nil {
+						onClick()
+					}
+				},
+			})
+		}
+	}
+	items = append(items,
+		&mygo.MenuItem{
 			Label: i18n.T(lang, i18n.KeyTraySettings),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.openSettings()
 			},
 		},
-		{
+		&mygo.MenuItem{
 			Label:   i18n.T(lang, i18n.KeyTrayOpenAtLogin),
 			Type:    mygo.MenuItemCheckbox,
 			Checked: settings.OpenAtLogin,
@@ -557,8 +685,9 @@ func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 			},
 		},
 		mygo.Separator(),
-		{Role: mygo.RoleQuit},
-	})
+		&mygo.MenuItem{Role: mygo.RoleQuit},
+	)
+	return mygo.NewMenu(items)
 }
 
 func (a *hamClipApp) rebuildTrayMenu(settings app.Settings) {
@@ -782,7 +911,7 @@ func (a *hamClipApp) openOnboarding(step onboardingStepID) {
 	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
-	a.onboardingState.StepIndex = max(0, slices.Index(onboardingStepsForOS(runtime.GOOS), step))
+	a.onboardingState.StepIndex = max(0, slices.Index(onboardingStepsFor(runtime.GOOS, a.ext.OnboardingStep), step))
 
 	win := a.onboardingWindow()
 	if win == nil {
@@ -822,104 +951,17 @@ func (a *hamClipApp) completeOnboarding() {
 	}
 }
 
-func (a *hamClipApp) checkForUpdates() {
-	lang := a.currentLang()
-	if !mygo.Updater.Enabled() {
-		a.settingsState.UpdateChecking = false
-		a.settingsState.UpdateError = ""
-		a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsUpdaterDisabled)
-		a.invalidateAllWindows()
-		return
-	}
-	if a.settingsState.UpdateChecking {
-		return
-	}
-	a.settingsState.UpdateChecking = true
-	a.settingsState.UpdateError = ""
-	a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsCheckingUpdates)
-	a.invalidateAllWindows()
-
-	go func() {
-		ctx, cancel := context.WithTimeout(a.bgCtx, 15*time.Second)
-		update, err := mygo.Updater.Check(ctx)
-		cancel()
-
-		targetWin := a.settingsWindow()
-		if targetWin == nil {
-			targetWin = a.window()
-		}
-		if targetWin == nil {
-			return
-		}
-		targetWin.Update(func() {
-			curLang := a.currentLang()
-			a.settingsState.UpdateChecking = false
-			if err != nil {
-				a.pendingUpdate = nil
-				a.settingsState.UpdateAvailableVersion = ""
-				a.settingsState.UpdateStatus = ""
-				a.settingsState.UpdateError = i18n.Tf(curLang, i18n.KeySettingsUpdateFailed, err)
-			} else if update == nil {
-				a.pendingUpdate = nil
-				a.settingsState.UpdateAvailableVersion = ""
-				a.settingsState.UpdateError = ""
-				a.settingsState.UpdateStatus = i18n.T(curLang, i18n.KeySettingsUpToDate)
-			} else {
-				a.pendingUpdate = update
-				a.settingsState.UpdateAvailableVersion = update.Version
-				a.settingsState.UpdateError = ""
-				a.settingsState.UpdateStatus = i18n.Tf(curLang, i18n.KeySettingsUpdateAvailable, update.Version)
-			}
-			a.invalidateAllWindows()
-		})
-	}()
-}
-
-func (a *hamClipApp) installPendingUpdate() {
-	if a.pendingUpdate == nil || a.settingsState.UpdateInstalling {
-		return
-	}
-	pending := a.pendingUpdate
-	lang := a.currentLang()
-	a.settingsState.UpdateInstalling = true
-	a.settingsState.UpdateError = ""
-	a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsInstallingUpdate)
-	a.invalidateAllWindows()
-
-	go func() {
-		ctx, cancel := context.WithTimeout(a.bgCtx, 5*time.Minute)
-		err := pending.Install(ctx, nil)
-		cancel()
-
-		targetWin := a.settingsWindow()
-		if targetWin == nil {
-			targetWin = a.window()
-		}
-		if err != nil {
-			if targetWin != nil {
-				targetWin.Update(func() {
-					a.settingsState.UpdateInstalling = false
-					a.settingsState.UpdateStatus = ""
-					a.settingsState.UpdateError = i18n.Tf(a.currentLang(), i18n.KeySettingsInstallFailed, err)
-					a.invalidateAllWindows()
-				})
-			}
-			return
-		}
-		mygo.App.Relaunch()
-	}()
-}
-
 func (a *hamClipApp) settingsView(c *mygoui.Context) {
 	hooks := settingsViewHooks{
 		GOOS:             runtime.GOOS,
-		Version:          AppVersion,
+		Version:          a.version,
 		Settings:         a.settings.Get(),
 		SourceApps:       a.sourceApps,
 		Installed:        a.installedApps,
 		Bitmaps:          a.bitmaps,
 		DataDir:          a.dataDir,
 		State:            &a.settingsState,
+		ExtSection:       a.ext.SettingsSection,
 		OnUpdateSettings: a.updateSettings,
 		OnApplyShortcut:  a.applyShortcut,
 		OnRecording:      a.recordingShortcut,
@@ -938,7 +980,7 @@ func (a *hamClipApp) settingsView(c *mygoui.Context) {
 			a.openOnboarding(onboardingStepMacWelcome)
 		},
 	}
-	if storeEdition {
+	if a.storeManaged {
 		hooks.OnCheckForUpdates, hooks.OnInstallUpdate = nil, nil
 	}
 	renderSettingsView(c, hooks)
@@ -954,6 +996,7 @@ func (a *hamClipApp) onboardingView(c *mygoui.Context) {
 		Settings:             a.settings.Get(),
 		HasAccessibility:     hasAccessibility,
 		State:                &a.onboardingState,
+		ExtStep:              a.ext.OnboardingStep,
 		ChoosesPasteTargets:  platform.ChoosesPasteTargets(),
 		OnGuideAccessibility: a.requestAccessibility,
 		OnToggleOpenAtLogin: func(enabled bool) {
@@ -986,6 +1029,9 @@ func (a *hamClipApp) cleanup() {
 		if a.stopClipboard != nil {
 			a.stopClipboard()
 			a.stopClipboard = nil
+		}
+		if a.ext.OnClose != nil {
+			a.ext.OnClose()
 		}
 		if a.linkFetcher != nil {
 			a.linkFetcher.Close()
@@ -1065,6 +1111,12 @@ func (a *hamClipApp) panelConfig() domain.PanelConfig {
 }
 
 func (a *hamClipApp) dispatch(action domain.PanelAction) {
+	switch action.(type) {
+	case domain.ActionSummon, domain.ActionToggle:
+		if a.ext.OnSummon != nil {
+			a.ext.OnSummon()
+		}
+	}
 	_ = a.reduceAndApply(action)
 }
 
@@ -1225,7 +1277,7 @@ func (a *hamClipApp) handlePasteEffect(e domain.EffectPaste) {
 	}
 	itemIDs := append([]domain.ClipItemID(nil), e.ItemIDs...)
 	plainText := e.PlainText
-	copyOnly := e.CopyOnly || !a.settings.Get().PasteDirectly
+	copyOnly := e.CopyOnly || !a.settings.Get().PasteDirectly || !a.canDirectPaste()
 
 	go func() {
 		ctx, cancel := context.WithTimeout(a.bgCtx, startupShutdownTimeout)
@@ -1590,38 +1642,42 @@ func (a *hamClipApp) view(c *mygoui.Context) {
 	}
 
 	renderPanelView(c, a.state, panelViewHooks{
-		Store:                a.store,
-		Files:                a.files,
-		Blobs:                blobs,
-		Bitmaps:              a.bitmaps,
-		Settings:             a.settings.Get(),
-		SourceApps:           a.sourceApps,
-		UIState:              &a.uiState,
-		Resizing:             a.resizing,
-		HasMoreClips:         a.hasMoreClips,
-		LoadingMoreClips:     a.loadingMoreClips,
-		MoreMenuOpen:         &a.moreMenuOpen,
-		OnFocusedCardBounds:  a.noteFocusedCardBounds,
-		PasteTarget:          a.pasteTarget,
-		ShareServices:        shareServices,
-		OnAction:             a.dispatch,
-		OnLoadMore:           a.loadMoreClipsAsync,
-		OnToggleLayout:       a.togglePanelLayout,
+		Store:                 a.store,
+		Files:                 a.files,
+		Blobs:                 blobs,
+		Bitmaps:               a.bitmaps,
+		Settings:              a.settings.Get(),
+		SourceApps:            a.sourceApps,
+		UIState:               &a.uiState,
+		Resizing:              a.resizing,
+		HasMoreClips:          a.hasMoreClips,
+		LoadingMoreClips:      a.loadingMoreClips,
+		MoreMenuOpen:          &a.moreMenuOpen,
+		OnFocusedCardBounds:   a.noteFocusedCardBounds,
+		PasteTarget:           a.pasteTarget,
+		ShareServices:         shareServices,
+		OnAction:              a.dispatch,
+		OnLoadMore:            a.loadMoreClipsAsync,
+		OnToggleLayout:        a.togglePanelLayout,
 		OnSelectVerticalStyle: a.setVerticalStyle,
-		OnTogglePause:        a.togglePaused,
-		QueueOpen:            a.queue.clips.IsOpen(),
-		OnToggleQueue:        a.togglePasteQueue,
-		OnQueueClips:         a.queueClips,
-		OnExtractText:        a.extractImageText,
-		OnOpenSettings:       a.openSettings,
-		OnGuideAccessibility: a.guideAccessibility,
-		OnCopyOnly:           a.chooseCopyOnly,
+		OnTogglePause:         a.togglePaused,
+		QueueOpen:             a.queue.clips.IsOpen(),
+		OnToggleQueue:         a.togglePasteQueue,
+		OnQueueClips:          a.queueClips,
+		OnExtractText:         a.extractImageText,
+		OnOpenSettings:        a.openSettings,
+		OnGuideAccessibility:  a.guideAccessibility,
+		OnCopyOnly:            a.chooseCopyOnly,
 		OnQuit: func() {
 			mygo.App.Quit()
 		},
-		OnResizeStart: a.beginResize,
-		OnResizeDrag:  a.updateResize,
-		OnResizeEnd:   a.endResize,
+		OnResizeStart:      a.beginResize,
+		OnResizeDrag:       a.updateResize,
+		OnResizeEnd:        a.endResize,
+		PanelBanner:        a.activePanelBanner(),
+		PanelMenuAction:    a.ext.PanelMenuAction,
+		DisableDirectPaste: !a.canDirectPaste(),
+		DisablePasteQueue:  !a.canPasteQueue(),
 	})
 }
 

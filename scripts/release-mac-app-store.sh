@@ -23,14 +23,20 @@ SECRETS="${APPLE_SECRETS_DIR:-$HOME/workspace/home/secrets/apple}"
 VERSION="$(python3 -c 'import json; print(json.load(open("mygo.json")).get("version") or "0.1.0")' 2>/dev/null || echo 0.1.0)"
 BUILD_NUMBER=""
 UPLOAD=0
+ALLOW_COMMUNITY_UPLOAD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="${2:?--version requires a value}"; shift 2 ;;
     --build-number) BUILD_NUMBER="${2:?--build-number requires a value}"; shift 2 ;;
     --upload) UPLOAD=1; shift ;;
+    --allow-community-upload) ALLOW_COMMUNITY_UPLOAD=1; shift ;;
     *) echo "error: unknown argument: $1" >&2; exit 1 ;;
   esac
 done
+if [[ "$UPLOAD" == 1 && "$ALLOW_COMMUNITY_UPLOAD" == 0 ]]; then
+  echo "error: refusing to upload the unrestricted community build to App Store Connect; pass --allow-community-upload explicitly to override" >&2
+  exit 1
+fi
 [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "error: --build-number needs a whole number, one more than the last upload" >&2; exit 1; }
 
 GROUP="$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$ENTITLEMENTS")"

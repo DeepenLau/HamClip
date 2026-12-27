@@ -16,6 +16,7 @@ const (
 	onboardingStepMacClipboard   onboardingStepID = "mac_clipboard"
 	onboardingStepWinWelcome     onboardingStepID = "win_welcome"
 	onboardingStepWinStartupPriv onboardingStepID = "win_startup_privacy"
+	onboardingStepExtension      onboardingStepID = "extension"
 )
 
 func onboardingStepsForOS(goos string) []onboardingStepID {
@@ -32,6 +33,14 @@ func onboardingStepsForOS(goos string) []onboardingStepID {
 	}
 }
 
+func onboardingStepsFor(goos string, ext *OnboardingStepExtension) []onboardingStepID {
+	steps := onboardingStepsForOS(goos)
+	if ext != nil && ext.Render != nil && (ext.Active == nil || ext.Active()) {
+		steps = append(steps, onboardingStepExtension)
+	}
+	return steps
+}
+
 type onboardingViewState struct {
 	StepIndex int
 }
@@ -41,6 +50,7 @@ type onboardingViewHooks struct {
 	Settings         app.Settings
 	HasAccessibility bool
 	State            *onboardingViewState
+	ExtStep          *OnboardingStepExtension
 	// ChoosesPasteTargets is for a macOS where the user adds HamClip to the
 	// list of allowed apps themselves.
 	ChoosesPasteTargets  bool
@@ -60,7 +70,7 @@ func renderOnboardingView(c *mygoui.Context, hooks onboardingViewHooks) {
 	if goos == "" {
 		goos = runtime.GOOS
 	}
-	steps := onboardingStepsForOS(goos)
+	steps := onboardingStepsFor(goos, hooks.ExtStep)
 
 	st := hooks.State
 	if st == nil {
@@ -123,6 +133,11 @@ func renderOnboardingView(c *mygoui.Context, hooks onboardingViewHooks) {
 
 			case onboardingStepWinStartupPriv:
 				renderOnboardingWinSetupStep(c, lang, hooks)
+
+			case onboardingStepExtension:
+				if hooks.ExtStep != nil && hooks.ExtStep.Render != nil {
+					hooks.ExtStep.Render(c, string(lang), theme.Dark)
+				}
 			}
 		})
 

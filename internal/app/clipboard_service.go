@@ -36,15 +36,17 @@ type ClipboardSource interface {
 type IconLoader func(appPath string, size int) ([]byte, error)
 
 type ClipboardServiceConfig struct {
-	Source      ClipboardSource
-	Store       *storage.Store
-	Settings    *SettingsStore
-	FrontApp    platform.FrontmostAppProvider
-	IconLoader  IconLoader
-	LinkFetcher *LinkMetaFetcher
-	FileAccess  *FileAccess
-	OnCaptured  func(storage.UpsertClipResult)
-	Now         func() time.Time
+	Source       ClipboardSource
+	Store        *storage.Store
+	Settings     *SettingsStore
+	FrontApp     platform.FrontmostAppProvider
+	IconLoader   IconLoader
+	LinkFetcher  *LinkMetaFetcher
+	FileAccess   *FileAccess
+	OnCaptured   func(storage.UpsertClipResult)
+	CanRecord    func() bool
+	CanAutoPrune func() bool
+	Now          func() time.Time
 }
 
 type cachedAppIcon struct {
@@ -62,15 +64,17 @@ type clipboardSnapshot struct {
 }
 
 type ClipboardService struct {
-	source      ClipboardSource
-	store       *storage.Store
-	settings    *SettingsStore
-	frontApp    platform.FrontmostAppProvider
-	iconLoader  IconLoader
-	linkFetcher *LinkMetaFetcher
-	fileAccess  *FileAccess
-	onCaptured  func(storage.UpsertClipResult)
-	now         func() time.Time
+	source       ClipboardSource
+	store        *storage.Store
+	settings     *SettingsStore
+	frontApp     platform.FrontmostAppProvider
+	iconLoader   IconLoader
+	linkFetcher  *LinkMetaFetcher
+	fileAccess   *FileAccess
+	onCaptured   func(storage.UpsertClipResult)
+	canRecord    func() bool
+	canAutoPrune func() bool
+	now          func() time.Time
 
 	paused atomic.Bool
 
@@ -91,16 +95,18 @@ func NewClipboardService(cfg ClipboardServiceConfig) (*ClipboardService, error) 
 	}
 
 	return &ClipboardService{
-		source:      cfg.Source,
-		store:       cfg.Store,
-		settings:    cfg.Settings,
-		frontApp:    cfg.FrontApp,
-		iconLoader:  cfg.IconLoader,
-		linkFetcher: cfg.LinkFetcher,
-		fileAccess:  cfg.FileAccess,
-		onCaptured:  cfg.OnCaptured,
-		now:         nowFn,
-		iconCache:   make(map[domain.AppID]cachedAppIcon),
+		source:       cfg.Source,
+		store:        cfg.Store,
+		settings:     cfg.Settings,
+		frontApp:     cfg.FrontApp,
+		iconLoader:   cfg.IconLoader,
+		linkFetcher:  cfg.LinkFetcher,
+		fileAccess:   cfg.FileAccess,
+		onCaptured:   cfg.OnCaptured,
+		canRecord:    cfg.CanRecord,
+		canAutoPrune: cfg.CanAutoPrune,
+		now:          nowFn,
+		iconCache:    make(map[domain.AppID]cachedAppIcon),
 	}, nil
 }
 
@@ -195,6 +201,9 @@ func (s *ClipboardService) Start(subscribe func(fn func()) func()) (stop func())
 }
 
 func (s *ClipboardService) PruneExpiredHistory(ctx context.Context) (storage.ClearHistoryResult, error) {
+	if s.canAutoPrune != nil && !s.canAutoPrune() {
+		return storage.ClearHistoryResult{}, nil
+	}
 	if s.settings == nil {
 		return storage.ClearHistoryResult{}, nil
 	}
@@ -225,6 +234,9 @@ func (s *ClipboardService) fetchLinkPreviewsEnabled() bool {
 
 func (s *ClipboardService) snapshotClipboard() (clipboardSnapshot, bool) {
 	if s.Paused() {
+		return clipboardSnapshot{}, false
+	}
+	if s.canRecord != nil && !s.canRecord() {
 		return clipboardSnapshot{}, false
 	}
 

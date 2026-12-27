@@ -91,26 +91,28 @@ type PasteOutcome struct {
 }
 
 type PasteServiceConfig struct {
-	Store       *storage.Store
-	Writer      ClipboardWriter
-	System      PasteSystem
-	Opener      ItemOpener
-	Sound       SoundPlayer
-	Settings    *SettingsStore
-	FileAccess  *FileAccess
-	SettleDelay time.Duration
-	Now         func() time.Time
+	Store          *storage.Store
+	Writer         ClipboardWriter
+	System         PasteSystem
+	Opener         ItemOpener
+	Sound          SoundPlayer
+	Settings       *SettingsStore
+	FileAccess     *FileAccess
+	CanDirectPaste func() bool
+	SettleDelay    time.Duration
+	Now            func() time.Time
 }
 
 type PasteService struct {
-	store    *storage.Store
-	writer   ClipboardWriter
-	system   PasteSystem
-	opener   ItemOpener
-	sound    SoundPlayer
-	settings *SettingsStore
-	files    *FileAccess
-	now      func() time.Time
+	store          *storage.Store
+	writer         ClipboardWriter
+	system         PasteSystem
+	opener         ItemOpener
+	sound          SoundPlayer
+	settings       *SettingsStore
+	files          *FileAccess
+	canDirectPaste func() bool
+	now            func() time.Time
 
 	SettleDelay time.Duration
 	PasteGap    time.Duration
@@ -146,16 +148,17 @@ func NewPasteService(cfg PasteServiceConfig) (*PasteService, error) {
 	}
 
 	return &PasteService{
-		store:       cfg.Store,
-		writer:      cfg.Writer,
-		system:      cfg.System,
-		opener:      cfg.Opener,
-		sound:       cfg.Sound,
-		settings:    cfg.Settings,
-		files:       cfg.FileAccess,
-		now:         nowFn,
-		SettleDelay: settleDelay,
-		PasteGap:    defaultPasteGap,
+		store:          cfg.Store,
+		writer:         cfg.Writer,
+		system:         cfg.System,
+		opener:         cfg.Opener,
+		sound:          cfg.Sound,
+		settings:       cfg.Settings,
+		files:          cfg.FileAccess,
+		canDirectPaste: cfg.CanDirectPaste,
+		now:            nowFn,
+		SettleDelay:    settleDelay,
+		PasteGap:       defaultPasteGap,
 	}, nil
 }
 
@@ -166,11 +169,15 @@ func (s *PasteService) Paste(ctx context.Context, req PasteRequest) (PasteOutcom
 	})
 }
 
+func (s *PasteService) allowsDirectPaste() bool {
+	return s.canDirectPaste == nil || s.canDirectPaste()
+}
+
 // PasteInTurn pastes the items one after the other in as few pastes as keep
 // every one of them whole: text joins the text next to it, line by line,
 // files join files, and an image goes alone.
 func (s *PasteService) PasteInTurn(ctx context.Context, req PasteRequest) (PasteOutcome, error) {
-	if s.system == nil || !s.system.CanPaste() {
+	if !s.allowsDirectPaste() || s.system == nil || !s.system.CanPaste() {
 		// The user pastes this one, and has one paste to do it with.
 		return s.Paste(ctx, req)
 	}
@@ -277,7 +284,7 @@ func (s *PasteService) loadItem(ctx context.Context, id domain.ClipItemID) (doma
 
 // inject presses the paste keys for what the clipboard holds.
 func (s *PasteService) inject(ctx context.Context, copyOnly bool) (PasteMode, error) {
-	if copyOnly {
+	if copyOnly || !s.allowsDirectPaste() {
 		return PasteModeCopiedOnly, nil
 	}
 	if s.system == nil || !s.system.CanPaste() {

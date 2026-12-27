@@ -42,19 +42,35 @@ func (a *hamClipApp) togglePasteQueue() {
 		a.closePasteQueue()
 		return
 	}
+	if !a.canPasteQueue() {
+		if a.ext.SettingsSection != nil {
+			a.openSettingsSection(a.ext.SettingsSection.ID)
+		}
+		return
+	}
 	a.queue.clips.Open()
 	a.pasteQueueChanged()
-	a.rebuildTrayMenu(a.settings.Get())
+	if a.settings != nil {
+		a.rebuildTrayMenu(a.settings.Get())
+	}
 }
 
 func (a *hamClipApp) closePasteQueue() {
 	a.queue.clips.Close()
 	a.pasteQueueChanged()
-	a.rebuildTrayMenu(a.settings.Get())
+	if a.settings != nil {
+		a.rebuildTrayMenu(a.settings.Get())
+	}
 }
 
 // queueClips puts clips the user chose at the end of the queue.
 func (a *hamClipApp) queueClips(ids []domain.ClipItemID) {
+	if !a.canPasteQueue() {
+		if a.ext.SettingsSection != nil {
+			a.openSettingsSection(a.ext.SettingsSection.ID)
+		}
+		return
+	}
 	if !a.queue.clips.IsOpen() {
 		a.togglePasteQueue()
 	}
@@ -66,7 +82,7 @@ func (a *hamClipApp) queueClips(ids []domain.ClipItemID) {
 func (a *hamClipApp) queueCaptured(id domain.ClipItemID) {
 	if panel := a.window(); panel != nil {
 		panel.Update(func() {
-			if a.queue.clips.IsOpen() {
+			if a.canPasteQueue() && a.queue.clips.IsOpen() {
 				a.queue.clips.Add(id)
 				a.pasteQueueChanged()
 			}
@@ -147,7 +163,7 @@ func (a *hamClipApp) syncQueueShortcuts() {
 		return
 	}
 	next, all := "", ""
-	if a.queue.clips.Len() > 0 && !a.state.Visible && a.system != nil && a.system.HasAccessibility() {
+	if a.canPasteQueue() && a.queue.clips.Len() > 0 && !a.state.Visible && a.system != nil && a.system.HasAccessibility() {
 		next, all = domain.PasteShortcut, domain.PasteAllShortcut(runtime.GOOS)
 	}
 	a.shortcuts.hold(slotQueuedPaste, next)

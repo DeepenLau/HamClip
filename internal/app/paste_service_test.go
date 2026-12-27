@@ -1099,3 +1099,60 @@ func TestTextCreatedInLockedPinboardStaysOutOfTheHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestPasteServiceCanDirectPasteDowngradesToCopyOnly(t *testing.T) {
+	ctx := context.Background()
+	store := openTestStore(t)
+	writer := &fakeClipboardWriter{}
+	sys := &fakePasteSystem{accessible: true}
+	allowDirect := false
+
+	svc, err := NewPasteService(PasteServiceConfig{
+		Store:          store,
+		Writer:         writer,
+		System:         sys,
+		CanDirectPaste: func() bool { return allowDirect },
+		SettleDelay:    -1,
+	})
+	if err != nil {
+		t.Fatalf("NewPasteService: %v", err)
+	}
+	svc.PasteGap = 0
+
+	id1, err := svc.CreateTextItem(ctx, "first clip", nil)
+	if err != nil {
+		t.Fatalf("CreateTextItem 1: %v", err)
+	}
+	id2, err := svc.CreateTextItem(ctx, "second clip", nil)
+	if err != nil {
+		t.Fatalf("CreateTextItem 2: %v", err)
+	}
+
+	outcome, err := svc.Paste(ctx, PasteRequest{ItemIDs: []domain.ClipItemID{id1}})
+	if err != nil {
+		t.Fatalf("Paste(disabled): %v", err)
+	}
+	if outcome.Mode != PasteModeCopiedOnly || outcome.NeedsAccessibility {
+		t.Fatalf("expected PasteModeCopiedOnly without accessibility prompt, got %+v", outcome)
+	}
+	if sys.sendCalls != 0 {
+		t.Fatalf("expected 0 SendPaste calls while CanDirectPaste=false, got %d", sys.sendCalls)
+	}
+
+	turnOutcome, err := svc.PasteInTurn(ctx, PasteRequest{ItemIDs: []domain.ClipItemID{id1, id2}})
+	if err != nil {
+		t.Fatalf("PasteInTurn(disabled): %v", err)
+	}
+	if turnOutcome.Mode != PasteModeCopiedOnly || sys.sendCalls != 0 {
+		t.Fatalf("expected PasteInTurn copy-only downgrade, got %+v sendCalls=%d", turnOutcome, sys.sendCalls)
+	}
+
+	allowDirect = true
+	outcome, err = svc.Paste(ctx, PasteRequest{ItemIDs: []domain.ClipItemID{id1}})
+	if err != nil {
+		t.Fatalf("Paste(enabled): %v", err)
+	}
+	if outcome.Mode != PasteModeInjected || sys.sendCalls != 1 {
+		t.Fatalf("expected PasteModeInjected once re-enabled, got %+v sendCalls=%d", outcome, sys.sendCalls)
+	}
+}

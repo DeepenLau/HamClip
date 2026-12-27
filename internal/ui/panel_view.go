@@ -43,13 +43,13 @@ const (
 	suggestRowHeight  float32 = 24
 	noticeRowHeight   float32 = 30
 
-	verticalSidePadding   float32 = 12
-	verticalTopBarHeight  float32 = 36
-	verticalTabsHeight    float32 = 32
-	verticalRowGap        float32 = 8
-	verticalStripPadTop   float32 = 8
-	verticalStripPadBot   float32 = 12
-	verticalCardGap       float32 = 8
+	verticalSidePadding  float32 = 12
+	verticalTopBarHeight float32 = 36
+	verticalTabsHeight   float32 = 32
+	verticalRowGap       float32 = 8
+	verticalStripPadTop  float32 = 8
+	verticalStripPadBot  float32 = 12
+	verticalCardGap      float32 = 8
 )
 
 type panelUIState struct {
@@ -83,37 +83,41 @@ func (s *panelUIState) notePointer(x, y float32, over bool) {
 }
 
 type panelViewHooks struct {
-	Store                *storage.Store
-	Files                *app.FileAccess
-	Blobs                *storage.BlobStore
-	Bitmaps              *BitmapCache
-	Settings             app.Settings
-	SourceApps           []domain.SourceApp
-	UIState              *panelUIState
-	NowMs                int64
-	Resizing             bool
-	HasMoreClips         bool
-	LoadingMoreClips     bool
-	MoreMenuOpen         *bool
-	OnFocusedCardBounds  func(domain.ClipItemID, mygoui.Rect)
-	PasteTarget          string
-	ShareServices        func([]domain.ClipItemID) []shareMenuEntry
+	Store                 *storage.Store
+	Files                 *app.FileAccess
+	Blobs                 *storage.BlobStore
+	Bitmaps               *BitmapCache
+	Settings              app.Settings
+	SourceApps            []domain.SourceApp
+	UIState               *panelUIState
+	NowMs                 int64
+	Resizing              bool
+	HasMoreClips          bool
+	LoadingMoreClips      bool
+	MoreMenuOpen          *bool
+	OnFocusedCardBounds   func(domain.ClipItemID, mygoui.Rect)
+	PasteTarget           string
+	ShareServices         func([]domain.ClipItemID) []shareMenuEntry
 	OnAction              func(domain.PanelAction)
 	OnLoadMore            func()
 	OnToggleLayout        func()
 	OnSelectVerticalStyle func(app.VerticalPanelStyle)
 	OnTogglePause         func()
-	QueueOpen            bool
-	OnToggleQueue        func()
-	OnQueueClips         func([]domain.ClipItemID)
-	OnExtractText        func(domain.ClipItemID)
-	OnOpenSettings       func()
-	OnGuideAccessibility func()
-	OnCopyOnly           func()
-	OnQuit               func()
-	OnResizeStart        func()
-	OnResizeDrag         func(dy float32)
-	OnResizeEnd          func()
+	QueueOpen             bool
+	OnToggleQueue         func()
+	OnQueueClips          func([]domain.ClipItemID)
+	OnExtractText         func(domain.ClipItemID)
+	OnOpenSettings        func()
+	OnGuideAccessibility  func()
+	OnCopyOnly            func()
+	OnQuit                func()
+	OnResizeStart         func()
+	OnResizeDrag          func(dy float32)
+	OnResizeEnd           func()
+	PanelBanner           *PanelBanner
+	PanelMenuAction       *MenuAction
+	DisableDirectPaste    bool
+	DisablePasteQueue     bool
 }
 
 var allFilterKinds = []domain.ClipKind{
@@ -150,7 +154,7 @@ func resolveViewLang(c *mygoui.Context, choice app.LocaleChoice) i18n.Lang {
 }
 
 func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelViewHooks) {
-	if !hooks.Settings.PasteDirectly {
+	if !hooks.Settings.PasteDirectly || hooks.DisableDirectPaste {
 		hooks.PasteTarget = "" // a paste only copies
 	}
 	applyAppearanceTheme(c, hooks.Settings.Appearance)
@@ -250,6 +254,10 @@ func renderPanelView(c *mygoui.Context, state domain.PanelState, hooks panelView
 			}
 		} else if strings.TrimSpace(state.SearchText) != "" {
 			renderFilterSuggestions(c, lang, state, hooks.SourceApps, vertical, dispatch)
+		}
+
+		if hooks.PanelBanner != nil && hooks.PanelBanner.Render != nil {
+			hooks.PanelBanner.Render(c, string(lang), theme.Dark, vertical)
 		}
 
 		if strings.TrimSpace(state.Notice) != "" {
@@ -570,6 +578,9 @@ func panelExtrasHeight(lang i18n.Lang, state domain.PanelState, hooks panelViewH
 			h += suggestRowHeight + extraRowPadBottom
 		}
 	}
+	if hooks.PanelBanner != nil && hooks.PanelBanner.Render != nil && hooks.PanelBanner.Height > 0 {
+		h += hooks.PanelBanner.Height + extraRowPadBottom
+	}
 	if strings.TrimSpace(state.Notice) != "" {
 		h += noticeRowHeight + extraRowPadBottom
 	}
@@ -668,6 +679,13 @@ func renderMoreOptionsMenu(
 		activeStyle = app.VerticalStyleCards
 	}
 	btn.PopoverMenuButton(func(m *mygoui.Menu) {
+		if hooks.PanelMenuAction != nil && hooks.PanelMenuAction.Label != nil {
+			if label := strings.TrimSpace(hooks.PanelMenuAction.Label(string(lang))); label != "" {
+				if m.Item(label).ID("more-menu-extension").Chosen() && hooks.PanelMenuAction.OnClick != nil {
+					hooks.PanelMenuAction.OnClick()
+				}
+			}
+		}
 		if m.Item(i18n.T(lang, i18n.KeyMenuSettings)).ID("more-menu-settings").Chosen() && hooks.OnOpenSettings != nil {
 			hooks.OnOpenSettings()
 		}
@@ -691,7 +709,7 @@ func renderMoreOptionsMenu(
 				}
 			}
 		})
-		if m.Item(queueMenuLabel(lang, hooks.QueueOpen)).ID("more-menu-queue").Chosen() && hooks.OnToggleQueue != nil {
+		if m.Item(queueMenuLabel(lang, hooks.QueueOpen)).ID("more-menu-queue").Disabled(hooks.DisablePasteQueue).Chosen() && hooks.OnToggleQueue != nil {
 			hooks.OnToggleQueue()
 		}
 		if state.Unlocked {
@@ -814,7 +832,7 @@ func renderCompactBarButton(
 	btn := mygoui.ButtonBase(c).
 		Key(key).
 		Size(size, size).
-		Radius(size/2).
+		Radius(size / 2).
 		Shrink(0).
 		Cursor(mygoui.CursorPointer).
 		Label(label).
@@ -2198,11 +2216,11 @@ func renderVerticalFocusRing(c *mygoui.Context, state domain.PanelState, dark bo
 	mygoui.Box(c).
 		Key("focus-ring-v-"+cardGroupKey(state)).
 		Absolute().
-		Left(verticalSidePadding - verticalFocusRingWidth).
-		Right(verticalSidePadding - verticalFocusRingWidth).
+		Left(verticalSidePadding-verticalFocusRingWidth).
+		Right(verticalSidePadding-verticalFocusRingWidth).
 		Top(top).
-		Height(verticalCardHeight + 2*verticalFocusRingWidth).
-		Radius(verticalCardRadius + verticalFocusRingWidth).
+		Height(verticalCardHeight+2*verticalFocusRingWidth).
+		Radius(verticalCardRadius+verticalFocusRingWidth).
 		Background(tones.Ring).
 		Shadow(0, 8, 22, 0, mygoui.RGBA(0, 0, 0, 0.22)).
 		ZIndex(-1).
@@ -2259,33 +2277,35 @@ func renderPanelBody(
 
 	makeCardOpts := func(i int, item domain.ClipCardSummary) cardRenderOptions {
 		return cardRenderOptions{
-			Index:            i,
-			Side:             cardSide,
-			Selected:         state.IsSelected(item.ID),
-			Focused:          i == state.FocusedIndex,
-			HoverLive:        hoverLive,
-			SelectedCount:    len(state.SelectedIDs),
-			ScrollIntoView:   scrollFocusedCard && i == state.FocusedIndex,
-			ReportBounds:     i == state.FocusedIndex,
-			OnBounds:         hooks.OnFocusedCardBounds,
-			NowMs:            nowMs,
-			Lang:             lang,
-			Store:            hooks.Store,
-			Files:            hooks.Files,
-			Blobs:            hooks.Blobs,
-			Bitmaps:          hooks.Bitmaps,
-			Pinboards:        state.Pinboards,
-			ActivePinboardID: state.ActivePinboardID,
-			SelectedIDs:      state.SelectedIDs,
-			AllItemIDs:       allItemIDs,
-			PasteTarget:      hooks.PasteTarget,
-			QuickPasteMod:    hooks.Settings.QuickPasteModifier,
-			PlainMod:         modifierFromChoice(hooks.Settings.PlainTextModifier, mygoui.Shift),
-			AlwaysPlain:      hooks.Settings.AlwaysPastePlainText,
-			ShareServices:    hooks.ShareServices,
-			OnQueueClips:     hooks.OnQueueClips,
-			OnExtractText:    hooks.OnExtractText,
-			OnAction:         dispatch,
+			Index:              i,
+			Side:               cardSide,
+			Selected:           state.IsSelected(item.ID),
+			Focused:            i == state.FocusedIndex,
+			HoverLive:          hoverLive,
+			SelectedCount:      len(state.SelectedIDs),
+			ScrollIntoView:     scrollFocusedCard && i == state.FocusedIndex,
+			ReportBounds:       i == state.FocusedIndex,
+			OnBounds:           hooks.OnFocusedCardBounds,
+			NowMs:              nowMs,
+			Lang:               lang,
+			Store:              hooks.Store,
+			Files:              hooks.Files,
+			Blobs:              hooks.Blobs,
+			Bitmaps:            hooks.Bitmaps,
+			Pinboards:          state.Pinboards,
+			ActivePinboardID:   state.ActivePinboardID,
+			SelectedIDs:        state.SelectedIDs,
+			AllItemIDs:         allItemIDs,
+			PasteTarget:        hooks.PasteTarget,
+			DisableDirectPaste: hooks.DisableDirectPaste,
+			DisablePasteQueue:  hooks.DisablePasteQueue,
+			QuickPasteMod:      hooks.Settings.QuickPasteModifier,
+			PlainMod:           modifierFromChoice(hooks.Settings.PlainTextModifier, mygoui.Shift),
+			AlwaysPlain:        hooks.Settings.AlwaysPastePlainText,
+			ShareServices:      hooks.ShareServices,
+			OnQueueClips:       hooks.OnQueueClips,
+			OnExtractText:      hooks.OnExtractText,
+			OnAction:           dispatch,
 			OnSelect: func(idx int, toggleMod bool, rangeShift bool) {
 				dispatch(domain.ActionSelectIndex{
 					Index:      idx,
@@ -2295,7 +2315,11 @@ func renderPanelBody(
 			},
 			OnActivate: func(idx int) {
 				dispatch(domain.ActionSelectIndex{Index: idx})
-				dispatch(domain.ActionPasteSelected{})
+				if hooks.DisableDirectPaste {
+					dispatch(domain.ActionCopySelected{})
+				} else {
+					dispatch(domain.ActionPasteSelected{})
+				}
 			},
 			OnRename: func(idx int, id domain.ClipItemID) {
 				dispatch(domain.ActionSelectIndex{Index: idx})

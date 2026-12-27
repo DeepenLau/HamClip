@@ -813,3 +813,73 @@ func TestClipboardServiceStartSerializesAndStopsCleanly(t *testing.T) {
 		t.Fatalf("expected 2 persisted items after Start/stop drain, got %d err=%v", len(stored), err)
 	}
 }
+
+func TestClipboardServiceCapabilityGates(t *testing.T) {
+	ctx := context.Background()
+	store := openTestStore(t)
+	settings, err := NewSettingsStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewSettingsStore: %v", err)
+	}
+	if _, err := settings.Update(func(s *Settings) {
+		s.Retention = Retention1Day
+	}); err != nil {
+		t.Fatalf("update retention: %v", err)
+	}
+
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	canRecord := false
+	canAutoPrune := false
+	clip := newFakeClipboard()
+
+	svc, err := NewClipboardService(ClipboardServiceConfig{
+		Source:       clip,
+		Store:        store,
+		Settings:     settings,
+		CanRecord:    func() bool { return canRecord },
+		CanAutoPrune: func() bool { return canAutoPrune },
+		Now:          func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("NewClipboardService: %v", err)
+	}
+
+	clip.formats = []string{"text/plain"}
+	clip.text = "blocked while disabled"
+	captured, id, err := svc.HandleChange(ctx)
+	if err != nil || captured || id != "" {
+		t.Fatalf("expected blocked capture, got captured=%v id=%q err=%v", captured, id, err)
+	}
+	if clip.payloadReadCount() != 0 {
+		t.Fatalf("expected 0 payload reads while CanRecord=false, got %d", clip.payloadReadCount())
+	}
+
+	canRecord = true
+	clip.text = "recorded when allowed"
+	captured, id, err = svc.HandleChange(ctx)
+	if err != nil || !captured || id == "" {
+		t.Fatalf("expected allowed capture, got captured=%v id=%q err=%v", captured, id, err)
+	}
+
+	now = now.Add(48 * time.Hour)
+	pruneRes, err := svc.PruneExpiredHistory(ctx)
+	if err != nil {
+		t.Fatalf("PruneExpiredHistory(blocked): %v", err)
+	}
+	if pruneRes.DeletedCount != 0 {
+		t.Fatalf("expected 0 deletions while CanAutoPrune=false, got %d", pruneRes.DeletedCount)
+	}
+	stored, err := store.SearchClips(ctx, domain.SearchQuery{})
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("expected existing clip preserved while CanAutoPrune=false, got %d err=%v", len(stored), err)
+	}
+
+	canAutoPrune = true
+	pruneRes, err = svc.PruneExpiredHistory(ctx)
+	if err != nil {
+		t.Fatalf("PruneExpiredHistory(allowed): %v", err)
+	}
+	if pruneRes.DeletedCount != 1 {
+		t.Fatalf("expected 1 deletion once CanAutoPrune=true, got %d", pruneRes.DeletedCount)
+	}
+}

@@ -90,6 +90,8 @@ const (
 	KeyTimeDaysAgo          Key = "card.time.days_ago"
 	KeyCardPasteAction      Key = "card.paste_action"
 	KeyCardPasteCount       Key = "card.paste_count"
+	KeyCardCopyAction       Key = "card.copy_action"
+	KeyCardCopyCount        Key = "card.copy_count"
 	KeyCardMenuPaste        Key = "card.menu.paste"
 	KeyCardMenuPasteTo      Key = "card.menu.paste_to"
 	KeyCardMenuPastePlain   Key = "card.menu.paste_plain"
@@ -464,6 +466,8 @@ var catalog = map[Lang]map[Key]string{
 		KeyTimeDaysAgo:          "%dd ago",
 		KeyCardPasteAction:      "Paste ↩",
 		KeyCardPasteCount:       "Paste %d",
+		KeyCardCopyAction:       "Copy ↩",
+		KeyCardCopyCount:        "Copy %d",
 		KeyCardMenuPaste:        "Paste",
 		KeyCardMenuPasteTo:      "Paste to %s",
 		KeyCardMenuPastePlain:   "Paste as Plain Text",
@@ -836,6 +840,8 @@ var catalog = map[Lang]map[Key]string{
 		KeyTimeDaysAgo:          "%d 天前",
 		KeyCardPasteAction:      "粘贴 ↩",
 		KeyCardPasteCount:       "粘贴 %d 条",
+		KeyCardCopyAction:       "复制 ↩",
+		KeyCardCopyCount:        "复制 %d 条",
 		KeyCardMenuPaste:        "粘贴",
 		KeyCardMenuPasteTo:      "粘贴到 %s",
 		KeyCardMenuPastePlain:   "以纯文本粘贴",
