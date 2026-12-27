@@ -49,7 +49,7 @@ A local-first, open-source clipboard manager built in pure Go.
 | Edition | Price | Signing & Updates | Details |
 | :--- | :--- | :--- | :--- |
 | **Build from Source**<br><sub>This repository</sub> | **Free** | Self-built, no built-in updater | Full unrestricted app under GPLv3, zero network license checks |
-| **Website / GitHub Releases**<br><sub>Official direct build</sub> | **7-day free trial**<br>$9.9 one-time | Developer ID signed & Apple notarized, built-in signed updates | Up to 3 personal macOS/Windows devices, all v1.x updates, offline license verification after activation, 14-day full refund (`support@deepen.dev`) |
+| **Website / GitHub Releases**<br><sub>Official direct build</sub> | **7-day free trial**<br>$9.9 one-time | Developer ID signed & Apple notarized, built-in signed updates | Up to 3 personal macOS/Windows devices, all updates before v2.0, offline license verification after activation, 14-day full refund (`support@deepen.dev`) |
 | **Mac App Store**<br><sub>Official store build</sub> | **Sold separately**<br>via Apple StoreKit | Signed and updated by Apple | Free macOS beta currently available on TestFlight |
 
 > Paid entitlements do not transfer between the Website / GitHub Releases edition and the Mac App Store edition. Both macOS editions share your local clipboard history.

@@ -49,7 +49,7 @@
 | 版本 | 价格 | 签名与更新 | 说明 |
 | :--- | :--- | :--- | :--- |
 | **源码自编版**<br><sub>本仓库直接编译</sub> | **免费** | 自行构建，无自动更新 | 按 GPLv3 协议编译，完整无限制，零联网激活校验 |
-| **官网 / GitHub Releases**<br><sub>官方直发商业版</sub> | **7 天免费试用**<br>$9.9 一次性买断 | macOS 官方 Developer ID 签名公证，内置签名自动更新 | 最多 3 台个人 macOS/Windows 设备，含 v1.x 全部更新，激活后离线验签，14 天全额退款（`support@deepen.dev`） |
+| **官网 / GitHub Releases**<br><sub>官方直发商业版</sub> | **7 天免费试用**<br>$9.9 一次性买断 | macOS 官方 Developer ID 签名公证，内置签名自动更新 | 最多 3 台个人 macOS/Windows 设备，含 v2.0 之前的全部更新，激活后离线验签，14 天全额退款（`support@deepen.dev`） |
 | **Mac App Store**<br><sub>官方商店版</sub> | **独立销售**<br>Apple StoreKit 买断 | 由 Apple 签名并托管更新 | 当前在 TestFlight 免费公测 macOS 测试版 |
 
 > 官网 / GitHub Releases 版与 Mac App Store 版的付费权益互不相通。同一台 Mac 上，两个版本共用本机剪贴板历史目录。
