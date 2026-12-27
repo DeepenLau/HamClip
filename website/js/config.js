@@ -8,8 +8,9 @@ export const SITE_CONFIG = {
   deviceLimit: 3,
   refundDays: 14,
 
-  // Paste your Creem Checkout URL here once created (e.g. 'https://www.creem.io/payment/prod_xxx').
-  // When non-empty, pricing CTA buttons marked [data-creem-buy] open Creem Checkout directly.
+  // Set to 'https://www.creem.io/product/prod_17hXuFba0OepHF5O3aNpEM' once Creem approves the
+  // store; until then that page shows a payment error. Pricing buttons marked
+  // [data-creem-buy] then open the checkout directly.
   creemCheckoutUrl: '',
 
   // Replace with your direct signed macOS .dmg asset URL once uploaded to Releases.
