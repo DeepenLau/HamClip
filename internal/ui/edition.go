@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/DeepenLau/HamClip/internal/app"
@@ -58,6 +59,9 @@ type appUpdaterState struct {
 	installFailed        bool
 	notifyingVersion     string
 	activeNotificationID string
+	// lastChecked is when the last successful check started, in Unix seconds.
+	// It is wall-clock time, so the hours the computer sleeps count too.
+	lastChecked atomic.Int64
 
 	driver       updateDriver
 	runOnUI      func(func())
@@ -178,6 +182,22 @@ func (a *hamClipApp) trayUpdateMenuItem(lang i18n.Lang) *mygo.MenuItem {
 	}
 }
 
+// autoUpdateTick checks for updates once autoUpdateInterval has passed since
+// the last successful check. A failed check stays due, so the next tick tries
+// again. The first tick after launch always checks, because a found update is
+// only kept in memory.
+func (a *hamClipApp) autoUpdateTick(now time.Time) {
+	if last := a.updater.lastChecked.Load(); last != 0 {
+		since := now.Sub(time.Unix(last, 0))
+		// Half a tick of slack keeps a check from slipping to the next tick
+		// by a few seconds. A clock set back must not put checks off.
+		if since >= 0 && since < autoUpdateInterval-autoUpdateTick/2 {
+			return
+		}
+	}
+	a.maybeRunAutoUpdateCheck()
+}
+
 func (a *hamClipApp) maybeRunAutoUpdateCheck() {
 	if a.storeManaged || a.settings == nil || !a.settings.Get().AutoCheckUpdates || !a.updaterDriver().enabled() {
 		return
@@ -225,9 +245,13 @@ func (a *hamClipApp) startUpdateCheck(mode updateCheckMode) {
 	}
 
 	go func() {
+		started := time.Now()
 		ctx, cancel := context.WithTimeout(bgCtx, 15*time.Second)
 		update, err := drv.check(ctx)
 		cancel()
+		if err == nil {
+			a.updater.lastChecked.Store(started.Unix())
+		}
 
 		a.runUpdaterUI(func() {
 			curLang := a.currentLang()

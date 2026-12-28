@@ -444,7 +444,7 @@ macOS 的权限检查（`internal/platform/paste_access_darwin.go`）：
 
 - **macOS**：`CGO_ENABLED=0` 分别编译 `arm64` 与 `amd64` 二进制并通过 `lipo` 合并为 Universal Binary，打包 `.app`（`LSUIElement: true`，Bundle ID `com.deepen.hamclip`），由 `scripts/build-shortcuts-macos.sh` 加入快捷指令动态库与元数据（需要完整 Xcode），使用 Developer ID Application 证书加 `--options runtime --timestamp` 签名，打包 DMG 后执行 `xcrun notarytool submit --wait` 公证并 `stapler staple`。
 - **Windows**：`GOOS=windows GOARCH=amd64`（及 `arm64`）零 CGO 编译并打包安装程序，签名后发布。
-- **自动更新**：官网与 GitHub Releases 直发版使用 MyGo 内置 `updater` Ed25519 签名更新机制。应用启动 15 秒后及每 24 小时后台静默检查一次；发现新版本后在托盘菜单首位显示“有新版本 X，安装并重启”并发送一次系统通知（每个版本仅提醒一次，点击打开设置的数据与更新页，手动检查不发通知，网络或 404 失败静默处理且保留已发现的待安装更新）。正式签名构建默认嵌入 `https://github.com/DeepenLau/HamClip/releases/latest/download/update-darwin-{arch}.json` 与 `.../update-windows-{arch}.json`，未提供更新公钥时脚本直接报错（需显式传 `--disable-updates` / `-DisableUpdates` 才可关闭）；`--app-store` 构建永不嵌入更新源。
+- **自动更新**：官网与 GitHub Releases 直发版使用 MyGo 内置 `updater` Ed25519 签名更新机制。应用启动 15 秒后后台静默检查一次，此后每小时看一次，距上次成功检查满 12 小时（含睡眠时间）就再检查，失败则 1 小时后重试；发现新版本后在托盘菜单首位显示“有新版本 X，安装并重启”并发送一次系统通知（每个版本仅提醒一次，点击打开设置的数据与更新页，手动检查不发通知，网络或 404 失败静默处理且保留已发现的待安装更新）。正式签名构建默认嵌入 `https://github.com/DeepenLau/HamClip/releases/latest/download/update-darwin-{arch}.json` 与 `.../update-windows-{arch}.json`，未提供更新公钥时脚本直接报错（需显式传 `--disable-updates` / `-DisableUpdates` 才可关闭）；`--app-store` 构建永不嵌入更新源。
 - **每次 GitHub Release 需上传的文件**：
   - macOS：`HamClip-<version>-darwin-universal.dmg`、`HamClip-<version>-darwin-universal.tar.gz`、`update-darwin-arm64.json`、`update-darwin-amd64.json`、`SHA256SUMS.txt`。
   - Windows：`HamClip-<version>-windows-amd64.tar.gz`、`HamClip-<version>-windows-arm64.tar.gz`、`update-windows-amd64.json`、`update-windows-arm64.json`、对应的 `.zip` 与安装包（`.exe` / `.msi`），以及校验文件。

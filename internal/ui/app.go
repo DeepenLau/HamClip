@@ -27,7 +27,8 @@ import (
 const (
 	startupShutdownTimeout = 5 * time.Second
 	autoUpdateInitialDelay = 15 * time.Second
-	autoUpdateInterval     = 24 * time.Hour
+	autoUpdateInterval     = 12 * time.Hour
+	autoUpdateTick         = time.Hour
 	accessibilityWait      = 10 * time.Minute
 	accessibilityPoll      = 500 * time.Millisecond
 	autoLoadTailThreshold  = 10
@@ -397,7 +398,9 @@ func (a *hamClipApp) startBackgroundMaintenance() {
 	}
 
 	if !a.storeManaged {
-		startAutoUpdateLoop(a.bgCtx, autoUpdateInitialDelay, autoUpdateInterval, a.maybeRunAutoUpdateCheck)
+		startAutoUpdateLoop(a.bgCtx, autoUpdateInitialDelay, autoUpdateTick, func() {
+			a.autoUpdateTick(time.Now())
+		})
 	}
 }
 

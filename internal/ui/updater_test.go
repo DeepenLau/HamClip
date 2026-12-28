@@ -164,7 +164,7 @@ func TestAutoUpdateNotifiesOncePerVersionAndSurvivesRestart(t *testing.T) {
 		t.Fatalf("settings focus = %q, want %q", h.app.settingsState.Focus, settingVersion)
 	}
 
-	// Next daily check for the same version must not notify again.
+	// The next check for the same version must not notify again.
 	h.app.maybeRunAutoUpdateCheck()
 	h.waitUI(func() bool { return !h.app.settingsState.UpdateChecking })
 	time.Sleep(40 * time.Millisecond)
@@ -553,4 +553,54 @@ func TestStoreManagedOptionHidesAllUpdateBehavior(t *testing.T) {
 	if checkCalled || notifyCalled || installCalled {
 		t.Fatalf("storeManaged triggered update actions: check=%v notify=%v install=%v", checkCalled, notifyCalled, installCalled)
 	}
+}
+
+func TestAutoUpdateTickChecksEveryTwelveHoursAndRetriesFailures(t *testing.T) {
+	h := newUpdaterHarness(t, app.LocaleEn)
+	var (
+		mu       sync.Mutex
+		checks   int
+		checkErr error
+	)
+	h.app.updater.driver = updateDriver{
+		enabled: func() bool { return true },
+		check: func(ctx context.Context) (updateHandle, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			checks++
+			return nil, checkErr
+		},
+		notificationsSupported: func() bool { return false },
+	}
+	tick := func(name string, at time.Time, err error, want int) {
+		t.Helper()
+		mu.Lock()
+		checkErr = err
+		mu.Unlock()
+		h.app.autoUpdateTick(at)
+		h.waitUI(func() bool { return !h.app.settingsState.UpdateChecking })
+		mu.Lock()
+		defer mu.Unlock()
+		if checks != want {
+			t.Fatalf("%s: %d checks so far, want %d", name, checks, want)
+		}
+	}
+
+	offline := errors.New("offline")
+	start := time.Now()
+	tick("launch, offline", start, offline, 1)
+	tick("an hour later, still offline", start.Add(time.Hour), offline, 2)
+	tick("retry succeeds", start.Add(2*time.Hour), nil, 3)
+
+	// A successful check is stamped with the real time, so count from here.
+	start = time.Now()
+	tick("1 hour after a success", start.Add(time.Hour), nil, 3)
+	tick("11 hours after a success", start.Add(11*time.Hour), nil, 3)
+	tick("12th tick, a few seconds early", start.Add(12*time.Hour-5*time.Second), nil, 4)
+	tick("woken after two days", start.Add(48*time.Hour), nil, 5)
+	tick("clock set back", start.Add(-time.Hour), nil, 6)
+
+	h.app.checkForUpdates()
+	h.waitUI(func() bool { return !h.app.settingsState.UpdateChecking })
+	tick("1 hour after a manual check", time.Now().Add(time.Hour), nil, 7)
 }
