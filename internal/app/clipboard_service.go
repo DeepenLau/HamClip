@@ -271,7 +271,7 @@ func (s *ClipboardService) snapshotClipboard() (clipboardSnapshot, bool) {
 		}
 	}
 
-	probe, reps := s.readAvailableRepresentations(formats)
+	probe, reps := readRepresentations(s.source, formats)
 	return clipboardSnapshot{
 		probe:        probe,
 		reps:         reps,
@@ -281,7 +281,8 @@ func (s *ClipboardService) snapshotClipboard() (clipboardSnapshot, bool) {
 	}, true
 }
 
-func (s *ClipboardService) readAvailableRepresentations(formats []string) (domain.ClipboardProbe, []storage.RawRepresentation) {
+// readRepresentations reads the formats a clip keeps, and what tells its kind.
+func readRepresentations(source ClipboardSource, formats []string) (domain.ClipboardProbe, []storage.RawRepresentation) {
 	probe := domain.ClipboardProbe{
 		Formats: append([]string(nil), formats...),
 	}
@@ -308,18 +309,18 @@ func (s *ClipboardService) readAvailableRepresentations(formats []string) (domai
 	}
 
 	if hasFileListFormat(formats) {
-		if files, err := s.source.ReadFiles(); err == nil && len(files) > 0 {
+		if files, err := source.ReadFiles(); err == nil && len(files) > 0 {
 			probe.Files = files
 			appendRep("application/x-mygo-file-list", []byte(strings.Join(files, "\n")))
 		}
 	}
 
 	if uriFmt, ok := findFormatFold(formats, "text/uri-list"); ok {
-		if rawURI, err := s.source.ReadFormat(uriFmt); err == nil && len(rawURI) > 0 {
+		if rawURI, err := source.ReadFormat(uriFmt); err == nil && len(rawURI) > 0 {
 			probe.URIList = parseURIListBytes(rawURI)
 			appendRep("text/uri-list", rawURI)
 		} else if len(probe.Files) == 0 {
-			if files, err := s.source.ReadFiles(); err == nil && len(files) > 0 {
+			if files, err := source.ReadFiles(); err == nil && len(files) > 0 {
 				probe.Files = files
 				appendRep("application/x-mygo-file-list", []byte(strings.Join(files, "\n")))
 			}
@@ -327,9 +328,9 @@ func (s *ClipboardService) readAvailableRepresentations(formats []string) (domai
 	}
 
 	if imgFmt, ok := findImageFormat(formats); ok {
-		imgBytes := s.source.ReadImage()
+		imgBytes := source.ReadImage()
 		if len(imgBytes) == 0 {
-			if rawImg, err := s.source.ReadFormat(imgFmt); err == nil {
+			if rawImg, err := source.ReadFormat(imgFmt); err == nil {
 				imgBytes = rawImg
 			}
 		}
@@ -342,9 +343,9 @@ func (s *ClipboardService) readAvailableRepresentations(formats []string) (domai
 	}
 
 	if htmlFmt, ok := findHTMLFormat(formats); ok {
-		htmlStr := s.source.ReadHTML()
+		htmlStr := source.ReadHTML()
 		if htmlStr == "" {
-			if rawHTML, err := s.source.ReadFormat(htmlFmt); err == nil {
+			if rawHTML, err := source.ReadFormat(htmlFmt); err == nil {
 				htmlStr = string(rawHTML)
 			}
 		}
@@ -355,16 +356,16 @@ func (s *ClipboardService) readAvailableRepresentations(formats []string) (domai
 	}
 
 	if rtfFmt, ok := findRTFFormat(formats); ok {
-		if rtfBytes, err := s.source.ReadFormat(rtfFmt); err == nil && len(rtfBytes) > 0 {
+		if rtfBytes, err := source.ReadFormat(rtfFmt); err == nil && len(rtfBytes) > 0 {
 			probe.RTF = rtfBytes
 			appendRep("text/rtf", rtfBytes)
 		}
 	}
 
 	if textFmt, ok := findTextFormat(formats); ok {
-		text := s.source.ReadText()
+		text := source.ReadText()
 		if text == "" {
-			if rawText, err := s.source.ReadFormat(textFmt); err == nil {
+			if rawText, err := source.ReadFormat(textFmt); err == nil {
 				text = string(rawText)
 			}
 		}
@@ -375,11 +376,11 @@ func (s *ClipboardService) readAvailableRepresentations(formats []string) (domai
 	}
 
 	if colorFmt, ok := findFormatFold(formats, domain.AppleColorFormat); ok {
-		if rawColor, err := s.source.ReadFormat(colorFmt); err == nil && len(rawColor) > 0 {
+		if rawColor, err := source.ReadFormat(colorFmt); err == nil && len(rawColor) > 0 {
 			appendRep(domain.AppleColorFormat, rawColor)
 		}
 		if probe.Text == "" {
-			if text := s.source.ReadText(); text != "" {
+			if text := source.ReadText(); text != "" {
 				probe.Text = text
 				appendRep("text/plain", []byte(text))
 			}
@@ -395,6 +396,7 @@ func (s *ClipboardService) processSnapshot(ctx context.Context, snap clipboardSn
 		return false, "", nil
 	}
 
+	defer s.store.Blobs().Hold()()
 	var extraRefs []storage.BlobRefEntry
 	if classified.Kind == domain.KindImage && classified.Metadata.Image != nil && len(snap.probe.ImageBytes) > 0 {
 		var err error

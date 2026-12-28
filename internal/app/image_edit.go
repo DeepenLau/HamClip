@@ -78,6 +78,7 @@ func (s *PasteService) RotateImageItem(ctx context.Context, id domain.ClipItemID
 	if !classified.Valid || classified.Metadata.Image == nil {
 		return ErrNoImageData
 	}
+	defer s.store.Blobs().Hold()()
 	refs, err := attachImageThumb(s.store, classified.Metadata.Image, buf.Bytes())
 	if err != nil {
 		return err

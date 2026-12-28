@@ -220,6 +220,7 @@ func (f *LinkMetaFetcher) FetchSync(ctx context.Context, itemID domain.ClipItemI
 
 	var extraRefs []storage.BlobRefEntry
 	if f.store != nil {
+		defer f.store.Blobs().Hold()()
 		if favURL, ok := resolveSafeAssetURL(finalURL, parsed.faviconRef); ok {
 			if data, err := f.fetchImageAsset(ctx, favURL); err == nil {
 				if hash, putErr := f.store.Blobs().PutBlob(data); putErr == nil {

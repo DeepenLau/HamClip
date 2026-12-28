@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/DeepenLau/HamClip/internal/domain"
 )
@@ -15,6 +16,12 @@ type BlobStore struct {
 	blobsDir    string
 	thumbsDir   string
 	appIconsDir string
+
+	mu    sync.Mutex
+	holds int
+	// fresh holds the paths written during the current holds, which the
+	// database may not refer to yet.
+	fresh map[string]struct{}
 }
 
 func NewBlobStore(dataDir string) *BlobStore {
@@ -23,6 +30,53 @@ func NewBlobStore(dataDir string) *BlobStore {
 		thumbsDir:   filepath.Join(dataDir, "thumbs"),
 		appIconsDir: filepath.Join(dataDir, "app-icons"),
 	}
+}
+
+// Hold keeps every blob and thumbnail written from now on safe from the sweep
+// until release, which must follow the commit of the row that refers to them.
+// Holds may overlap and nest, and never wait for each other or for a sweep.
+func (bs *BlobStore) Hold() (release func()) {
+	bs.mu.Lock()
+	bs.holds++
+	bs.mu.Unlock()
+	return sync.OnceFunc(func() {
+		bs.mu.Lock()
+		defer bs.mu.Unlock()
+		bs.holds--
+		if bs.holds == 0 {
+			bs.fresh = nil
+		}
+	})
+}
+
+// put writes a file named by its content. The path is recorded before looking
+// for the file, so a sweep either sees the record or has already removed it.
+func (bs *BlobStore) put(path string, data []byte) error {
+	bs.mu.Lock()
+	if bs.holds > 0 {
+		if bs.fresh == nil {
+			bs.fresh = make(map[string]struct{})
+		}
+		bs.fresh[path] = struct{}{}
+	}
+	bs.mu.Unlock()
+	return writeFileAtomic(path, data, false)
+}
+
+// removeUnlessFresh reports whether it removed the file.
+func (bs *BlobStore) removeUnlessFresh(path string) (bool, error) {
+	bs.mu.Lock()
+	defer bs.mu.Unlock()
+	if _, ok := bs.fresh[path]; ok {
+		return false, nil
+	}
+	if err := os.Remove(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 func (bs *BlobStore) ensureDirs() error {
@@ -44,7 +98,7 @@ func (bs *BlobStore) ThumbPath(hash domain.BlobHash) string {
 
 func (bs *BlobStore) PutBlob(data []byte) (domain.BlobHash, error) {
 	hash := domain.HashBytes(data)
-	if err := writeFileAtomic(bs.BlobPath(hash), data, false); err != nil {
+	if err := bs.put(bs.BlobPath(hash), data); err != nil {
 		return "", err
 	}
 	return hash, nil
@@ -79,7 +133,7 @@ func (bs *BlobStore) PutThumb(hash domain.BlobHash, jpgData []byte) error {
 	if err != nil {
 		return ErrInvalidInput
 	}
-	return writeFileAtomic(bs.ThumbPath(parsed), jpgData, false)
+	return bs.put(bs.ThumbPath(parsed), jpgData)
 }
 
 func (bs *BlobStore) HasThumb(hash domain.BlobHash) bool {
@@ -164,6 +218,10 @@ func writeFileAtomic(dst string, data []byte, overwrite bool) error {
 }
 
 func (s *Store) GCOrphanBlobs(ctx context.Context) (int, error) {
+	// Held before the references are read: a clip committed after that is
+	// missing from them, but its files are on record.
+	defer s.blobs.Hold()()
+
 	rows, err := s.writer.QueryContext(ctx, `SELECT DISTINCT blob_hash, kind FROM blob_refs`)
 	if err != nil {
 		return 0, err
@@ -192,18 +250,18 @@ func (s *Store) GCOrphanBlobs(ctx context.Context) (int, error) {
 		return 0, err
 	}
 
-	removedBlobs, err := sweepBlobDir(s.blobs.blobsDir, "", referencedBlobs)
+	removedBlobs, err := s.blobs.sweepDir(s.blobs.blobsDir, "", referencedBlobs)
 	if err != nil {
 		return 0, err
 	}
-	removedThumbs, err := sweepBlobDir(s.blobs.thumbsDir, ".jpg", referencedThumbs)
+	removedThumbs, err := s.blobs.sweepDir(s.blobs.thumbsDir, ".jpg", referencedThumbs)
 	if err != nil {
 		return removedBlobs, err
 	}
 	return removedBlobs + removedThumbs, nil
 }
 
-func sweepBlobDir(root string, suffix string, referenced map[string]struct{}) (int, error) {
+func (bs *BlobStore) sweepDir(root string, suffix string, referenced map[string]struct{}) (int, error) {
 	if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
@@ -226,19 +284,25 @@ func sweepBlobDir(root string, suffix string, referenced map[string]struct{}) (i
 		key := name
 		if suffix != "" {
 			if !strings.HasSuffix(name, suffix) {
-				if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				ok, err := bs.removeUnlessFresh(path)
+				if err != nil {
 					return err
 				}
-				removed++
+				if ok {
+					removed++
+				}
 				return nil
 			}
 			key = strings.TrimSuffix(name, suffix)
 		}
 		if _, ok := referenced[key]; !ok {
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			ok, err := bs.removeUnlessFresh(path)
+			if err != nil {
 				return err
 			}
-			removed++
+			if ok {
+				removed++
+			}
 		}
 		return nil
 	})

@@ -179,6 +179,7 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		return UpsertClipResult{}, ErrInvalidInput
 	}
 
+	defer s.blobs.Hold()()
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return UpsertClipResult{}, err
@@ -247,21 +248,47 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		return UpsertClipResult{}, err
 	}
 
-	itemID, err := domain.NewClipItemID()
+	itemID, err := s.insertClip(ctx, tx, in, contentHash, sourceAppID, extraRefs)
 	if err != nil {
 		return UpsertClipResult{}, err
 	}
 
+	if err := tx.Commit(); err != nil {
+		return UpsertClipResult{}, err
+	}
+
+	return UpsertClipResult{
+		ID:           itemID,
+		Deduplicated: false,
+	}, nil
+}
+
+// insertClip adds a new clip to the history with its representations, blob
+// references and search entry. The caller has validated the input and holds
+// the blobs.
+func (s *Store) insertClip(
+	ctx context.Context,
+	tx *sql.Tx,
+	in UpsertClipInput,
+	contentHash domain.BlobHash,
+	sourceAppID domain.AppID,
+	extraRefs []BlobRefEntry,
+) (domain.ClipItemID, error) {
+	itemID, err := domain.NewClipItemID()
+	if err != nil {
+		return "", err
+	}
+
 	metadataBytes, err := json.Marshal(in.Metadata)
 	if err != nil {
-		return UpsertClipResult{}, err
+		return "", err
 	}
 
 	var sourceAppName string
 	if sourceAppID != "" {
 		sourceAppName, err = lookupSourceAppName(ctx, tx, sourceAppID)
 		if err != nil {
-			return UpsertClipResult{}, err
+			return "", err
 		}
 	}
 
@@ -283,12 +310,12 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		in.CreatedAtMs,
 		in.CreatedAtMs,
 	); err != nil {
-		return UpsertClipResult{}, err
+		return "", err
 	}
 
 	repRefs, err := s.writeRepresentations(ctx, tx, itemID, in.Representations)
 	if err != nil {
-		return UpsertClipResult{}, err
+		return "", err
 	}
 	allRefs := append(extraRefs, repRefs...)
 
@@ -300,7 +327,7 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 			itemID.String(),
 			string(ref.Kind),
 		); err != nil {
-			return UpsertClipResult{}, err
+			return "", err
 		}
 	}
 
@@ -315,17 +342,10 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		domain.IndexText(in.Metadata.FileNamesSearchText()),
 		domain.IndexText(sourceAppName),
 	); err != nil {
-		return UpsertClipResult{}, err
+		return "", err
 	}
 
-	if err := tx.Commit(); err != nil {
-		return UpsertClipResult{}, err
-	}
-
-	return UpsertClipResult{
-		ID:           itemID,
-		Deduplicated: false,
-	}, nil
+	return itemID, nil
 }
 
 // writeRepresentations stores an item's representations, moving anything
@@ -420,6 +440,7 @@ func (s *Store) ReplaceClipItemContent(ctx context.Context, id domain.ClipItemID
 		return err
 	}
 
+	defer s.blobs.Hold()()
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1541,6 +1562,7 @@ func (s *Store) BulkInsertClipItems(ctx context.Context, inputs []UpsertClipInpu
 		return 0, nil
 	}
 
+	defer s.blobs.Hold()()
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
