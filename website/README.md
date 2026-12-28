@@ -21,6 +21,10 @@ index.html         Chinese homepage (marketing site + #pricing + legal footer)
 privacy.html       Chinese Privacy Policy
 terms.html         Chinese Terms of Service
 refund.html        Chinese Refund Policy
+app-store/privacy.html     Chinese Privacy Policy of the Mac App Store build. The app and
+                   App Store Connect link to it, so it must not mention or link to
+                   anything about buying outside the App Store.
+en/app-store/privacy.html  The same in English
 en/index.html      English homepage sharing the same CSS, JS, images and font
 en/privacy.html    English Privacy Policy
 en/terms.html      English Terms of Service

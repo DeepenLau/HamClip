@@ -26,8 +26,7 @@ SYSTEM_FONT_CHARS = set('⇧⌘⌥⌃↩←→')
 
 
 def source_files():
-    files = sorted(SITE.glob('*.html'))
-    files += sorted((SITE / 'en').glob('*.html'))
+    files = sorted(SITE.rglob('*.html'))
     files += sorted((SITE / 'css').glob('*.css'))
     files += sorted((SITE / 'js').glob('*.js'))
     return [f for f in files if f.is_file()]
