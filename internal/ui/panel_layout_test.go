@@ -453,7 +453,7 @@ func TestVerticalPanelFilterNoticeAndModalFitWidth(t *testing.T) {
 	h.state.ShowAccessibilityCTA = true
 	h.tester.Frame()
 
-	for _, name := range []string{"Allow Direct Paste", "Just Copy"} {
+	for _, name := range []string{"Continue", "Just Copy"} {
 		r, ok := h.tester.Find(name)
 		if !ok {
 			t.Fatalf("missing %q in vertical notice banner", name)
@@ -592,7 +592,7 @@ func TestVerticalAccordionLayoutFocusExpansionAndNarrowModals(t *testing.T) {
 	h.state.Notice = "Copied. Allow HamClip to paste it for you?"
 	h.state.ShowAccessibilityCTA = true
 	h.tester.Frame()
-	for _, name := range []string{"Allow Direct Paste", "Just Copy"} {
+	for _, name := range []string{"Continue", "Just Copy"} {
 		r, ok := h.tester.Find(name)
 		if !ok {
 			t.Fatalf("missing %q in accordion notice banner", name)

@@ -922,3 +922,23 @@ func checkRowsFit(t *testing.T, w *settingsWindow, section settingsSection, lang
 		t.Errorf("%s: rows end at %.0f, below the page's %.0f", name, top, limit)
 	}
 }
+
+func TestVerticalLayoutCaptionNamesTheAnchorOfTheEdition(t *testing.T) {
+	want := map[i18n.Lang]string{
+		i18n.LangEn:     "Opens vertically beside the text cursor, or by the pointer if none.",
+		i18n.LangZhHans: "以竖屏列表在输入光标旁弹出，无光标时在鼠标旁弹出。",
+	}
+	if storeEdition {
+		want = map[i18n.Lang]string{
+			i18n.LangEn:     "Opens vertically beside the pointer.",
+			i18n.LangZhHans: "以竖屏列表在鼠标旁弹出。",
+		}
+	}
+	s := app.DefaultSettings()
+	s.PanelLayout = app.PanelLayoutVertical
+	for lang, caption := range want {
+		if got := previewCaption(previewInput{Settings: s, Focus: settingPanelLayout, Lang: lang, GOOS: "darwin"}); got != caption {
+			t.Errorf("%s: %q, want %q", lang, got, caption)
+		}
+	}
+}

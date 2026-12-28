@@ -23,7 +23,7 @@ const (
 	maxLinkAssetBytes       = 2 * 1024 * 1024
 	defaultLinkFetchWorkers = 4
 	defaultLinkFetchQueue   = 64
-	linkFetcherUserAgent    = "HamClip/0.1 (+https://github.com/DeepenLau/HamClip)"
+	linkFetcherUserAgent    = "HamClip (+https://github.com/DeepenLau/HamClip)"
 )
 
 var (

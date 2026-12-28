@@ -375,7 +375,7 @@ flowchart LR
 	Mode -->|否| OS{"目标系统"}
 	OS -->|macOS| AX{"platform.CanPaste()?"}
 	AX -->|已授权| WaitMac["延迟 35ms 稳定焦点 -> CGEvent 发送 Cmd-V"]
-	AX -->|未授权| Fallback["停在剪贴板；面板重新打开，询问「允许直接粘贴」或「仅复制」"]
+	AX -->|未授权| Fallback["停在剪贴板；面板重新打开，询问「继续」或「仅复制」"]
 	OS -->|Windows| WaitWin["延迟 30ms 稳定焦点 -> SendInput 发送 Ctrl+V"]
 	WaitMac --> DonePaste["结束"]
 	WaitWin --> DonePaste

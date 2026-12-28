@@ -362,7 +362,7 @@ func TestImportCaptionTellsOfThePermission(t *testing.T) {
 	w := openImportSettings(t, app.LocaleEn)
 	w.app.settingsState.Focus = settingImport
 	w.Frame()
-	w.wantText("Brings in collections and history. macOS asks you to confirm: just click Allow Reading.")
+	w.wantText("Brings in collections and history. You choose the folder to read.")
 	saveImportShot(t, w.Tester, "caption")
 	if _, err := w.app.settings.Update(func(s *app.Settings) { s.ImportAllowedDir = "/data" }); err != nil {
 		t.Fatal(err)

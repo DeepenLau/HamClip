@@ -331,19 +331,19 @@ func TestAccessibilityNoticeCTAButton(t *testing.T) {
 	h.state.ShowAccessibilityCTA = false
 	h.tester.Frame()
 
-	if h.tester.HasText("Allow Direct Paste") {
-		t.Fatal("did not expect Allow Direct Paste button when ShowAccessibilityCTA=false")
+	if h.tester.HasText("Continue") {
+		t.Fatal("did not expect Continue button when ShowAccessibilityCTA=false")
 	}
 
 	h.state.ShowAccessibilityCTA = true
 	h.tester.Frame()
 
-	if !h.tester.HasText("Allow Direct Paste") {
-		t.Fatalf("expected Allow Direct Paste button to render (texts: %v)", h.tester.Texts())
+	if !h.tester.HasText("Continue") {
+		t.Fatalf("expected Continue button to render (texts: %v)", h.tester.Texts())
 	}
 
-	if err := h.tester.Click("Allow Direct Paste"); err != nil {
-		t.Fatalf("click Allow Direct Paste: %v", err)
+	if err := h.tester.Click("Continue"); err != nil {
+		t.Fatalf("click Continue: %v", err)
 	}
 	if h.guideCalls != 1 {
 		t.Fatalf("OnGuideAccessibility calls = %d, want 1", h.guideCalls)

@@ -311,6 +311,7 @@ const (
 	KeySettingsCapLookDark         Key = "settings.cap.look_dark"
 	KeySettingsCapLayoutHorizontal Key = "settings.cap.layout_horizontal"
 	KeySettingsCapLayoutVertical   Key = "settings.cap.layout_vertical"
+	KeySettingsCapLayoutPointer    Key = "settings.cap.layout_pointer"
 	KeySettingsCapVStyleCards      Key = "settings.cap.vstyle_cards"
 	KeySettingsCapVStyleSplit      Key = "settings.cap.vstyle_split"
 	KeySettingsCapVStyleAccordion  Key = "settings.cap.vstyle_accordion"
@@ -386,31 +387,32 @@ const (
 	KeyQueueClose            Key = "queue.close"
 	KeyQueueAdd              Key = "queue.add"
 
-	KeyLockPinboard    Key = "lock.pinboard"
-	KeyLockRemove      Key = "lock.remove"
-	KeyLockNow         Key = "lock.now"
-	KeyLockTitle       Key = "lock.title"
-	KeyLockSubtitle    Key = "lock.subtitle"
-	KeyLockUnlock      Key = "lock.unlock"
-	KeyLockReason      Key = "lock.reason"
-	KeyLockDone        Key = "lock.done"
-	KeyLockUnsupported Key = "lock.unsupported"
-	KeyLockDeleteBody  Key = "lock.delete_body"
-	KeyLockPinTitle    Key = "lock.pin_title"
-	KeyLockPinBody     Key = "lock.pin_body"
-	KeyLockPinCopy     Key = "lock.pin_copy"
-	KeyLockPinMove     Key = "lock.pin_move"
-	KeyLockTabHidden   Key = "lock.tab_hidden"
-	KeyLockTabShown    Key = "lock.tab_shown"
-	KeyQueuePasteAll   Key = "queue.paste_all"
-	KeyQueueReverse    Key = "queue.reverse"
-	KeyQueueClear      Key = "queue.clear"
-	KeyQueuePasteNow   Key = "queue.paste_now"
-	KeyQueueRemove     Key = "queue.remove"
-	KeyQueueEmpty      Key = "queue.empty"
-	KeyQueueHintPaste  Key = "queue.hint.paste"
-	KeyQueueHintPaused Key = "queue.hint.paused"
-	KeyQueueHintAccess Key = "queue.hint.access"
+	KeyLockPinboard       Key = "lock.pinboard"
+	KeyLockRemove         Key = "lock.remove"
+	KeyLockNow            Key = "lock.now"
+	KeyLockTitle          Key = "lock.title"
+	KeyLockSubtitle       Key = "lock.subtitle"
+	KeyLockUnlock         Key = "lock.unlock"
+	KeyLockReason         Key = "lock.reason"
+	KeyLockDone           Key = "lock.done"
+	KeyLockUnsupported    Key = "lock.unsupported"
+	KeyLockUnsupportedMac Key = "lock.unsupported_mac"
+	KeyLockDeleteBody     Key = "lock.delete_body"
+	KeyLockPinTitle       Key = "lock.pin_title"
+	KeyLockPinBody        Key = "lock.pin_body"
+	KeyLockPinCopy        Key = "lock.pin_copy"
+	KeyLockPinMove        Key = "lock.pin_move"
+	KeyLockTabHidden      Key = "lock.tab_hidden"
+	KeyLockTabShown       Key = "lock.tab_shown"
+	KeyQueuePasteAll      Key = "queue.paste_all"
+	KeyQueueReverse       Key = "queue.reverse"
+	KeyQueueClear         Key = "queue.clear"
+	KeyQueuePasteNow      Key = "queue.paste_now"
+	KeyQueueRemove        Key = "queue.remove"
+	KeyQueueEmpty         Key = "queue.empty"
+	KeyQueueHintPaste     Key = "queue.hint.paste"
+	KeyQueueHintPaused    Key = "queue.hint.paused"
+	KeyQueueHintAccess    Key = "queue.hint.access"
 
 	KeyOnboardingTitle               Key = "onboarding.title"
 	KeyOnboardingStepProgress        Key = "onboarding.step_progress"
@@ -482,7 +484,7 @@ var catalog = map[Lang]map[Key]string{
 		KeyNoticeCannotReadImages:   "This computer cannot read text in images.",
 		KeyNoticeAccessibilityFallb: "Copied. Allow HamClip to paste it for you?",
 		KeyNoticeAccessibilityReady: "Direct paste is ready.",
-		KeyGrantAccessibility:       "Allow Direct Paste",
+		KeyGrantAccessibility:       "Continue",
 		KeyNoticeCopyOnly:           "Just Copy",
 		KeyDismissNotice:            "Dismiss notice",
 		KeyEmptyNoMatchTitle:        "No matching clips",
@@ -554,7 +556,8 @@ var catalog = map[Lang]map[Key]string{
 		KeyLockUnlock:               "Unlock",
 		KeyLockReason:               "show your locked collections",
 		KeyLockDone:                 "“%s” is locked. Its clips are hidden in HamClip, but not encrypted on disk.",
-		KeyLockUnsupported:          "Locking needs a login password or Windows Hello on this computer.",
+		KeyLockUnsupported:          "Locking needs Windows Hello on this computer.",
+		KeyLockUnsupportedMac:       "Locking needs a login password on this Mac.",
 		KeyLockDeleteBody:           "Collection \"%s\" and all of its clips will be deleted.",
 		KeyLockPinTitle:             "“%s” is locked",
 		KeyLockPinBody:              "Move takes the clips out of your history and other collections. Copy leaves them there too.",
@@ -726,10 +729,10 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsImportNoSpace:       "There is not enough disk space. Nothing was imported.",
 		KeySettingsImportFailed:        "The import failed and was undone. Try again.",
 		KeySettingsImportNotUndone:     "The import could not be undone, so its clips are still in HamClip. Try again later.",
-		KeySettingsImportPanelMessage:  "Just click Allow Reading. Everything is already selected. HamClip only reads the data and changes nothing in %s.",
-		KeySettingsImportPanelButton:   "Allow Reading",
+		KeySettingsImportPanelMessage:  "Select the %s data folder to import from. HamClip only reads it and changes nothing.",
+		KeySettingsImportPanelButton:   "Choose Folder",
 		KeySettingsCapImport:           "Brings in collections and history with their original times. Undo it at any time until the next import.",
-		KeySettingsCapImportAsks:       "Brings in collections and history. macOS asks you to confirm: just click Allow Reading.",
+		KeySettingsCapImportAsks:       "Brings in collections and history. You choose the folder to read.",
 		KeyOnboardingImportTitle:       "Bring Your %s History",
 		KeyOnboardingImportBody:        "%s is on this Mac. HamClip can import its collections and history with their original times. It only reads the data, and you can undo the import.",
 		KeyOnboardingImportButton:      "Go to Import",
@@ -753,6 +756,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsCapLookDark:         "The panel and settings are always dark.",
 		KeySettingsCapLayoutHorizontal: "A horizontal card strip along the bottom of the screen.",
 		KeySettingsCapLayoutVertical:   "Opens vertically beside the text cursor, or by the pointer if none.",
+		KeySettingsCapLayoutPointer:    "Opens vertically beside the pointer.",
 		KeySettingsCapVStyleCards:      "Stacks clip cards vertically beside your cursor.",
 		KeySettingsCapVStyleSplit:      "Shows a dense list alongside a live preview card.",
 		KeySettingsCapVStyleAccordion:  "Keeps a narrow list and expands only the focused clip.",
@@ -850,11 +854,11 @@ var catalog = map[Lang]map[Key]string{
 		KeyOnboardingMacAccessBody:       "Let HamClip press ⌘V for you, so that Return pastes straight into the app you are in. It does not read what is in other apps.",
 		KeyOnboardingMacAccessGranted:    "Direct Paste Is Allowed",
 		KeyOnboardingMacAccessNotGranted: "Direct Paste Is Not Allowed Yet",
-		KeyOnboardingMacAccessGuideBtn:   "Allow Direct Paste",
+		KeyOnboardingMacAccessGuideBtn:   "Set Up Direct Paste",
 		KeyOnboardingMacAccessSteps:      "In the list, click +, add HamClip and choose Override System Protections, or only the apps to paste into.",
 		KeyOnboardingMacAccessFallback:   "You can skip this step—HamClip will copy selected clips to your clipboard instead.",
 		KeyOnboardingMacClipboardTitle:   "Background Clipboard Access (macOS 15.4+)",
-		KeyOnboardingMacClipboardBody:    "On macOS 15.4 and newer, macOS may ask to allow HamClip to read the clipboard in the background. Choose Always Allow so your clipboard history stays complete.",
+		KeyOnboardingMacClipboardBody:    "macOS may ask whether HamClip can read the clipboard in the background. If you don't allow it, new copies may not be saved automatically. You can change this in System Settings.",
 		KeyOnboardingMacClipboardNote:    "All data stays 100% local on your Mac. Password managers and screen recordings are protected by default.",
 		KeyOnboardingWinWelcomeTitle:     "Your Clipboard, Always Within Reach",
 		KeyOnboardingWinWelcomeBody:      "HamClip keeps a local, searchable card strip of everything you copy—text, links, images, files, and colors—without interrupting your active window.",
@@ -906,7 +910,7 @@ var catalog = map[Lang]map[Key]string{
 		KeyNoticeCannotReadImages:   "这台电脑无法识别图片文字。",
 		KeyNoticeAccessibilityFallb: "已复制。要让 HamClip 直接帮你粘贴吗？",
 		KeyNoticeAccessibilityReady: "直接粘贴已开启。",
-		KeyGrantAccessibility:       "允许直接粘贴",
+		KeyGrantAccessibility:       "继续",
 		KeyNoticeCopyOnly:           "仅复制",
 		KeyDismissNotice:            "关闭提示",
 		KeyEmptyNoMatchTitle:        "没有匹配的条目",
@@ -978,7 +982,8 @@ var catalog = map[Lang]map[Key]string{
 		KeyLockUnlock:               "解锁",
 		KeyLockReason:               "显示已锁定的收藏夹",
 		KeyLockDone:                 "已锁定「%s」。其中的条目在 HamClip 里不再显示，但磁盘上的数据没有加密。",
-		KeyLockUnsupported:          "锁定功能需要这台电脑设有登录密码或 Windows Hello。",
+		KeyLockUnsupported:          "锁定功能需要这台电脑设置 Windows Hello。",
+		KeyLockUnsupportedMac:       "锁定功能需要这台 Mac 设有登录密码。",
 		KeyLockDeleteBody:           "将删除收藏夹「%s」以及其中的所有条目。",
 		KeyLockPinTitle:             "「%s」已锁定",
 		KeyLockPinBody:              "选择“移动”，条目会从历史和其他收藏夹中移除；选择“复制”，原条目仍会保留。",
@@ -1150,10 +1155,10 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsImportNoSpace:       "磁盘空间不足，没有导入任何内容。",
 		KeySettingsImportFailed:        "导入失败，已撤销。请重试。",
 		KeySettingsImportNotUndone:     "没能撤销导入，导入的内容还在 HamClip 中。请稍后重试。",
-		KeySettingsImportPanelMessage:  "直接点「允许读取」就行，不用改选别的。HamClip 只读取，不会改动 %s 的数据。",
-		KeySettingsImportPanelButton:   "允许读取",
+		KeySettingsImportPanelMessage:  "请选择要导入的 %s 数据文件夹。HamClip 只读取，不会改动。",
+		KeySettingsImportPanelButton:   "选择文件夹",
 		KeySettingsCapImport:           "导入收藏夹和历史，保留原来的时间。下次导入前可以随时撤销。",
-		KeySettingsCapImportAsks:       "导入收藏夹和历史。macOS 会请你确认，点「允许读取」就行。",
+		KeySettingsCapImportAsks:       "导入收藏夹和历史，由你选择要读取的文件夹。",
 		KeyOnboardingImportTitle:       "把 %s 的历史带过来",
 		KeyOnboardingImportBody:        "这台电脑上有 %s 的数据。HamClip 可以导入其中的收藏夹和历史，并保留原来的时间。导入只读取数据，之后也可以撤销。",
 		KeyOnboardingImportButton:      "前往导入",
@@ -1177,6 +1182,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsCapLookDark:         "面板和设置一直用深色。",
 		KeySettingsCapLayoutHorizontal: "以横屏卡片条固定在屏幕底部。",
 		KeySettingsCapLayoutVertical:   "以竖屏列表在输入光标旁弹出，无光标时在鼠标旁弹出。",
+		KeySettingsCapLayoutPointer:    "以竖屏列表在鼠标旁弹出。",
 		KeySettingsCapVStyleCards:      "在光标旁以独立卡片纵向排列展示剪贴内容。",
 		KeySettingsCapVStyleSplit:      "左侧紧凑列表速览，右侧实时展示当前条目完整预览。",
 		KeySettingsCapVStyleAccordion:  "极窄单栏不遮挡正文，仅自动展开当前选中的条目。",
@@ -1274,11 +1280,11 @@ var catalog = map[Lang]map[Key]string{
 		KeyOnboardingMacAccessBody:       "让 HamClip 替你按 ⌘V，按 Return 就能把选中的条目贴到光标处。它不会读取其他 App 里的内容。",
 		KeyOnboardingMacAccessGranted:    "已允许直接粘贴",
 		KeyOnboardingMacAccessNotGranted: "尚未允许直接粘贴",
-		KeyOnboardingMacAccessGuideBtn:   "允许直接粘贴",
+		KeyOnboardingMacAccessGuideBtn:   "设置直接粘贴",
 		KeyOnboardingMacAccessSteps:      "在列表里点 +，添加 HamClip，再选择允许控制所有 App（Override System Protections），或只选要粘贴到的 App。",
 		KeyOnboardingMacAccessFallback:   "你也可以先跳过此步——未授权时会自动降级为复制到剪贴板。",
 		KeyOnboardingMacClipboardTitle:   "后台剪贴板访问（macOS 15.4+）",
-		KeyOnboardingMacClipboardBody:    "在 macOS 15.4 及以上系统中，系统可能会弹窗询问是否允许 HamClip 后台读取剪贴板，请选择「始终允许」以保持记录完整。",
+		KeyOnboardingMacClipboardBody:    "系统可能会询问是否允许 HamClip 在后台读取剪贴板。如果不允许，新复制的内容可能无法自动保存。你可以随时在系统设置中更改。",
 		KeyOnboardingMacClipboardNote:    "全部数据 100% 存储在本地，默认保护密码管理器内容且录屏不可见。",
 		KeyOnboardingWinWelcomeTitle:     "你的剪贴板，随时触手可及",
 		KeyOnboardingWinWelcomeBody:      "HamClip 在本地记录你复制的文本、链接、图片、文件与颜色，通过底部卡片面板快速检索与粘贴，不抢占当前窗口焦点。",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"runtime"
 	"time"
 
 	"github.com/DeepenLau/HamClip/internal/domain"
@@ -47,7 +48,11 @@ func (a *hamClipApp) authenticate() {
 			}
 			switch {
 			case errors.Is(err, platform.ErrUnsupported):
-				a.dispatch(domain.ActionSetNotice{Text: i18n.T(a.currentLang(), i18n.KeyLockUnsupported)})
+				key := i18n.KeyLockUnsupported
+				if runtime.GOOS == "darwin" {
+					key = i18n.KeyLockUnsupportedMac
+				}
+				a.dispatch(domain.ActionSetNotice{Text: i18n.T(a.currentLang(), key)})
 			case err != nil && !errors.Is(err, platform.ErrAuthRefused):
 				log.Printf("hamclip: authenticate: %v", err)
 			}

@@ -223,6 +223,9 @@ func previewCaption(in previewInput) string {
 		return i18n.Tf(in.Lang, i18n.KeySettingsCapPlainOff, enter)
 	case settingPanelLayout:
 		if s.PanelLayout == app.PanelLayoutVertical {
+			if storeEdition {
+				return i18n.T(in.Lang, i18n.KeySettingsCapLayoutPointer)
+			}
 			return i18n.T(in.Lang, i18n.KeySettingsCapLayoutVertical)
 		}
 		return i18n.T(in.Lang, i18n.KeySettingsCapLayoutHorizontal)
