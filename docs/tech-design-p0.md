@@ -302,6 +302,8 @@ ALTER TABLE pinboards ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0;
 
 **沙盒下的文件访问（迁移 v4，`file_bookmarks` 表）**：沙盒应用只能在当前进程内读取从剪贴板得到的文件，重启后就会被系统拒绝。因此采集文件条目时，`app.FileAccess` 为每个路径保存一份安全作用域书签；粘贴、打开、分享和拖拽前再用它恢复访问，最多同时保持 256 个条目。书签随条目级联删除。非沙盒版本与 Windows 不需要书签，`NewFileAccess` 返回 `nil`，不写入该表。沙盒版签名需要 `com.apple.security.files.bookmarks.app-scope` 权限。
 
+**导入记录（迁移 v5）**：`import_batches` 是一次导入，`finished_at` 为空表示中途退出。`import_entries` 记录来源条目对应哪个剪贴条目，用来跳过已导入的内容。`import_changes` 记录一次导入新建或改动了哪些条目，以及改动前的时间，用来撤销。`import_pinboards` 和 `import_pins` 记录导入建立的收藏夹和收藏归属。这些表只存标识、时间和哈希。条目被删除时对应记录级联删除，所以可以再次导入。同一次迁移给 `blob_refs` 和 `pinboard_items` 补了 `item_id` 索引，否则批量删除的耗时按条目数的平方增长。
+
 ### 4.4 中文 + 英文 FTS5 分词与清理机制
 
 - **CJK Bigram 归一化索引**：`domain.IndexText(s)` 保留英文与数字原词，将连续中文字符切分为单字与相邻双字词元写入 `clip_items_fts`；`domain.BuildFTSQuery(q)` 将 1 字中文转为单字匹配、2 字及以上中文转为双字 `AND` 组合、英文追加 `*` 前缀。Spike 在 10,000 条记录上实测 p50 为 3.56 至 3.94 ms。
@@ -407,6 +409,17 @@ macOS 的权限检查（`internal/platform/paste_access_darwin.go`）：
 ### 5.7 快捷指令动作（仅 macOS）
 
 系统只从 Swift 编译产物的元数据里发现 App Intents，所以动作声明放在一个独立的 Swift 动态库里。Go 主程序用 `purego.Dlopen` 加载它并注册一个回调，两边用 JSON 一问一答，业务逻辑全部在 `app.ShortcutsService`。主程序仍是零 CGO，缺少这个库时只是没有快捷指令动作。
+
+### 5.8 从外部来源导入（`app.ImportService`）
+
+- 来源实现 `pkg/clipimport` 的接口，通过 `hamclip.Options.ImportSources` 传入。没有来源时，界面不显示导入。
+- `Locate` 只能检查文件是否存在，不能读取。用户在系统面板中选择文件夹后才有读取权限。
+- 导入内容包装成一次剪贴板读取，走与采集相同的分类和隐私规则，因此两边都有的内容能识别为同一条。导入不访问网络。
+- 相同内容按时间线合并：最近复制时间取较新的，首次复制时间取较早的。来自收藏夹的条目只补上归属，不进入历史。锁定收藏夹中的条目不参与合并。
+- 每批最多 64 条或约 16 MB，一批一个事务。取消或失败时撤销整次导入；中途退出时由下次启动撤销。
+- 撤销会保留用户之后再次复制、改名、编辑或放进其他收藏夹的条目。只能撤销最近一次导入。
+- 历史中有内容超出保留时长时，由用户选择跳过，或全部导入并把保留时长改为永久。
+- 沙盒版没有导入文件的安全作用域书签，因此导入的文件条目能查看路径，但可能无法粘贴文件。
 
 ## 6. 面板实现、性能护栏与打包分发
 
