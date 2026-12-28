@@ -29,7 +29,7 @@ func importOf(key, text string, copiedAt int64, board *ImportPinboard) ImportCli
 
 func (f lockFixture) begin() ImportBatch {
 	f.t.Helper()
-	batch, err := f.store.BeginImport(context.Background(), "other", importStart)
+	batch, err := f.store.BeginImport(context.Background(), "other", importStart, "")
 	f.must(err)
 	return batch
 }
@@ -234,6 +234,57 @@ func TestUndoKeepsWhatTheUserTouched(t *testing.T) {
 	f.expect("search by an undone title", domain.SearchQuery{RawText: "title of had"})
 }
 
+func TestUndoKeepsTheUsersClipsTheyUnpinned(t *testing.T) {
+	ctx := context.Background()
+	f := newLockFixture(t)
+	mine := f.board("Mine", f.clip("came in the history", 5), f.clip("came in a pinboard", 6))
+	if _, err := f.store.ClearHistory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	batch := f.begin()
+	f.add(batch, importOf("1", "came in the history", 9, nil), importOf("2", "came in a pinboard", 10, workBoard))
+	for _, text := range []string{"came in the history", "came in a pinboard"} {
+		f.must(f.store.UnpinItem(ctx, mine, f.find(text, inBoard(mine, false)).ID))
+	}
+	f.must(f.store.UndoImport(ctx, batch.ID))
+	f.expect("history after undo", history, "came in a pinboard", "came in the history")
+}
+
+func TestUndoKeepsLockedClipsLocked(t *testing.T) {
+	ctx := context.Background()
+	f := newLockFixture(t)
+	f.clip("password", 5)
+	batch := f.begin()
+	f.add(batch, importOf("1", "password", 9, workBoard), importOf("2", "imported secret", 10, workBoard))
+	work := f.boards()["Work"]
+	f.must(f.store.SetPinboardLocked(ctx, work, true))
+	f.must(f.store.UndoImport(ctx, batch.ID))
+	f.expect("history", history)
+	f.expect("the locked pinboard", inBoard(work, true), "password", "imported secret")
+}
+
+func TestUndoKeepsTheUsersClipsTheyChangedInAnImportedPinboard(t *testing.T) {
+	ctx := context.Background()
+	f := newLockFixture(t)
+	f.clip("renamed", 5)
+	f.clip("edited", 6)
+	f.clip("unchanged", 7)
+	batch := f.begin()
+	f.add(batch, importOf("1", "renamed", 9, workBoard), importOf("2", "edited", 10, workBoard), importOf("3", "unchanged", 11, workBoard))
+	work := f.boards()["Work"]
+	f.must(f.store.RenameClipItem(ctx, f.find("renamed", history).ID, "mine"))
+	c := domain.ClassifyPlainText("edited text")
+	f.must(f.store.ReplaceClipItemContent(ctx, f.find("edited", history).ID, ReplaceClipContentInput{
+		ContentHash: c.ContentHash, Kind: c.Kind, PlainText: c.PlainText, Metadata: c.Metadata,
+	}))
+	if _, err := f.store.ClearHistory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.must(f.store.UndoImport(ctx, batch.ID))
+	f.expect("the imported pinboard", inBoard(work, false), "renamed", "edited text")
+	f.expect("everything", domain.SearchQuery{}, "edited text", "renamed")
+}
+
 func TestUndoLeavesNothingInvisible(t *testing.T) {
 	ctx := context.Background()
 	f := newLockFixture(t)
@@ -321,11 +372,11 @@ func TestUnfinishedImportIsTakenBackAtTheNextLaunch(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 	f.store = store
-	for _, want := range []int{1, 0} {
-		if undone, err := store.UndoUnfinishedImports(ctx); err != nil || undone != want {
-			t.Fatalf("undone = %d, %v; want %d", undone, err, want)
-		}
+	unfinished, err := store.UnfinishedImports(ctx)
+	if err != nil || len(unfinished) != 1 {
+		t.Fatalf("unfinished = %v, %v", unfinished, err)
 	}
+	f.must(store.UndoImport(ctx, unfinished[0].ID))
 	f.expect("history", history, "settled", "mine")
 	f.expect("everything", domain.SearchQuery{}, "settled", "mine")
 }

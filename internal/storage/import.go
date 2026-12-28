@@ -18,6 +18,9 @@ type ImportBatch struct {
 	Source       string
 	StartedAtMs  int64
 	FinishedAtMs int64
+	// PrevRetention is how long the history was kept before the batch changed
+	// that, or empty if it did not.
+	PrevRetention string
 }
 
 type ImportPinboard struct {
@@ -44,14 +47,15 @@ type ImportCounts struct {
 	Merged int
 }
 
-func (s *Store) BeginImport(ctx context.Context, source string, startedAtMs int64) (ImportBatch, error) {
+func (s *Store) BeginImport(ctx context.Context, source string, startedAtMs int64, prevRetention string) (ImportBatch, error) {
 	id, err := domain.NewClipItemID()
 	if err != nil {
 		return ImportBatch{}, err
 	}
-	batch := ImportBatch{ID: id.String(), Source: source, StartedAtMs: startedAtMs}
+	batch := ImportBatch{ID: id.String(), Source: source, StartedAtMs: startedAtMs, PrevRetention: prevRetention}
 	_, err = s.writer.ExecContext(ctx,
-		`INSERT INTO import_batches (id, source, started_at) VALUES (?, ?, ?)`, batch.ID, source, startedAtMs)
+		`INSERT INTO import_batches (id, source, started_at, prev_retention) VALUES (?, ?, ?, ?)`,
+		batch.ID, source, startedAtMs, prevRetention)
 	return batch, err
 }
 
@@ -325,23 +329,29 @@ func addSourceApp(ctx context.Context, tx *sql.Tx, id domain.AppID, app domain.S
 	return err
 }
 
-// UndoUnfinishedImports takes back what imports that never finished left, and
-// says how many there were.
-func (s *Store) UndoUnfinishedImports(ctx context.Context) (int, error) {
-	ids, err := queryStrings(ctx, s.writer, `SELECT id FROM import_batches WHERE finished_at IS NULL`)
+// UnfinishedImports lists the batches that never finished, newest first, which
+// is the order to take them back in.
+func (s *Store) UnfinishedImports(ctx context.Context) ([]ImportBatch, error) {
+	rows, err := s.writer.QueryContext(ctx,
+		`SELECT id, source, started_at, prev_retention FROM import_batches
+		 WHERE finished_at IS NULL ORDER BY rowid DESC`)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	for i, id := range ids {
-		if err := s.UndoImport(ctx, id); err != nil {
-			return i, err
+	defer func() { _ = rows.Close() }()
+	var out []ImportBatch
+	for rows.Next() {
+		var b ImportBatch
+		if err := rows.Scan(&b.ID, &b.Source, &b.StartedAtMs, &b.PrevRetention); err != nil {
+			return nil, err
 		}
+		out = append(out, b)
 	}
-	return len(ids), nil
+	return out, rows.Err()
 }
 
 // UndoImport takes a batch back. Clips the user has since copied again,
-// renamed, edited or pinned elsewhere stay where they are.
+// renamed, edited, locked or pinned elsewhere stay where they are.
 func (s *Store) UndoImport(ctx context.Context, batchID string) error {
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -356,7 +366,7 @@ func (s *Store) UndoImport(ctx context.Context, batchID string) error {
 		}
 		return err
 	}
-	drop, untitle, err := planUndo(ctx, tx, batchID)
+	plan, err := planUndo(ctx, tx, batchID)
 	if err != nil {
 		return err
 	}
@@ -366,19 +376,24 @@ func (s *Store) UndoImport(ctx context.Context, batchID string) error {
 		stmt string
 		args []any
 	}{
-		{`UPDATE clip_items SET custom_title = NULL WHERE id IN (SELECT value FROM json_each(?))`, []any{untitle}},
-		{`UPDATE clip_items_fts SET custom_title = '' WHERE item_id IN (SELECT value FROM json_each(?))`, []any{untitle}},
+		{`UPDATE clip_items SET custom_title = NULL WHERE id IN (SELECT value FROM json_each(?))`, []any{plan.untitle}},
+		{`UPDATE clip_items_fts SET custom_title = '' WHERE item_id IN (SELECT value FROM json_each(?))`, []any{plan.untitle}},
 		{`UPDATE clip_items SET created_at = ch.prev_created_at, updated_at = ch.prev_updated_at,
 			in_history = in_history AND ch.prev_in_history
 		  FROM import_changes ch
 		  WHERE ch.batch_id = ? AND ch.created = 0 AND ch.item_id = clip_items.id AND ch.updated_at = clip_items.updated_at`, []any{batchID}},
-		{`DELETE FROM pinboard_items WHERE item_id IN (` + inBatch + `) AND EXISTS (
+		{`DELETE FROM pinboard_items WHERE item_id IN (SELECT value FROM json_each(?)) AND EXISTS (
 			SELECT 1 FROM import_pins p WHERE p.batch_id = ? AND p.item_id = pinboard_items.item_id
-			  AND p.pinboard_id = pinboard_items.pinboard_id)`, []any{batchID, batchID}},
+			  AND p.pinboard_id = pinboard_items.pinboard_id)`, []any{plan.unpin, batchID}},
+		// A clip that only a pinboard held, and that the user took out of it since
+		// the import, was still in sight. It moves to the history.
+		{`UPDATE clip_items SET in_history = 1 FROM import_changes ch
+		  WHERE ch.batch_id = ? AND ch.created = 0 AND ch.prev_in_history = 0 AND ch.item_id = clip_items.id
+		    AND NOT EXISTS (SELECT 1 FROM pinboard_items pi WHERE pi.item_id = clip_items.id)`, []any{batchID}},
 		{`CREATE TEMP TABLE undo_items AS
 			SELECT value AS id FROM json_each(?)
 			UNION SELECT c.id FROM clip_items c WHERE c.id IN (` + inBatch + `) AND c.in_history = 0
-			  AND NOT EXISTS (SELECT 1 FROM pinboard_items pi WHERE pi.item_id = c.id)`, []any{drop, batchID}},
+			  AND NOT EXISTS (SELECT 1 FROM pinboard_items pi WHERE pi.item_id = c.id)`, []any{plan.drop, batchID}},
 		{`CREATE TEMP TABLE undo_apps AS
 			SELECT DISTINCT source_app_id AS id FROM clip_items WHERE id IN (SELECT id FROM undo_items)`, nil},
 		{`DELETE FROM clip_items_fts WHERE item_id IN (SELECT id FROM undo_items)`, nil},
@@ -401,49 +416,62 @@ func (s *Store) UndoImport(ctx context.Context, batchID string) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	_, err = s.GCOrphanBlobs(ctx)
-	return err
+	// The batch is gone, so this is no failure. The next launch sweeps again.
+	_, _ = s.GCOrphanBlobs(ctx)
+	return nil
 }
 
-// planUndo lists, as JSON arrays, the clips to delete and those that lose the
-// title the batch gave them.
-func planUndo(ctx context.Context, tx *sql.Tx, batchID string) (drop, untitle string, err error) {
+// undoPlan has the clips to delete, those that lose the title the batch gave
+// them, and those that leave the pinboards it put them in, as JSON arrays.
+type undoPlan struct{ drop, untitle, unpin string }
+
+func planUndo(ctx context.Context, tx *sql.Tx, batchID string) (undoPlan, error) {
 	rows, err := tx.QueryContext(ctx,
 		`SELECT c.id, ch.created, ch.title_added, ch.title_hash, COALESCE(c.custom_title, ''),
-		        c.updated_at = ch.updated_at AND c.content_hash = ch.content_hash AND NOT EXISTS (
+		        c.content_hash = ch.content_hash AND c.id NOT IN (`+lockedItems+`),
+		        c.updated_at = ch.updated_at AND NOT EXISTS (
 					SELECT 1 FROM pinboard_items pi WHERE pi.item_id = c.id AND NOT EXISTS (
 						SELECT 1 FROM import_pins p
 						WHERE p.batch_id = ch.batch_id AND p.item_id = pi.item_id AND p.pinboard_id = pi.pinboard_id))
 		 FROM import_changes ch JOIN clip_items c ON c.id = ch.item_id WHERE ch.batch_id = ?`, batchID)
 	if err != nil {
-		return "", "", err
+		return undoPlan{}, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	dropIDs, untitleIDs := []string{}, []string{}
+	drop, untitle, unpin := []string{}, []string{}, []string{}
 	for rows.Next() {
 		var id, hash, title string
-		var created, titleAdded, untouched bool
-		if err := rows.Scan(&id, &created, &titleAdded, &hash, &title, &untouched); err != nil {
-			return "", "", err
+		var created, titleAdded, unchanged, unused bool
+		if err := rows.Scan(&id, &created, &titleAdded, &hash, &title, &unchanged, &unused); err != nil {
+			return undoPlan{}, err
 		}
 		sameTitle := titleHash(title) == hash
-		switch {
-		case created && untouched && sameTitle:
-			dropIDs = append(dropIDs, id)
-		case !created && titleAdded && sameTitle:
-			untitleIDs = append(untitleIDs, id)
+		if !created && titleAdded && sameTitle {
+			untitle = append(untitle, id)
+		}
+		switch unchanged = unchanged && sameTitle; {
+		case created && unchanged && unused:
+			drop = append(drop, id)
+		case !created && unchanged:
+			unpin = append(unpin, id)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return "", "", err
+		return undoPlan{}, err
 	}
-	dropJSON, err := json.Marshal(dropIDs)
-	if err != nil {
-		return "", "", err
+	var plan undoPlan
+	for _, list := range []struct {
+		ids  []string
+		json *string
+	}{{drop, &plan.drop}, {untitle, &plan.untitle}, {unpin, &plan.unpin}} {
+		encoded, err := json.Marshal(list.ids)
+		if err != nil {
+			return undoPlan{}, err
+		}
+		*list.json = string(encoded)
 	}
-	untitleJSON, err := json.Marshal(untitleIDs)
-	return string(dropJSON), string(untitleJSON), err
+	return plan, nil
 }
 
 func titleHash(title string) string {

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -107,7 +108,8 @@ func TestImportRowExplainsFailures(t *testing.T) {
 		clipimport.ErrWrongFolder:        "That folder has no data of Other App. Choose again and keep the folder that is selected at first.",
 		clipimport.ErrUnsupportedVersion: "This version of Other App stores its data in a way HamClip does not know yet. Nothing was imported.",
 		app.ErrImportNoSpace:             "There is not enough disk space. Nothing was imported.",
-		errors.New("disk I/O error"):     "The import failed and was undone. Try again.",
+		fmt.Errorf("%w: %w", app.ErrImportNotUndone, app.ErrImportNoSpace): "The import could not be undone, so its clips are still in HamClip. Try again later.",
+		errors.New("disk I/O error"):                                       "The import failed and was undone. Try again.",
 	} {
 		w.importState(app.ImportState{Phase: app.ImportFailed, Err: err})
 		w.wantText(text)

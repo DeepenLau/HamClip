@@ -156,6 +156,8 @@ func importDetail(lang i18n.Lang, name string, retention app.RetentionPolicy, st
 			say(true, i18n.KeySettingsImportWrongFolder, name)
 		case errors.Is(state.Err, clipimport.ErrUnsupportedVersion):
 			say(true, i18n.KeySettingsImportUnsupported, name)
+		case errors.Is(state.Err, app.ErrImportNotUndone):
+			say(true, i18n.KeySettingsImportNotUndone)
 		case errors.Is(state.Err, app.ErrImportNoSpace):
 			say(true, i18n.KeySettingsImportNoSpace)
 		default:

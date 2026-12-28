@@ -276,6 +276,7 @@ const (
 	KeySettingsImportUnsupported   Key = "settings.data.import.unsupported"
 	KeySettingsImportNoSpace       Key = "settings.data.import.no_space"
 	KeySettingsImportFailed        Key = "settings.data.import.failed"
+	KeySettingsImportNotUndone     Key = "settings.data.import.not_undone"
 	KeySettingsImportPanelMessage  Key = "settings.data.import.panel.message"
 	KeySettingsImportPanelButton   Key = "settings.data.import.panel.button"
 	KeySettingsCapImport           Key = "settings.cap.import"
@@ -709,6 +710,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsImportUnsupported:   "This version of %s stores its data in a way HamClip does not know yet. Nothing was imported.",
 		KeySettingsImportNoSpace:       "There is not enough disk space. Nothing was imported.",
 		KeySettingsImportFailed:        "The import failed and was undone. Try again.",
+		KeySettingsImportNotUndone:     "The import could not be undone, so its clips are still in HamClip. Try again later.",
 		KeySettingsImportPanelMessage:  "The right folder is already selected. Click Allow Reading. HamClip only reads it and changes nothing in %s.",
 		KeySettingsImportPanelButton:   "Allow Reading",
 		KeySettingsCapImport:           "Brings in collections and history with their original times. Undo it at any time until the next import.",
@@ -1124,6 +1126,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsImportUnsupported:   "HamClip 还不支持这个版本的 %s 数据，没有导入任何内容。",
 		KeySettingsImportNoSpace:       "磁盘空间不足，没有导入任何内容。",
 		KeySettingsImportFailed:        "导入失败，已撤销。请重试。",
+		KeySettingsImportNotUndone:     "没能撤销导入，导入的内容还在 HamClip 中。请稍后重试。",
 		KeySettingsImportPanelMessage:  "已经选好文件夹，直接点「允许读取」。HamClip 只读取，不会改动 %s 的数据。",
 		KeySettingsImportPanelButton:   "允许读取",
 		KeySettingsCapImport:           "导入收藏夹和历史，保留原来的时间。下次导入前可以随时撤销。",

@@ -154,7 +154,9 @@ var schemaMigrations = []migration{
 				id TEXT PRIMARY KEY,
 				source TEXT NOT NULL,
 				started_at INTEGER NOT NULL,
-				finished_at INTEGER
+				finished_at INTEGER,
+				-- How long the history was kept before, empty if that did not change.
+				prev_retention TEXT NOT NULL
 			)`,
 			// Which clip each entry of a source became, so that importing
 			// again skips it.

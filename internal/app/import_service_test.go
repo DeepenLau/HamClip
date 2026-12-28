@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -414,6 +415,110 @@ func TestQuittingDuringAnImportIsTakenBackAtTheNextLaunch(t *testing.T) {
 		t.Errorf("state = %+v", st)
 	}
 	f.nothingLeft()
+}
+
+// failUndo makes taking imports back fail until the returned func is called.
+func (f *importFixture) failUndo() (repair func()) {
+	f.t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(f.dir, "hamclip.sqlite"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = db.Close() })
+	exec := func(stmt string) {
+		f.t.Helper()
+		if _, err := db.Exec(stmt); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	exec(`PRAGMA busy_timeout = 5000`)
+	exec(`CREATE TRIGGER fail_undo BEFORE DELETE ON import_batches BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	return func() { exec(`DROP TRIGGER fail_undo`) }
+}
+
+func TestAnImportThatCouldNotBeUndoneIsUndoneBeforeTheNext(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture(t)
+	f.manyClips(2 * importBatchClips)
+	f.scan()
+	repair := f.failUndo()
+	f.lib.onLoad = func(_ context.Context, n int) {
+		if n == importBatchClips+5 {
+			f.Cancel()
+		}
+	}
+	if st := f.run(true); st.Phase != ImportFailed || !errors.Is(st.Err, ErrImportNotUndone) {
+		t.Fatalf("after canceling: %+v", st)
+	}
+	f.Scan(f.source(), "right")
+	if st := f.rest(); st.Phase != ImportFailed || !errors.Is(st.Err, ErrImportNotUndone) {
+		t.Fatalf("scan on top of what is left: %+v", st)
+	}
+
+	repair()
+	f.lib.onLoad = nil
+	if st := f.scan(); st.Plan.Known != 0 || st.Plan.Total() != 2*importBatchClips+1 {
+		t.Fatalf("plan = %+v", st.Plan)
+	}
+	if st := f.run(true); st.Phase != ImportDone {
+		t.Fatalf("second import: %+v", st)
+	}
+	f.Close()
+	_ = f.store.Close()
+	f.launch()
+	f.Recover()
+	f.rest()
+	if n := len(f.history()); n != 2*importBatchClips {
+		t.Errorf("%d clips after the next launch, want %d", n, 2*importBatchClips)
+	}
+}
+
+func TestACrashDuringAnImportGivesBackHowLongTheHistoryIsKept(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture(t)
+	batch, err := f.store.BeginImport(context.Background(), "other", importNow.UnixMilli(), string(Retention1Month))
+	if err != nil || batch.ID == "" {
+		t.Fatal(err)
+	}
+	if _, err := f.Settings.Update(func(s *Settings) { s.Retention = RetentionForever }); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	_ = f.store.Close()
+	f.launch()
+	f.Recover()
+	f.rest()
+	if got := f.Settings.Get().Retention; got != Retention1Month {
+		t.Errorf("history is kept %s", got)
+	}
+}
+
+func TestChangingHowLongTheHistoryIsKeptAsksAgain(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture(t)
+	keep := func(p RetentionPolicy) {
+		t.Helper()
+		if _, err := f.Settings.Update(func(s *Settings) { s.Retention = p }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.lib.add("new", "", daysAgo(1), textClip("new"))
+	f.lib.add("old", "", daysAgo(90), textClip("old"))
+	keep(RetentionForever)
+	if st := f.scan(); st.Plan.Expired != 0 {
+		t.Fatalf("plan = %+v", st.Plan)
+	}
+	keep(Retention1Month)
+	if f.Import(false) {
+		t.Error("imported by the old limit")
+	}
+	if st := f.rest(); st.Phase != ImportReady || st.Plan.Expired != 1 {
+		t.Fatalf("state = %+v", st)
+	}
+	f.run(false)
+	if got := f.history(); !slices.Equal(got, []string{"new"}) {
+		t.Errorf("history = %q", got)
+	}
 }
 
 func TestImportFailures(t *testing.T) {

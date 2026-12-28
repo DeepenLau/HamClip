@@ -26,7 +26,11 @@ const (
 	importWorkDirName = "import-tmp"
 )
 
-var ErrImportNoSpace = errors.New("app: not enough disk space to import")
+var (
+	ErrImportNoSpace = errors.New("app: not enough disk space to import")
+	// ErrImportNotUndone means that clips of an import are still there.
+	ErrImportNotUndone = errors.New("app: import not undone")
+)
 
 type ImportPhase uint8
 
@@ -212,21 +216,51 @@ func (s *ImportService) Recover() {
 		if err := os.RemoveAll(filepath.Join(s.DataDir, importWorkDirName)); err != nil {
 			log.Printf("hamclip: remove import files: %v", err)
 		}
-		undone, err := s.Store.UndoUnfinishedImports(ctx)
-		if err != nil {
-			log.Printf("hamclip: undo unfinished import: %v", err)
-		}
-		if undone > 0 {
-			s.OnStored()
+		if err := s.undoUnfinished(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("hamclip: %v", err) // the next scan tries again
 		}
 		return ImportState{}
 	})
+}
+
+// undoUnfinished takes back every import that did not finish, and how long the
+// history is kept with it. Until that works nothing else may build on the
+// clips, since they are bound to go.
+func (s *ImportService) undoUnfinished(ctx context.Context) error {
+	batches, err := s.Store.UnfinishedImports(ctx)
+	if len(batches) > 0 {
+		defer s.OnStored()
+	}
+	for _, batch := range batches {
+		if err = s.restoreRetention(batch); err == nil {
+			err = s.Store.UndoImport(ctx, batch.ID)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrImportNotUndone, err)
+	}
+	return nil
+}
+
+// restoreRetention leaves alone what the user has chosen since.
+func (s *ImportService) restoreRetention(batch storage.ImportBatch) error {
+	if batch.PrevRetention == "" || s.Settings.Get().Retention != RetentionForever {
+		return nil
+	}
+	_, err := s.Settings.Update(func(set *Settings) { set.Retention = RetentionPolicy(batch.PrevRetention) })
+	return err
 }
 
 // Scan opens a source and works out what there is to import.
 func (s *ImportService) Scan(source clipimport.Source, dir string) bool {
 	return s.start(ImportScanning, source.ID, func(ctx context.Context) ImportState {
 		s.closeLibrary()
+		if err := s.undoUnfinished(ctx); err != nil && ctx.Err() == nil {
+			return ImportState{Phase: ImportFailed, Source: source.ID, Err: err}
+		}
 		lib, err := s.open(ctx, source, dir)
 		if ctx.Err() != nil {
 			lib.close()
@@ -269,10 +303,6 @@ func (s *ImportService) plan(ctx context.Context, lib *openLibrary) (ImportPlan,
 	if err != nil {
 		return ImportPlan{}, err
 	}
-	if period, limited := s.Settings.Get().Retention.Duration(); limited {
-		lib.expiry = s.Now().Add(-period)
-	}
-
 	var plan ImportPlan
 	lib.boards = map[string]*storage.ImportPinboard{}
 	for _, board := range lib.Boards() {
@@ -303,12 +333,24 @@ func (s *ImportService) plan(ctx context.Context, lib *openLibrary) (ImportPlan,
 			continue
 		}
 		plan.History++
-		if lib.expired(entry) {
-			plan.Expired++
-		}
 	}
 	plan.Boards = len(boards)
+	plan.Expired = s.countExpired(lib)
 	return plan, nil
+}
+
+// countExpired counts what is older than the history is kept as of now.
+func (s *ImportService) countExpired(lib *openLibrary) (n int) {
+	lib.expiry = time.Time{}
+	if period, limited := s.Settings.Get().Retention.Duration(); limited {
+		lib.expiry = s.Now().Add(-period)
+	}
+	for _, entry := range lib.pending {
+		if lib.expired(entry) {
+			n++
+		}
+	}
+	return n
 }
 
 func (l *openLibrary) expired(entry clipimport.Entry) bool {
@@ -316,7 +358,8 @@ func (l *openLibrary) expired(entry clipimport.Entry) bool {
 }
 
 // Import adds what Scan found. With keepAll the history is kept for ever from
-// now on. Otherwise what is older than it is kept stays out.
+// now on. Otherwise what is older than it is kept stays out. If the settings
+// have changed how much that is, it only updates the plan.
 func (s *ImportService) Import(keepAll bool) bool {
 	s.mu.Lock()
 	lib, ready := s.lib, s.state.Phase == ImportReady
@@ -325,16 +368,14 @@ func (s *ImportService) Import(keepAll bool) bool {
 	if !ready || lib == nil {
 		return false
 	}
+	if now := s.countExpired(lib); now != expired {
+		s.update(func(st *ImportState) { st.Plan.Expired = now })
+		return false
+	}
 	return s.start(ImportRunning, source, func(ctx context.Context) ImportState {
 		defer s.closeLibrary()
 		entries := lib.pending
-		restore := func() {}
-		if expired > 0 && keepAll {
-			var err error
-			if restore, err = s.keepForever(); err != nil {
-				return ImportState{Phase: ImportFailed, Source: source, Err: err}
-			}
-		} else if expired > 0 {
+		if expired > 0 && !keepAll {
 			entries = nil
 			for _, entry := range lib.pending {
 				if !lib.expired(entry) {
@@ -343,11 +384,9 @@ func (s *ImportService) Import(keepAll bool) bool {
 			}
 		}
 
-		result, err := s.importEntries(ctx, lib, entries)
+		result, err := s.importEntries(ctx, lib, entries, expired > 0 && keepAll)
 		if err != nil {
-			restore()
-			s.OnStored()
-			if ctx.Err() != nil {
+			if ctx.Err() != nil && (s.life.Err() != nil || !errors.Is(err, ErrImportNotUndone)) {
 				return ImportState{}
 			}
 			return ImportState{Phase: ImportFailed, Source: source, Err: err}
@@ -355,24 +394,6 @@ func (s *ImportService) Import(keepAll bool) bool {
 		s.OnStored()
 		return ImportState{Phase: ImportDone, Source: source, Result: result}
 	})
-}
-
-// keepForever returns how to go back, which leaves alone what the user has
-// chosen since.
-func (s *ImportService) keepForever() (restore func(), err error) {
-	before := s.Settings.Get().Retention
-	if _, err := s.Settings.Update(func(set *Settings) { set.Retention = RetentionForever }); err != nil {
-		return nil, err
-	}
-	return func() {
-		if _, err := s.Settings.Update(func(set *Settings) {
-			if set.Retention == RetentionForever {
-				set.Retention = before
-			}
-		}); err != nil {
-			log.Printf("hamclip: restore how long the history is kept: %v", err)
-		}
-	}, nil
 }
 
 // importRun is one import under way.
@@ -385,7 +406,8 @@ type importRun struct {
 }
 
 // importEntries stores the entries or, if that fails or ctx ends, nothing.
-func (s *ImportService) importEntries(ctx context.Context, lib *openLibrary, entries []clipimport.Entry) (ImportResult, error) {
+// With keepForever the history is kept for ever from then on.
+func (s *ImportService) importEntries(ctx context.Context, lib *openLibrary, entries []clipimport.Entry, keepForever bool) (ImportResult, error) {
 	var needed int64
 	for _, entry := range entries {
 		needed += entry.StoredBytes
@@ -407,11 +429,21 @@ func (s *ImportService) importEntries(ctx context.Context, lib *openLibrary, ent
 		run.apps[app.AppID] = app
 	}
 
-	batch, err := s.Store.BeginImport(ctx, lib.source.ID, run.startedAt.UnixMilli())
+	prevRetention := ""
+	if keepForever {
+		prevRetention = string(s.Settings.Get().Retention)
+	}
+	batch, err := s.Store.BeginImport(ctx, lib.source.ID, run.startedAt.UnixMilli(), prevRetention)
 	if err != nil {
 		return ImportResult{}, err
 	}
-	result, err := s.importBatches(ctx, run, lib, batch, entries)
+	if keepForever {
+		_, err = s.Settings.Update(func(set *Settings) { set.Retention = RetentionForever })
+	}
+	var result ImportResult
+	if err == nil {
+		result, err = s.importBatches(ctx, run, lib, batch, entries)
+	}
 	if err == nil {
 		err = s.Store.FinishImport(ctx, batch, s.Now().UnixMilli())
 	}
@@ -422,10 +454,7 @@ func (s *ImportService) importEntries(ctx context.Context, lib *openLibrary, ent
 		return ImportResult{}, err // the next launch takes it back
 	}
 	s.update(func(st *ImportState) { st.Phase = ImportUndoing })
-	if undoErr := s.Store.UndoImport(s.life, batch.ID); undoErr != nil {
-		return ImportResult{}, fmt.Errorf("%w; undo: %w", err, undoErr)
-	}
-	return ImportResult{}, err
+	return ImportResult{}, errors.Join(err, s.undoUnfinished(s.life))
 }
 
 func (s *ImportService) importBatches(ctx context.Context, run *importRun, lib *openLibrary, batch storage.ImportBatch, entries []clipimport.Entry) (ImportResult, error) {
@@ -498,13 +527,16 @@ func (s *ImportService) update(change func(*ImportState)) {
 func (s *ImportService) Undo() bool {
 	return s.start(ImportUndoing, s.State().Source, func(ctx context.Context) ImportState {
 		s.closeLibrary()
-		last, err := s.Store.LastImport(ctx)
+		err := s.undoUnfinished(ctx)
 		if err == nil {
-			err = s.Store.UndoImport(ctx, last.ID)
+			var last storage.ImportBatch
+			if last, err = s.Store.LastImport(ctx); err == nil {
+				err = s.Store.UndoImport(ctx, last.ID)
+			}
 		}
 		s.OnStored()
 		if err != nil && ctx.Err() == nil {
-			return ImportState{Phase: ImportFailed, Err: err}
+			return ImportState{Phase: ImportFailed, Err: fmt.Errorf("%w: %w", ErrImportNotUndone, err)}
 		}
 		return ImportState{}
 	})
