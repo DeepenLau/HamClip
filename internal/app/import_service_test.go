@@ -464,16 +464,20 @@ func TestImportedTimesNeverLieAhead(t *testing.T) {
 func TestImportAlongsideEverythingElse(t *testing.T) {
 	t.Parallel()
 	f := newImportFixture(t)
-	large := func(i int) string { return fmt.Sprintf("%06d", i) + string(bytes.Repeat([]byte("x"), domain.InlineThresholdBytes)) }
+	large := func(i int) []byte {
+		return append(fmt.Appendf(nil, "%06d", i), bytes.Repeat([]byte("x"), domain.InlineThresholdBytes)...)
+	}
 	const imported, captured = 300, 60
 	for i := range imported {
-		f.lib.add(fmt.Sprint(i), "", daysAgo(2), textClip(large(i)))
+		clip := textClip(fmt.Sprintf("clip %06d", i))
+		clip.Items[0] = append(clip.Items[0], clipimport.Representation{Type: "public.rtf", Data: large(i)})
+		f.lib.add(fmt.Sprint(i), "", daysAgo(2), clip)
 	}
 	f.scan()
 
 	ctx := context.Background()
 	source := newFakeClipboard()
-	source.formats = []string{"public.utf8-plain-text"}
+	source.formats = []string{"public.rtf", "public.utf8-plain-text"}
 	service, err := NewClipboardService(ClipboardServiceConfig{Source: source, Store: f.store})
 	if err != nil {
 		t.Fatal(err)
@@ -483,7 +487,7 @@ func TestImportAlongsideEverythingElse(t *testing.T) {
 		defer close(done)
 		for i := range captured {
 			source.mu.Lock()
-			source.text = large(imported + i)
+			source.text, source.raw["public.rtf"] = fmt.Sprintf("clip %06d", imported+i), large(imported+i)
 			source.mu.Unlock()
 			if ok, _, err := service.HandleChange(ctx); !ok || err != nil {
 				t.Errorf("capture %d: %v, %v", i, ok, err)
@@ -506,7 +510,7 @@ func TestImportAlongsideEverythingElse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if data, err := f.store.ReadRepresentationData(item.Representations[0]); err != nil || len(data) != domain.InlineThresholdBytes+6 {
+		if data, err := f.store.ReadRepresentationData(item.Representations[0]); err != nil || item.Representations[0].Format != "text/rtf" || len(data) != domain.InlineThresholdBytes+6 {
 			t.Fatalf("lost the content of a clip: %d bytes, %v", len(data), err)
 		}
 	}
