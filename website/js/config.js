@@ -8,10 +8,9 @@ export const SITE_CONFIG = {
   deviceLimit: 3,
   refundDays: 14,
 
-  // Set to 'https://www.creem.io/product/prod_17hXuFba0OepHF5O3aNpEM' once Creem approves the
-  // store; until then that page shows a payment error. Pricing buttons marked
-  // [data-creem-buy] then open the checkout directly.
-  creemCheckoutUrl: '',
+  // Live Creem checkout. Pricing buttons marked [data-creem-buy] open it directly;
+  // set to '' to stop selling and restore the links written in the HTML.
+  creemCheckoutUrl: 'https://www.creem.io/product/prod_17hXuFba0OepHF5O3aNpEM',
 
   // Replace with your direct signed macOS .dmg asset URL once uploaded to Releases.
   macDownloadUrl: 'https://github.com/DeepenLau/HamClip/releases',
