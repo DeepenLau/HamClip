@@ -116,7 +116,7 @@ type settingsColors struct {
 	Line                  mygoui.Color
 	Well, WellStrong      mygoui.Color
 	Drop, Edge            mygoui.Color
-	On, Off               mygoui.Color
+	On, OnBright, Off     mygoui.Color
 	Bad, BadInk           mygoui.Color
 	Popover               mygoui.Color
 }
@@ -128,7 +128,7 @@ func settingsColorsFor(dark bool) settingsColors {
 		colors.Line = mygoui.Hex("#ffffff1a")
 		colors.WellStrong = mygoui.Hex("#ffffff20")
 		colors.Drop, colors.Edge = mygoui.Hex("#ffffff2e"), mygoui.Hex("#ffffff33")
-		colors.On, colors.Off = mygoui.Hex("#2ea87c"), mygoui.Hex("#ffffff33")
+		colors.On, colors.OnBright, colors.Off = mygoui.Hex("#2ea87c"), mygoui.Hex("#6fe0b5"), mygoui.Hex("#ffffff33")
 		colors.Bad, colors.BadInk = mygoui.Hex("#ff9a92"), mygoui.Hex("#2a0805")
 		colors.Popover = mygoui.Hex("#262a31")
 		return colors
@@ -137,7 +137,7 @@ func settingsColorsFor(dark bool) settingsColors {
 	colors.Line = mygoui.Hex("#0f131817")
 	colors.WellStrong = mygoui.Hex("#0f131817")
 	colors.Drop, colors.Edge = mygoui.Hex("#ffffff"), mygoui.Hex("#0000002e")
-	colors.On, colors.Off = mygoui.Hex("#13875f"), mygoui.Hex("#0f131838")
+	colors.On, colors.OnBright, colors.Off = mygoui.Hex("#13875f"), mygoui.Hex("#35bd8c"), mygoui.Hex("#0f131838")
 	colors.Bad, colors.BadInk = mygoui.Hex("#b3261e"), mygoui.Hex("#ffffff")
 	colors.Popover = mygoui.Hex("#fbfcfd")
 	return colors

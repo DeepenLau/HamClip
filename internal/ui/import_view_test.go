@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,6 +104,68 @@ func TestImportRowFollowsTheImport(t *testing.T) {
 	w.wantCalls("undo")
 }
 
+func TestImportProgressBar(t *testing.T) {
+	w := openImportSettings(t, app.LocaleEn)
+	bar := func() mygoui.AccessInfo {
+		t.Helper()
+		info, ok := w.AccessByRole(mygoui.RoleProgress, "Import from Other App")
+		if !ok {
+			t.Fatal("no progress bar")
+		}
+		return info
+	}
+	// filled is how far the green goes, as a share of the bar.
+	filled := func() float64 {
+		t.Helper()
+		b, img := bar().Bounds, w.Image()
+		scale := float32(img.Bounds().Dx()) / 884
+		y, n := int((b.Y+b.H/2)*scale), 0
+		for x := int(b.X * scale); x < int((b.X+b.W)*scale); x++ {
+			if px := img.RGBAAt(x, y); int(px.G) > int(px.R)+40 {
+				n++
+			}
+		}
+		return float64(n) / float64(b.W*scale)
+	}
+	near := func(got, want float64) bool { return math.Abs(got-want) < 0.03 }
+
+	w.importState(app.ImportState{Phase: app.ImportRunning})
+	if info := bar(); w.HasText("0%") || info.Now >= info.Min {
+		t.Error("a percentage shows before the total is known")
+	}
+	w.importState(app.ImportState{Phase: app.ImportRunning, Done: 250, Total: 1000})
+	w.Advance(time.Second)
+	if got := filled(); !near(got, 0.25) {
+		t.Errorf("filled = %.2f, want 0.25", got)
+	}
+	w.importState(app.ImportState{Phase: app.ImportRunning, Done: 999, Total: 1000})
+	w.wantText("99%")
+	if got := bar().Value; got != "999 of 1000 done. You can close this window." {
+		t.Errorf("read out as %q", got)
+	}
+	w.Advance(60 * time.Millisecond)
+	if got := filled(); got < 0.27 || got > 0.95 {
+		t.Errorf("filled = %.2f just after the change, want it on the way", got)
+	}
+	w.Advance(time.Second)
+	if got := filled(); !near(got, 1) {
+		t.Errorf("filled = %.2f, want 1", got)
+	}
+	w.importState(app.ImportState{Phase: app.ImportDone})
+	if _, ok := w.AccessByRole(mygoui.RoleProgress, ""); ok {
+		t.Error("the bar stays after the import")
+	}
+
+	w.SetPreferences(mygoui.Preferences{ReduceMotion: true})
+	w.importState(app.ImportState{Phase: app.ImportScanning})
+	w.Advance(time.Second)
+	before := w.Image()
+	w.Advance(progressGlide / 3)
+	if !bytes.Equal(before.Pix, w.Image().Pix) {
+		t.Error("the bar moves although less motion is asked for")
+	}
+}
+
 func TestImportRowExplainsFailures(t *testing.T) {
 	w := openImportSettings(t, app.LocaleEn)
 	for err, text := range map[error]string{
@@ -157,11 +221,13 @@ func TestImportRowPictures(t *testing.T) {
 	for _, lang := range []app.LocaleChoice{app.LocaleEn, app.LocaleZhHans} {
 		w := openImportSettings(t, lang)
 		for name, state := range map[string]app.ImportState{
-			"idle":    {Undoable: true},
-			"ready":   {Phase: app.ImportReady, Plan: plan},
-			"running": {Phase: app.ImportRunning, Done: 640, Total: 19273},
-			"done":    {Phase: app.ImportDone, Undoable: true, Result: app.ImportResult{ImportCounts: storage.ImportCounts{Created: 19000, Merged: 260}, Ignored: 9, Unusable: 4}},
-			"failed":  {Phase: app.ImportFailed, Err: clipimport.ErrWrongFolder},
+			"idle":     {Undoable: true},
+			"ready":    {Phase: app.ImportReady, Plan: plan},
+			"scanning": {Phase: app.ImportScanning},
+			"running":  {Phase: app.ImportRunning, Done: 12640, Total: 19273},
+			"undoing":  {Phase: app.ImportUndoing},
+			"done":     {Phase: app.ImportDone, Undoable: true, Result: app.ImportResult{ImportCounts: storage.ImportCounts{Created: 19000, Merged: 260}, Ignored: 9, Unusable: 4}},
+			"failed":   {Phase: app.ImportFailed, Err: clipimport.ErrWrongFolder},
 		} {
 			w.importState(state)
 			title, ok := w.Find(i18n.Tf(i18n.Lang(lang), i18n.KeySettingsImport, "Other App"))
@@ -173,7 +239,14 @@ func TestImportRowPictures(t *testing.T) {
 					t.Errorf("%s %s: %s covers the title", lang, name, key)
 				}
 			}
+			w.Advance(progressGlide / 2)
 			saveImportShot(t, w.Tester, string(lang)+"-"+name)
+			if lang == app.LocaleZhHans {
+				w.SetDark(true)
+				w.Advance(time.Second)
+				saveImportShot(t, w.Tester, string(lang)+"-"+name+"-dark")
+				w.SetDark(false)
+			}
 		}
 	}
 }
