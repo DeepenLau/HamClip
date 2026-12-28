@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/DeepenLau/HamClip/internal/ui"
+	"github.com/DeepenLau/HamClip/pkg/clipimport"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -51,6 +52,10 @@ type Options struct {
 	StoreManagedUpdates bool
 	Capabilities        Capabilities
 
+	// ImportSources are the apps whose history can be imported. Without any,
+	// the app does not mention importing.
+	ImportSources []clipimport.Source
+
 	OnStart  func(ctx context.Context, rt Runtime)
 	OnResume func()
 	OnSummon func()
@@ -77,6 +82,8 @@ func toUIOptions(opts Options) ui.Options {
 			CanPasteQueue:  opts.Capabilities.CanPasteQueue,
 			CanAutoPrune:   opts.Capabilities.CanAutoPrune,
 		},
+		ImportSources: opts.ImportSources,
+
 		OnResume: opts.OnResume,
 		OnSummon: opts.OnSummon,
 		OnClose:  opts.OnClose,

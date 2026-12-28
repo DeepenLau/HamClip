@@ -175,6 +175,7 @@ func testPicture() image.Image {
 }
 
 func TestImportEveryKindOfClip(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	png := encodeTestPNG(t, testPicture())
 	var tif bytes.Buffer
@@ -252,6 +253,7 @@ func TestImportEveryKindOfClip(t *testing.T) {
 }
 
 func TestImportMatchesWhatWasCopiedHere(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	png := encodeTestPNG(t, testPicture())
 	source := newFakeClipboard()
@@ -279,6 +281,7 @@ func TestImportMatchesWhatWasCopiedHere(t *testing.T) {
 }
 
 func TestImportLeavesOutWhatItShould(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	if _, err := f.Settings.Update(func(s *Settings) { s.IgnoredApps = []domain.AppID{"com.example.vault"} }); err != nil {
 		t.Fatal(err)
@@ -319,6 +322,7 @@ func TestImportLeavesOutWhatItShould(t *testing.T) {
 }
 
 func TestImportKeepsOldHistoryOnlyIfAsked(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) *importFixture {
 		f := newImportFixture(t)
 		f.lib.add("new", "", daysAgo(1), textClip("new"))
@@ -354,8 +358,10 @@ func (f *importFixture) manyClips(n int) {
 }
 
 func TestImportCanceledAtAnyPointLeavesNothing(t *testing.T) {
+	t.Parallel()
 	for _, at := range []int{1, importBatchClips, importBatchClips + 1, 2*importBatchClips + 5} {
 		t.Run(fmt.Sprint(at), func(t *testing.T) {
+			t.Parallel()
 			f := newImportFixture(t)
 			f.manyClips(3 * importBatchClips)
 			f.lib.onLoad = func(_ context.Context, n int) {
@@ -376,6 +382,7 @@ func TestImportCanceledAtAnyPointLeavesNothing(t *testing.T) {
 }
 
 func TestQuittingDuringAnImportIsTakenBackAtTheNextLaunch(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	f.manyClips(3 * importBatchClips)
 	reached := make(chan struct{})
@@ -409,6 +416,7 @@ func TestQuittingDuringAnImportIsTakenBackAtTheNextLaunch(t *testing.T) {
 }
 
 func TestImportFailures(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	f.Scan(f.source(), "wrong")
 	if st := f.rest(); st.Phase != ImportFailed || !errors.Is(st.Err, clipimport.ErrWrongFolder) {
@@ -442,6 +450,7 @@ func TestImportFailures(t *testing.T) {
 }
 
 func TestImportedTimesNeverLieAhead(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	f.lib.add("1", "", importNow.Add(time.Hour), textClip("from a clock that is fast"))
 	f.scan()
@@ -453,6 +462,7 @@ func TestImportedTimesNeverLieAhead(t *testing.T) {
 
 // Capturing, searching and sweeping go on while an import runs.
 func TestImportAlongsideEverythingElse(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	large := func(i int) string { return fmt.Sprintf("%06d", i) + string(bytes.Repeat([]byte("x"), domain.InlineThresholdBytes)) }
 	const imported, captured = 300, 60

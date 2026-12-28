@@ -20,16 +20,12 @@ const (
 	importBatchClips = 64
 	importBatchBytes = 16 << 20
 	// importSpaceFactor leaves room for the search index and thumbnails.
-	importSpaceFactor   = 2
-	importNotifyEvery   = 100 * time.Millisecond
-	importCleanupBudget = 5 * time.Minute
-	importWorkDirName   = "import-tmp"
+	importSpaceFactor = 2
+	importNotifyEvery = 100 * time.Millisecond
+	importWorkDirName = "import-tmp"
 )
 
-var (
-	ErrImportNoSpace = errors.New("app: not enough disk space to import")
-	errImportClosing = errors.New("app: quitting")
-)
+var ErrImportNoSpace = errors.New("app: not enough disk space to import")
 
 type ImportPhase uint8
 
@@ -104,11 +100,14 @@ type ImportServiceConfig struct {
 type ImportService struct {
 	ImportServiceConfig
 
+	// life ends when the app quits.
+	life context.Context
+	end  context.CancelFunc
+	work sync.WaitGroup
+
 	mu     sync.Mutex
 	state  ImportState
-	closed bool
-	cancel context.CancelCauseFunc
-	work   sync.WaitGroup
+	cancel context.CancelFunc
 	lib    *openLibrary
 }
 
@@ -141,7 +140,8 @@ func NewImportService(cfg ImportServiceConfig) *ImportService {
 	if cfg.FreeSpace == nil {
 		cfg.FreeSpace = platform.FreeDiskSpace
 	}
-	return &ImportService{ImportServiceConfig: cfg}
+	life, end := context.WithCancel(context.Background())
+	return &ImportService{ImportServiceConfig: cfg, life: life, end: end}
 }
 
 func (s *ImportService) State() ImportState {
@@ -170,11 +170,11 @@ func (s *ImportService) Locate() []Located {
 // state that work returns is the one to rest in.
 func (s *ImportService) start(phase ImportPhase, source string, work func(ctx context.Context) ImportState) bool {
 	s.mu.Lock()
-	if s.closed || s.state.Phase.Busy() {
+	if s.life.Err() != nil || s.state.Phase.Busy() {
 		s.mu.Unlock()
 		return false
 	}
-	ctx, cancel := context.WithCancelCause(context.Background())
+	ctx, cancel := context.WithCancel(s.life)
 	s.cancel = cancel
 	s.state = ImportState{Phase: phase, Source: source, Plan: s.state.Plan}
 	s.work.Add(1)
@@ -183,12 +183,12 @@ func (s *ImportService) start(phase ImportPhase, source string, work func(ctx co
 
 	go func() {
 		defer s.work.Done()
-		defer cancel(nil)
+		defer cancel()
 		next := work(ctx)
 		if next.Err != nil {
 			log.Printf("hamclip: import: %v", next.Err)
 		}
-		if last, err := s.Store.LastImport(context.WithoutCancel(ctx)); err == nil {
+		if last, err := s.Store.LastImport(s.life); err == nil {
 			next.Undoable = true
 			if next.Source == "" {
 				next.Source = last.Source
@@ -414,13 +414,11 @@ func (s *ImportService) importEntries(ctx context.Context, lib *openLibrary, ent
 	if err == nil {
 		return result, nil
 	}
-	if errors.Is(context.Cause(ctx), errImportClosing) {
+	if s.life.Err() != nil {
 		return ImportResult{}, err // the next launch takes it back
 	}
 	s.update(func(st *ImportState) { st.Phase = ImportUndoing })
-	undoCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), importCleanupBudget)
-	defer cancel()
-	if undoErr := s.Store.UndoImport(undoCtx, batch.ID); undoErr != nil {
+	if undoErr := s.Store.UndoImport(s.life, batch.ID); undoErr != nil {
 		return ImportResult{}, fmt.Errorf("%w; undo: %w", err, undoErr)
 	}
 	return ImportResult{}, err
@@ -494,7 +492,7 @@ func (s *ImportService) update(change func(*ImportState)) {
 
 // Undo takes the last import back.
 func (s *ImportService) Undo() bool {
-	return s.start(ImportUndoing, "", func(ctx context.Context) ImportState {
+	return s.start(ImportUndoing, s.State().Source, func(ctx context.Context) ImportState {
 		s.closeLibrary()
 		last, err := s.Store.LastImport(ctx)
 		if err == nil {
@@ -513,7 +511,7 @@ func (s *ImportService) Cancel() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state.Phase == ImportScanning || s.state.Phase == ImportRunning {
-		s.cancel(context.Canceled)
+		s.cancel()
 	}
 }
 
@@ -541,10 +539,7 @@ func (s *ImportService) closeLibrary() {
 // Close stops what is going on and waits for it.
 func (s *ImportService) Close() {
 	s.mu.Lock()
-	s.closed = true
-	if s.cancel != nil {
-		s.cancel(errImportClosing)
-	}
+	s.end()
 	s.mu.Unlock()
 	s.work.Wait()
 	s.closeLibrary()

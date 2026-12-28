@@ -24,8 +24,8 @@ func TestZeroValueExtensionLeavesCapabilitiesAndUIUnrestricted(t *testing.T) {
 	}
 	w.wantText("General", "Layout", "Shortcuts", "Privacy", "Data & Updates")
 
-	macSteps := onboardingStepsFor("darwin", nil)
-	winSteps := onboardingStepsFor("windows", nil)
+	macSteps := onboardingStepsFor("darwin", nil, nil)
+	winSteps := onboardingStepsFor("windows", nil, nil)
 	if len(macSteps) != 3 || len(winSteps) != 2 {
 		t.Fatalf("unexpected default onboarding steps: mac=%d win=%d", len(macSteps), len(winSteps))
 	}
@@ -145,7 +145,7 @@ func TestSettingsAndOnboardingExtensionSlots(t *testing.T) {
 	}
 
 	for _, goos := range []string{"darwin", "windows"} {
-		steps := onboardingStepsFor(goos, extStep)
+		steps := onboardingStepsFor(goos, nil, extStep)
 		if steps[len(steps)-1] != onboardingStepExtension {
 			t.Fatalf("%s: expected extension step appended, got %v", goos, steps)
 		}
@@ -175,7 +175,7 @@ func TestSettingsAndOnboardingExtensionSlots(t *testing.T) {
 	}
 
 	active = false
-	if steps := onboardingStepsFor("darwin", extStep); slices.Contains(steps, onboardingStepExtension) {
+	if steps := onboardingStepsFor("darwin", nil, extStep); slices.Contains(steps, onboardingStepExtension) {
 		t.Fatalf("expected inactive extension step omitted, got %v", steps)
 	}
 }

@@ -39,6 +39,7 @@ const (
 	settingIgnoredApps    settingID = "ignored-apps"
 	settingRetention      settingID = "retention"
 	settingClearHistory   settingID = "clear-history"
+	settingImport         settingID = "import"
 	settingDataFolder     settingID = "data-folder"
 	settingAutoUpdates    settingID = "auto-updates"
 	settingVersion        settingID = "version"
@@ -143,6 +144,7 @@ var settingsSections = []settingsSection{
 		Rows: []settingsRow{
 			{settingRetention, i18n.KeySettingsRetention, choiceControl(retentionChoices, func(s *app.Settings) *app.RetentionPolicy { return &s.Retention })},
 			{settingClearHistory, i18n.KeySettingsClearHistory, (*settingsView).clearHistoryControl},
+			{ID: settingImport},
 			{settingDataFolder, i18n.KeySettingsDataFolder, buttonControl(i18n.KeySettingsOpenDataFolder, func(h settingsViewHooks) func() { return h.OnOpenDataFolder })},
 			{settingAutoUpdates, i18n.KeySettingsAutoCheckUpdates, switchControl(func(s *app.Settings) *bool { return &s.AutoCheckUpdates })},
 			{settingVersion, i18n.KeySettingsVersion, (*settingsView).versionControl},

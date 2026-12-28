@@ -51,7 +51,10 @@ type hamClipApp struct {
 	clipboard    *app.ClipboardService
 	pasteService *app.PasteService
 	imageText    *app.ImageTextService
-	bitmaps      *BitmapCache
+	imports      *app.ImportService
+	// importSources are the ones found when the settings or the guide opened.
+	importSources []app.Located
+	bitmaps       *BitmapCache
 
 	bgCtx    context.Context
 	bgCancel context.CancelFunc
@@ -233,6 +236,15 @@ func RunWithOptions(opts Options) error {
 	}
 	a.pasteService = pasteSvc
 	a.imageText = app.NewImageTextService(a.store, platform.RecognizeText)
+	a.imports = app.NewImportService(app.ImportServiceConfig{
+		Store: a.store, Settings: a.settings, DataDir: a.dataDir, Sources: opts.ImportSources,
+		OnState: func() {
+			if win := a.settingsWindow(); win != nil {
+				win.Invalidate()
+			}
+		},
+		OnStored: a.importStored,
+	})
 	shortcuts := app.NewShortcutsService(a.store, a.pasteService, a.notifyStoreChanged)
 	if err := platform.ServeShortcuts(func(request []byte) []byte { return shortcuts.Handle(a.bgCtx, request) }); err != nil {
 		log.Printf("hamclip: %v", err)
@@ -311,6 +323,7 @@ func (a *hamClipApp) onReady() {
 	a.startBackgroundMaintenance()
 	go a.runQueuedPastes()
 	go a.imageText.Run(a.bgCtx)
+	a.imports.Recover()
 	mygo.Power.OnSuspend(func() { a.dispatch(domain.ActionLockNow{}) })
 	mygo.Power.OnLockScreen(func() { a.dispatch(domain.ActionLockNow{}) })
 	if a.ext.OnResume != nil {
@@ -888,6 +901,7 @@ func (a *hamClipApp) openSettings() {
 	if a.installedApps != nil {
 		a.installedApps.refresh()
 	}
+	a.importSources = a.imports.Locate()
 
 	win := a.settingsWindow()
 	if win == nil {
@@ -907,7 +921,10 @@ func (a *hamClipApp) openSettings() {
 		}
 		win = mygo.NewWindow(options)
 		win.OnBlur(a.stopRecordingShortcut)
-		win.OnHide(a.stopRecordingShortcut)
+		win.OnHide(func() {
+			a.stopRecordingShortcut()
+			a.imports.Dismiss()
+		})
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if !a.state.Quitting {
 				e.PreventDefault()
@@ -927,11 +944,41 @@ func (a *hamClipApp) openSettings() {
 	mygo.App.Focus()
 }
 
+// chooseImport asks for the folder of a source, which is also what lets the
+// app read it. It waits for the user.
+func (a *hamClipApp) chooseImport(source app.Located) {
+	lang := a.currentLang()
+	name := source.Name(string(lang))
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Title:       i18n.Tf(lang, i18n.KeySettingsImport, name),
+		Message:     i18n.Tf(lang, i18n.KeySettingsImportPanelMessage, name),
+		ButtonLabel: i18n.T(lang, i18n.KeySettingsImportPanelButton),
+		DefaultPath: source.Dir, Directory: true,
+	})
+	if err != nil {
+		log.Printf("hamclip: choose import folder: %v", err)
+	}
+	if len(paths) == 1 {
+		a.imports.Scan(source.Source, paths[0])
+	}
+}
+
+// importStored shows what an import has added or taken back.
+func (a *hamClipApp) importStored() {
+	a.imageText.Wake()
+	a.notifyStoreChanged()
+	a.reloadPinboardsAsync()
+}
+
 func (a *hamClipApp) openOnboarding(step onboardingStepID) {
 	a.dispatch(domain.ActionHide{})
 	a.hidePanel()
 	lang := a.currentLang()
-	a.onboardingState.StepIndex = max(0, slices.Index(onboardingStepsFor(runtime.GOOS, a.ext.OnboardingStep), step))
+	a.onboardingState.ImportFrom = nil
+	if a.importSources = a.imports.Locate(); len(a.importSources) > 0 && !a.settings.Get().OnboardingCompleted {
+		a.onboardingState.ImportFrom = &a.importSources[0]
+	}
+	a.onboardingState.StepIndex = max(0, slices.Index(onboardingStepsFor(runtime.GOOS, a.onboardingState.ImportFrom, a.ext.OnboardingStep), step))
 
 	win := a.onboardingWindow()
 	if win == nil {
@@ -999,6 +1046,14 @@ func (a *hamClipApp) settingsView(c *mygoui.Context) {
 		OnOpenOnboarding: func() {
 			a.openOnboarding(onboardingStepMacWelcome)
 		},
+		Import: importHooks{
+			State: a.imports.State(), Sources: a.importSources, Allowed: a.canRecord(),
+			OnChoose:  func(source app.Located) { go a.chooseImport(source) },
+			OnImport:  func(keepAll bool) { a.imports.Import(keepAll) },
+			OnCancel:  a.imports.Cancel,
+			OnUndo:    func() { a.imports.Undo() },
+			OnDismiss: a.imports.Dismiss,
+		},
 	}
 	if a.storeManaged {
 		hooks.OnCheckForUpdates, hooks.OnInstallUpdate = nil, nil
@@ -1023,6 +1078,11 @@ func (a *hamClipApp) onboardingView(c *mygoui.Context) {
 			_ = a.updateSettings(func(s *app.Settings) {
 				s.OpenAtLogin = enabled
 			})
+		},
+		OnOpenImport: func() {
+			a.completeOnboarding()
+			a.openSettingsSection("data")
+			a.settingsState.Focus = settingImport
 		},
 		OnComplete: a.completeOnboarding,
 		OnSkip:     a.completeOnboarding,
@@ -1049,6 +1109,9 @@ func (a *hamClipApp) cleanup() {
 		if a.stopClipboard != nil {
 			a.stopClipboard()
 			a.stopClipboard = nil
+		}
+		if a.imports != nil {
+			a.imports.Close()
 		}
 		if a.ext.OnClose != nil {
 			a.ext.OnClose()

@@ -281,6 +281,8 @@ func previewCaption(in previewInput) string {
 		return i18n.Tf(in.Lang, i18n.KeySettingsCapKeep, retentionPeriod(s.Retention, in.Lang))
 	case settingClearHistory:
 		return onOff(in.Clear == clearDone, i18n.KeySettingsCapClearDone, i18n.KeySettingsCapClear)
+	case settingImport:
+		return i18n.T(in.Lang, i18n.KeySettingsCapImport)
 	case settingDataFolder:
 		return i18n.Tf(in.Lang, i18n.KeySettingsCapFolder, in.DataDir)
 	case settingAutoUpdates:

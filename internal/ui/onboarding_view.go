@@ -16,6 +16,7 @@ const (
 	onboardingStepMacClipboard   onboardingStepID = "mac_clipboard"
 	onboardingStepWinWelcome     onboardingStepID = "win_welcome"
 	onboardingStepWinStartupPriv onboardingStepID = "win_startup_privacy"
+	onboardingStepImport         onboardingStepID = "import"
 	onboardingStepExtension      onboardingStepID = "extension"
 )
 
@@ -33,8 +34,11 @@ func onboardingStepsForOS(goos string) []onboardingStepID {
 	}
 }
 
-func onboardingStepsFor(goos string, ext *OnboardingStepExtension) []onboardingStepID {
+func onboardingStepsFor(goos string, importFrom *app.Located, ext *OnboardingStepExtension) []onboardingStepID {
 	steps := onboardingStepsForOS(goos)
+	if importFrom != nil {
+		steps = append(steps, onboardingStepImport)
+	}
 	if ext != nil && ext.Render != nil && (ext.Active == nil || ext.Active()) {
 		steps = append(steps, onboardingStepExtension)
 	}
@@ -43,6 +47,8 @@ func onboardingStepsFor(goos string, ext *OnboardingStepExtension) []onboardingS
 
 type onboardingViewState struct {
 	StepIndex int
+	// ImportFrom is offered on a step of its own, if not nil.
+	ImportFrom *app.Located
 }
 
 type onboardingViewHooks struct {
@@ -56,6 +62,7 @@ type onboardingViewHooks struct {
 	ChoosesPasteTargets  bool
 	OnGuideAccessibility func()
 	OnToggleOpenAtLogin  func(enabled bool)
+	OnOpenImport         func()
 	OnComplete           func()
 	OnSkip               func()
 }
@@ -70,12 +77,11 @@ func renderOnboardingView(c *mygoui.Context, hooks onboardingViewHooks) {
 	if goos == "" {
 		goos = runtime.GOOS
 	}
-	steps := onboardingStepsFor(goos, hooks.ExtStep)
-
 	st := hooks.State
 	if st == nil {
 		st = &onboardingViewState{}
 	}
+	steps := onboardingStepsFor(goos, st.ImportFrom, hooks.ExtStep)
 	if st.StepIndex < 0 {
 		st.StepIndex = 0
 	}
@@ -133,6 +139,9 @@ func renderOnboardingView(c *mygoui.Context, hooks onboardingViewHooks) {
 
 			case onboardingStepWinStartupPriv:
 				renderOnboardingWinSetupStep(c, lang, hooks)
+
+			case onboardingStepImport:
+				renderOnboardingImportStep(c, lang, st.ImportFrom.Name(string(lang)), hooks)
 
 			case onboardingStepExtension:
 				if hooks.ExtStep != nil && hooks.ExtStep.Render != nil {
@@ -292,5 +301,19 @@ func renderOnboardingWinSetupStep(c *mygoui.Context, lang i18n.Lang, hooks onboa
 			Children(func() {
 				mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingWinPrivacySummary)).FontSize(12).LineHeight(1.4).TextColor(theme.TextMuted)
 			})
+	})
+}
+
+func renderOnboardingImportStep(c *mygoui.Context, lang i18n.Lang, name string, hooks onboardingViewHooks) {
+	theme := c.Theme()
+	mygoui.Column(c).FillWidth().Padding(18, 22).Gap(12).Radius(12).Background(theme.Surface).Border(1, theme.Border).Children(func() {
+		mygoui.Text(c, i18n.Tf(lang, i18n.KeyOnboardingImportTitle, name)).FontSize(18).Bold().TextColor(theme.Text)
+		mygoui.Text(c, i18n.Tf(lang, i18n.KeyOnboardingImportBody, name)).FontSize(13).LineHeight(1.45).TextColor(theme.TextMuted)
+		mygoui.Row(c).Children(func() {
+			if mygoui.PrimaryButton(c, i18n.T(lang, i18n.KeyOnboardingImportButton)).Key("onboarding-import").Clicked() {
+				hooks.OnOpenImport()
+			}
+		})
+		mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingImportNote)).FontSize(12).TextColor(theme.TextMuted)
 	})
 }

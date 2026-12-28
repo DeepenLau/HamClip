@@ -783,6 +783,9 @@ func checkRowsFit(t *testing.T, w *settingsWindow, section settingsSection, lang
 	const left, right = settingsSidebarWidth + 8 + 14, settingsWindowWidth - settingsPageInset - 8 - 14
 	top := settingsPageInset + settingsPreviewHeight + 40 + 5
 	for _, row := range section.Rows {
+		if row.ID == settingImport {
+			continue // not shown without a source
+		}
 		height := settingsRowHeight
 		if row.ID == settingIgnoredApps {
 			height *= 2

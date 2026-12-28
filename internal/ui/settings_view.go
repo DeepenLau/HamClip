@@ -43,6 +43,8 @@ type settingsViewState struct {
 	// Error says why a shortcut was refused.
 	Error string
 	Clear clearState
+	// UndoAsking is set while undoing an import waits for a second click.
+	UndoAsking bool
 
 	AddingApp    bool
 	AppQuery     string
@@ -81,6 +83,7 @@ func (st *settingsViewState) reset(onRecording func(active bool)) {
 	st.Error = ""
 	st.Clear = clearIdle
 	st.AddingApp = false
+	st.UndoAsking = false
 }
 
 type settingsViewHooks struct {
@@ -95,6 +98,7 @@ type settingsViewHooks struct {
 	Bitmaps    *BitmapCache
 	State      *settingsViewState
 	ExtSection *SettingsSectionExtension
+	Import     importHooks
 
 	OnUpdateSettings func(mutate func(*app.Settings)) error
 	OnApplyShortcut  func(slot shortcutSlot, acc string) error
@@ -338,6 +342,10 @@ func (v *settingsView) page() {
 					mygoui.Column(c).FillWidth().Padding(5, 8).Children(func() {
 						for _, row := range section.Rows {
 							if row.ID == settingAutoUpdates && !v.updates() {
+								continue
+							}
+							if row.ID == settingImport {
+								v.importRows()
 								continue
 							}
 							v.row(row)

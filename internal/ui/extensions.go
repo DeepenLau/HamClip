@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 
+	"github.com/DeepenLau/HamClip/pkg/clipimport"
 	mygoui "github.com/egoist/mygo/ui"
 )
 
@@ -49,6 +50,9 @@ type Options struct {
 	Version             string
 	StoreManagedUpdates bool
 	Capabilities        Capabilities
+
+	// ImportSources are the apps whose history can be imported.
+	ImportSources []clipimport.Source
 
 	OnStart  func(ctx context.Context, rt Runtime)
 	OnResume func()

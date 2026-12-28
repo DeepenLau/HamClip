@@ -248,6 +248,41 @@ const (
 	KeySettingsInstallFailed       Key = "settings.data.install_failed"
 	KeySettingsWelcomeGuide        Key = "settings.data.welcome_guide"
 	KeySettingsOpenWelcomeGuide    Key = "settings.data.open_welcome_guide"
+	KeySettingsImport              Key = "settings.data.import"
+	KeySettingsImportChoose        Key = "settings.data.import.choose"
+	KeySettingsImportChooseAgain   Key = "settings.data.import.choose_again"
+	KeySettingsImportStart         Key = "settings.data.import.start"
+	KeySettingsImportAll           Key = "settings.data.import.all"
+	KeySettingsImportRecent        Key = "settings.data.import.recent"
+	KeySettingsImportClose         Key = "settings.data.import.close"
+	KeySettingsImportUndo          Key = "settings.data.import.undo"
+	KeySettingsImportUndoConfirm   Key = "settings.data.import.undo.confirm"
+	KeySettingsImportScanning      Key = "settings.data.import.scanning"
+	KeySettingsImportNothing       Key = "settings.data.import.nothing"
+	KeySettingsImportPlanBoards    Key = "settings.data.import.plan.boards"
+	KeySettingsImportPlanHistory   Key = "settings.data.import.plan.history"
+	KeySettingsImportPlanSize      Key = "settings.data.import.plan.size"
+	KeySettingsImportPlanKnown     Key = "settings.data.import.plan.known"
+	KeySettingsImportPlanLocked    Key = "settings.data.import.plan.locked"
+	KeySettingsImportPlanExpired   Key = "settings.data.import.plan.expired"
+	KeySettingsImportPlanSync      Key = "settings.data.import.plan.sync"
+	KeySettingsImportStarting      Key = "settings.data.import.starting"
+	KeySettingsImportProgress      Key = "settings.data.import.progress"
+	KeySettingsImportUndoing       Key = "settings.data.import.undoing"
+	KeySettingsImportDone          Key = "settings.data.import.done"
+	KeySettingsImportIgnored       Key = "settings.data.import.ignored"
+	KeySettingsImportUnusable      Key = "settings.data.import.unusable"
+	KeySettingsImportWrongFolder   Key = "settings.data.import.wrong_folder"
+	KeySettingsImportUnsupported   Key = "settings.data.import.unsupported"
+	KeySettingsImportNoSpace       Key = "settings.data.import.no_space"
+	KeySettingsImportFailed        Key = "settings.data.import.failed"
+	KeySettingsImportPanelMessage  Key = "settings.data.import.panel.message"
+	KeySettingsImportPanelButton   Key = "settings.data.import.panel.button"
+	KeySettingsCapImport           Key = "settings.cap.import"
+	KeyOnboardingImportTitle       Key = "onboarding.import.title"
+	KeyOnboardingImportBody        Key = "onboarding.import.body"
+	KeyOnboardingImportButton      Key = "onboarding.import.button"
+	KeyOnboardingImportNote        Key = "onboarding.import.note"
 
 	KeySettingsCapIdle             Key = "settings.cap.idle"
 	KeySettingsCapLoginOn          Key = "settings.cap.login_on"
@@ -646,6 +681,41 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsInstallFailed:       "Update install failed: %v",
 		KeySettingsWelcomeGuide:        "Welcome Guide",
 		KeySettingsOpenWelcomeGuide:    "Open Guide",
+		KeySettingsImport:              "Import from %s",
+		KeySettingsImportChoose:        "Choose Folder…",
+		KeySettingsImportChooseAgain:   "Choose Again…",
+		KeySettingsImportStart:         "Import",
+		KeySettingsImportAll:           "Import All",
+		KeySettingsImportRecent:        "Skip Older Items",
+		KeySettingsImportClose:         "Close",
+		KeySettingsImportUndo:          "Undo Import…",
+		KeySettingsImportUndoConfirm:   "Undo Import",
+		KeySettingsImportScanning:      "Reading the data of %s…",
+		KeySettingsImportNothing:       "There is nothing new to import.",
+		KeySettingsImportPlanBoards:    "Collections: %d, with items: %d.",
+		KeySettingsImportPlanHistory:   "History items: %d.",
+		KeySettingsImportPlanSize:      "The oldest is from %s. About %s in total.",
+		KeySettingsImportPlanKnown:     "Imported before, so skipped: %d.",
+		KeySettingsImportPlanLocked:    "Locked collections are not imported: %d.",
+		KeySettingsImportPlanExpired:   "History items older than the %[2]s you keep: %[1]d. Import All also changes Keep History to Forever.",
+		KeySettingsImportPlanSync:      "If %s syncs, first check that it shows everything.",
+		KeySettingsImportStarting:      "Starting…",
+		KeySettingsImportProgress:      "%d of %d done. You can close this window.",
+		KeySettingsImportUndoing:       "Undoing the import…",
+		KeySettingsImportDone:          "Added: %d. Already here: %d.",
+		KeySettingsImportIgnored:       "Skipped because of your privacy settings: %d.",
+		KeySettingsImportUnusable:      "Could not be read: %d.",
+		KeySettingsImportWrongFolder:   "That folder has no data of %s. Choose again and keep the folder that is selected at first.",
+		KeySettingsImportUnsupported:   "This version of %s stores its data in a way HamClip does not know yet. Nothing was imported.",
+		KeySettingsImportNoSpace:       "There is not enough disk space. Nothing was imported.",
+		KeySettingsImportFailed:        "The import failed and was undone. Try again.",
+		KeySettingsImportPanelMessage:  "The right folder is already selected. Click Allow Reading. HamClip only reads it and changes nothing in %s.",
+		KeySettingsImportPanelButton:   "Allow Reading",
+		KeySettingsCapImport:           "Brings in collections and history with their original times. Undo it at any time until the next import.",
+		KeyOnboardingImportTitle:       "Bring Your %s History",
+		KeyOnboardingImportBody:        "%s is on this Mac. HamClip can import its collections and history with their original times. It only reads the data, and you can undo the import.",
+		KeyOnboardingImportButton:      "Go to Import",
+		KeyOnboardingImportNote:        "You can also do this later in Settings, under Data.",
 
 		KeySettingsCapIdle:             "Point at a setting to see what it does above.",
 		KeySettingsCapLoginOn:          "Starts in the background when you sign in, without opening a window.",
@@ -1026,6 +1096,41 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsInstallFailed:       "安装更新失败：%v",
 		KeySettingsWelcomeGuide:        "欢迎引导",
 		KeySettingsOpenWelcomeGuide:    "打开引导",
+		KeySettingsImport:              "从 %s 导入",
+		KeySettingsImportChoose:        "选择文件夹…",
+		KeySettingsImportChooseAgain:   "重新选择…",
+		KeySettingsImportStart:         "导入",
+		KeySettingsImportAll:           "全部导入",
+		KeySettingsImportRecent:        "只导入保留期内的",
+		KeySettingsImportClose:         "关闭",
+		KeySettingsImportUndo:          "撤销导入…",
+		KeySettingsImportUndoConfirm:   "撤销导入",
+		KeySettingsImportScanning:      "正在读取 %s 的数据…",
+		KeySettingsImportNothing:       "没有新的内容可以导入。",
+		KeySettingsImportPlanBoards:    "收藏夹 %d 个，共 %d 条。",
+		KeySettingsImportPlanHistory:   "历史 %d 条。",
+		KeySettingsImportPlanSize:      "最早的内容来自 %s，合计约 %s。",
+		KeySettingsImportPlanKnown:     "之前导入过的 %d 条会跳过。",
+		KeySettingsImportPlanLocked:    "有 %d 个锁定的收藏夹不会导入。",
+		KeySettingsImportPlanExpired:   "其中 %d 条历史早于你设置的保留时长（%s）。全部导入会把保留时长改为永久。",
+		KeySettingsImportPlanSync:      "如果 %s 开了同步，请先确认它已显示全部内容。",
+		KeySettingsImportStarting:      "正在开始…",
+		KeySettingsImportProgress:      "已处理 %d / %d 条，可以关闭这个窗口。",
+		KeySettingsImportUndoing:       "正在撤销导入…",
+		KeySettingsImportDone:          "新增 %d 条，%d 条原本就有。",
+		KeySettingsImportIgnored:       "%d 条按隐私设置跳过。",
+		KeySettingsImportUnusable:      "%d 条无法读取。",
+		KeySettingsImportWrongFolder:   "这个文件夹里没有 %s 的数据。请重新选择，并保留面板一开始选中的文件夹。",
+		KeySettingsImportUnsupported:   "HamClip 还不支持这个版本的 %s 数据，没有导入任何内容。",
+		KeySettingsImportNoSpace:       "磁盘空间不足，没有导入任何内容。",
+		KeySettingsImportFailed:        "导入失败，已撤销。请重试。",
+		KeySettingsImportPanelMessage:  "已经选好文件夹，直接点「允许读取」。HamClip 只读取，不会改动 %s 的数据。",
+		KeySettingsImportPanelButton:   "允许读取",
+		KeySettingsCapImport:           "导入收藏夹和历史，保留原来的时间。下次导入前可以随时撤销。",
+		KeyOnboardingImportTitle:       "把 %s 的历史带过来",
+		KeyOnboardingImportBody:        "这台电脑上有 %s 的数据。HamClip 可以导入其中的收藏夹和历史，并保留原来的时间。导入只读取数据，之后也可以撤销。",
+		KeyOnboardingImportButton:      "前往导入",
+		KeyOnboardingImportNote:        "也可以以后在设置的「数据」里导入。",
 
 		KeySettingsCapIdle:             "把指针移到一项设置上，上面会演示它的效果。",
 		KeySettingsCapLoginOn:          "登录后自动在后台启动，不弹出窗口。",
