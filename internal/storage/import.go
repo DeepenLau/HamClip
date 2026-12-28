@@ -62,14 +62,21 @@ func (s *Store) BeginImport(ctx context.Context, source string, startedAtMs int6
 // FinishImport settles a batch. One that changed nothing is forgotten, which
 // leaves the batch before it as the one that can be undone.
 func (s *Store) FinishImport(ctx context.Context, batch ImportBatch, finishedAtMs int64) error {
-	if _, err := s.writer.ExecContext(ctx,
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx,
 		`UPDATE import_batches SET finished_at = ? WHERE id = ?`, finishedAtMs, batch.ID); err != nil {
 		return err
 	}
-	_, err := s.writer.ExecContext(ctx,
+	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM import_batches WHERE id = ? AND NOT EXISTS (SELECT 1 FROM import_entries WHERE batch_id = ?)`,
-		batch.ID, batch.ID)
-	return err
+		batch.ID, batch.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // LastImport is the newest finished batch, or ErrNotFound.
@@ -386,10 +393,14 @@ func (s *Store) UndoImport(ctx context.Context, batchID string) error {
 			SELECT 1 FROM import_pins p WHERE p.batch_id = ? AND p.item_id = pinboard_items.item_id
 			  AND p.pinboard_id = pinboard_items.pinboard_id)`, []any{plan.unpin, batchID}},
 		// A clip that only a pinboard held, and that the user took out of it since
-		// the import, was still in sight. It moves to the history.
-		{`UPDATE clip_items SET in_history = 1 FROM import_changes ch
+		// the import, was still in sight. It moves to the history, as of now so
+		// that it is not expired at once. One that a locked pinboard has a copy
+		// of must not show there.
+		{`UPDATE clip_items SET in_history = 1, updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) FROM import_changes ch
 		  WHERE ch.batch_id = ? AND ch.created = 0 AND ch.prev_in_history = 0 AND ch.item_id = clip_items.id
-		    AND NOT EXISTS (SELECT 1 FROM pinboard_items pi WHERE pi.item_id = clip_items.id)`, []any{batchID}},
+		    AND NOT EXISTS (SELECT 1 FROM pinboard_items pi WHERE pi.item_id = clip_items.id)
+		    AND NOT EXISTS (SELECT 1 FROM clip_items l WHERE l.content_hash = clip_items.content_hash
+		      AND l.deleted_at IS NULL AND l.id IN (` + lockedItems + `))`, []any{batchID}},
 		{`CREATE TEMP TABLE undo_items AS
 			SELECT value AS id FROM json_each(?)
 			UNION SELECT c.id FROM clip_items c WHERE c.id IN (` + inBatch + `) AND c.in_history = 0

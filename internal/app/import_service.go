@@ -122,8 +122,10 @@ type openLibrary struct {
 	source  clipimport.Source
 	pending []clipimport.Entry
 	boards  map[string]*storage.ImportPinboard
-	// expiry is the start of the history that is kept, zero for all of it.
-	expiry time.Time
+	// expiry is the start of the history that is kept by retention, zero for
+	// all of it.
+	retention RetentionPolicy
+	expiry    time.Time
 }
 
 func (l *openLibrary) close() {
@@ -341,8 +343,8 @@ func (s *ImportService) plan(ctx context.Context, lib *openLibrary) (ImportPlan,
 
 // countExpired counts what is older than the history is kept as of now.
 func (s *ImportService) countExpired(lib *openLibrary) (n int) {
-	lib.expiry = time.Time{}
-	if period, limited := s.Settings.Get().Retention.Duration(); limited {
+	lib.retention, lib.expiry = s.Settings.Get().Retention, time.Time{}
+	if period, limited := lib.retention.Duration(); limited {
 		lib.expiry = s.Now().Add(-period)
 	}
 	for _, entry := range lib.pending {
@@ -368,9 +370,11 @@ func (s *ImportService) Import(keepAll bool) bool {
 	if !ready || lib == nil {
 		return false
 	}
-	if now := s.countExpired(lib); now != expired {
-		s.update(func(st *ImportState) { st.Plan.Expired = now })
-		return false
+	if s.Settings.Get().Retention != lib.retention {
+		if now := s.countExpired(lib); now != expired {
+			s.update(func(st *ImportState) { st.Plan.Expired = now })
+			return false
+		}
 	}
 	return s.start(ImportRunning, source, func(ctx context.Context) ImportState {
 		defer s.closeLibrary()
@@ -434,10 +438,7 @@ func (s *ImportService) importEntries(ctx context.Context, lib *openLibrary, ent
 		prevRetention = string(s.Settings.Get().Retention)
 	}
 	batch, err := s.Store.BeginImport(ctx, lib.source.ID, run.startedAt.UnixMilli(), prevRetention)
-	if err != nil {
-		return ImportResult{}, err
-	}
-	if keepForever {
+	if err == nil && keepForever {
 		_, err = s.Settings.Update(func(set *Settings) { set.Retention = RetentionForever })
 	}
 	var result ImportResult

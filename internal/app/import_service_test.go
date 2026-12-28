@@ -417,6 +417,19 @@ func TestQuittingDuringAnImportIsTakenBackAtTheNextLaunch(t *testing.T) {
 	f.nothingLeft()
 }
 
+func TestTimePassingAfterTheScanDoesNotAskAgain(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture(t)
+	f.lib.add("1", "", importNow.AddDate(0, 0, -29), textClip("nearly expired"))
+	if st := f.scan(); st.Plan.Expired != 0 {
+		t.Fatalf("plan = %+v", st.Plan)
+	}
+	f.Now = func() time.Time { return importNow.AddDate(0, 0, 3) }
+	if st := f.run(false); st.Phase != ImportDone || st.Result.Created != 1 {
+		t.Errorf("state = %+v", st)
+	}
+}
+
 // failUndo makes taking imports back fail until the returned func is called.
 func (f *importFixture) failUndo() (repair func()) {
 	f.t.Helper()

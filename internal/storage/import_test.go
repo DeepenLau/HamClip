@@ -247,7 +247,13 @@ func TestUndoKeepsTheUsersClipsTheyUnpinned(t *testing.T) {
 		f.must(f.store.UnpinItem(ctx, mine, f.find(text, inBoard(mine, false)).ID))
 	}
 	f.must(f.store.UndoImport(ctx, batch.ID))
-	f.expect("history after undo", history, "came in a pinboard", "came in the history")
+	if _, err := f.store.PruneExpiredHistory(ctx, importStart); err != nil {
+		t.Fatal(err)
+	}
+	found, err := f.store.SearchClips(ctx, history)
+	if err != nil || len(found) != 2 {
+		t.Errorf("history after undo and expiry = %v, %v", found, err)
+	}
 }
 
 func TestUndoKeepsLockedClipsLocked(t *testing.T) {
@@ -283,6 +289,36 @@ func TestUndoKeepsTheUsersClipsTheyChangedInAnImportedPinboard(t *testing.T) {
 	f.must(f.store.UndoImport(ctx, batch.ID))
 	f.expect("the imported pinboard", inBoard(work, false), "renamed", "edited text")
 	f.expect("everything", domain.SearchQuery{}, "edited text", "renamed")
+}
+
+func TestUndoDoesNotShowWhatWasLockedSince(t *testing.T) {
+	ctx := context.Background()
+	f := newLockFixture(t)
+	mine := f.board("Mine", f.clip("password", 5))
+	if _, err := f.store.ClearHistory(ctx); err != nil {
+		t.Fatal(err)
+	}
+	batch := f.begin()
+	f.add(batch, importOf("1", "password", 9, workBoard))
+	f.must(f.store.SetPinboardLocked(ctx, mine, true))
+	f.must(f.store.UndoImport(ctx, batch.ID))
+	f.expect("everything unlocked", domain.SearchQuery{})
+	f.expect("the locked pinboard", inBoard(mine, true), "password")
+}
+
+func TestAnImportThatCannotBeFinishedStaysUnfinished(t *testing.T) {
+	ctx := context.Background()
+	f := newLockFixture(t)
+	batch := f.begin()
+	if _, err := f.store.writer.Exec(`CREATE TRIGGER no BEFORE DELETE ON import_batches BEGIN SELECT RAISE(ABORT, 'no'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.FinishImport(ctx, batch, importStart+1); err == nil {
+		t.Fatal("finished")
+	}
+	if left, err := f.store.UnfinishedImports(ctx); err != nil || len(left) != 1 {
+		t.Errorf("unfinished = %v, %v", left, err)
+	}
 }
 
 func TestUndoLeavesNothingInvisible(t *testing.T) {
