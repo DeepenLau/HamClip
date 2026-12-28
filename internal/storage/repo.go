@@ -152,31 +152,9 @@ func (s *Store) ListSourceApps(ctx context.Context) ([]domain.SourceApp, error) 
 }
 
 func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertClipResult, error) {
-	contentHash, err := domain.ParseBlobHash(string(in.ContentHash))
+	contentHash, sourceAppID, extraRefs, err := parseClipInput(in)
 	if err != nil {
-		return UpsertClipResult{}, ErrInvalidInput
-	}
-	if !in.Kind.Valid() || in.CreatedAtMs <= 0 {
-		return UpsertClipResult{}, ErrInvalidInput
-	}
-
-	var sourceAppID domain.AppID
-	if strings.TrimSpace(string(in.SourceAppID)) != "" {
-		sourceAppID, err = domain.ParseAppID(string(in.SourceAppID))
-		if err != nil {
-			return UpsertClipResult{}, ErrInvalidInput
-		}
-	}
-
-	for _, raw := range in.Representations {
-		if strings.TrimSpace(raw.Format) == "" {
-			return UpsertClipResult{}, ErrInvalidInput
-		}
-	}
-
-	extraRefs, err := collectBlobRefs(in.ExtraBlobRefs, in.Metadata)
-	if err != nil {
-		return UpsertClipResult{}, ErrInvalidInput
+		return UpsertClipResult{}, err
 	}
 
 	defer s.blobs.Hold()()
@@ -248,7 +226,7 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 		return UpsertClipResult{}, err
 	}
 
-	itemID, err := s.insertClip(ctx, tx, in, contentHash, sourceAppID, extraRefs)
+	itemID, err := s.insertClip(ctx, tx, in, contentHash, sourceAppID, extraRefs, in.CreatedAtMs, true)
 	if err != nil {
 		return UpsertClipResult{}, err
 	}
@@ -263,9 +241,33 @@ func (s *Store) UpsertClipItem(ctx context.Context, in UpsertClipInput) (UpsertC
 	}, nil
 }
 
-// insertClip adds a new clip to the history with its representations, blob
-// references and search entry. The caller has validated the input and holds
-// the blobs.
+func parseClipInput(in UpsertClipInput) (domain.BlobHash, domain.AppID, []BlobRefEntry, error) {
+	contentHash, err := domain.ParseBlobHash(string(in.ContentHash))
+	if err != nil || !in.Kind.Valid() || in.CreatedAtMs <= 0 {
+		return "", "", nil, ErrInvalidInput
+	}
+	var sourceAppID domain.AppID
+	if strings.TrimSpace(string(in.SourceAppID)) != "" {
+		sourceAppID, err = domain.ParseAppID(string(in.SourceAppID))
+		if err != nil {
+			return "", "", nil, ErrInvalidInput
+		}
+	}
+	for _, raw := range in.Representations {
+		if strings.TrimSpace(raw.Format) == "" {
+			return "", "", nil, ErrInvalidInput
+		}
+	}
+	extraRefs, err := collectBlobRefs(in.ExtraBlobRefs, in.Metadata)
+	if err != nil {
+		return "", "", nil, ErrInvalidInput
+	}
+	return contentHash, sourceAppID, extraRefs, nil
+}
+
+// insertClip adds a new clip with its representations, blob references and
+// search entry. The input has been through parseClipInput and the caller
+// holds the blobs.
 func (s *Store) insertClip(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -273,6 +275,8 @@ func (s *Store) insertClip(
 	contentHash domain.BlobHash,
 	sourceAppID domain.AppID,
 	extraRefs []BlobRefEntry,
+	updatedAtMs int64,
+	inHistory bool,
 ) (domain.ClipItemID, error) {
 	itemID, err := domain.NewClipItemID()
 	if err != nil {
@@ -298,7 +302,7 @@ func (s *Store) insertClip(
 		`INSERT INTO clip_items (
 			id, content_hash, kind, custom_title, plain_text, preview_text,
 			metadata_json, source_app_id, in_history, created_at, updated_at, deleted_at
-		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL)`,
+		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
 		itemID.String(),
 		contentHash.String(),
 		string(in.Kind),
@@ -307,8 +311,9 @@ func (s *Store) insertClip(
 		previewText,
 		string(metadataBytes),
 		nullString(sourceAppID.String()),
+		inHistory,
 		in.CreatedAtMs,
-		in.CreatedAtMs,
+		updatedAtMs,
 	); err != nil {
 		return "", err
 	}

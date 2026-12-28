@@ -143,6 +143,62 @@ var schemaMigrations = []migration{
 			)`,
 		},
 	},
+	{
+		version: 5,
+		stmts: []string{
+			`CREATE TABLE import_batches (
+				id TEXT PRIMARY KEY,
+				source TEXT NOT NULL,
+				started_at INTEGER NOT NULL,
+				finished_at INTEGER
+			)`,
+			// Which clip each entry of a source became, so that importing
+			// again skips it.
+			`CREATE TABLE import_entries (
+				source TEXT NOT NULL,
+				source_key TEXT NOT NULL,
+				item_id TEXT NOT NULL REFERENCES clip_items(id) ON DELETE CASCADE,
+				batch_id TEXT NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+				PRIMARY KEY (source, source_key)
+			)`,
+			`CREATE INDEX idx_import_entries_item ON import_entries(item_id)`,
+			`CREATE INDEX idx_import_entries_batch ON import_entries(batch_id)`,
+			// What a batch did to a clip. The hashes and updated_at are as the
+			// batch left them, which tells whether the user changed the clip
+			// since. The prev columns are NULL for a clip the batch created.
+			`CREATE TABLE import_changes (
+				batch_id TEXT NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+				item_id TEXT NOT NULL REFERENCES clip_items(id) ON DELETE CASCADE,
+				created INTEGER NOT NULL,
+				title_added INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL,
+				content_hash TEXT NOT NULL,
+				title_hash TEXT NOT NULL,
+				prev_created_at INTEGER,
+				prev_updated_at INTEGER,
+				prev_in_history INTEGER,
+				PRIMARY KEY (batch_id, item_id)
+			)`,
+			`CREATE INDEX idx_import_changes_item ON import_changes(item_id)`,
+			`CREATE TABLE import_pinboards (
+				source TEXT NOT NULL,
+				source_key TEXT NOT NULL,
+				pinboard_id TEXT NOT NULL REFERENCES pinboards(id) ON DELETE CASCADE,
+				batch_id TEXT NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+				PRIMARY KEY (source, source_key)
+			)`,
+			`CREATE INDEX idx_import_pinboards_board ON import_pinboards(pinboard_id)`,
+			`CREATE INDEX idx_import_pinboards_batch ON import_pinboards(batch_id)`,
+			`CREATE TABLE import_pins (
+				batch_id TEXT NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+				item_id TEXT NOT NULL REFERENCES clip_items(id) ON DELETE CASCADE,
+				pinboard_id TEXT NOT NULL REFERENCES pinboards(id) ON DELETE CASCADE,
+				PRIMARY KEY (batch_id, item_id, pinboard_id)
+			)`,
+			`CREATE INDEX idx_import_pins_item ON import_pins(item_id)`,
+			`CREATE INDEX idx_import_pins_board ON import_pins(pinboard_id)`,
+		},
+	},
 }
 
 func Open(ctx context.Context, dataDir string) (*Store, error) {
