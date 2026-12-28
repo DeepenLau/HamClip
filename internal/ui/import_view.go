@@ -52,7 +52,14 @@ func (v *settingsView) importRow(source app.Located) {
 			return
 		}
 		if state.Phase.Busy() {
-			v.importProgress(i18n.Tf(v.lang, i18n.KeySettingsImport, name), detail, state)
+			done, total, light := state.Done, state.Total, v.colors.OnBright
+			if state.Phase != app.ImportRunning {
+				done, total = 0, 0
+			}
+			if state.Phase == app.ImportUndoing {
+				light = v.colors.Muted
+			}
+			v.progress(i18n.Tf(v.lang, i18n.KeySettingsImport, name), detail, int64(done), int64(total), light)
 			return
 		}
 		color, role := v.colors.Muted, mygoui.RoleStatus
@@ -126,14 +133,14 @@ const (
 	progressGlide  = 1600 * time.Millisecond
 )
 
-// importProgress is a bar over what it is about. Until the end is known, and
-// while undoing, a light glides along the bar instead of filling it.
-func (v *settingsView) importProgress(title, detail string, state app.ImportState) {
+// progress is a bar over what it is about. Without a total, a light glides
+// along the bar instead of filling it.
+func (v *settingsView) progress(title, detail string, amount, total int64, light mygoui.Color) {
 	c := v.c
-	known := state.Phase == app.ImportRunning && state.Total > 0
+	known := total > 0
 	done := 0.0
 	if known {
-		done = float64(state.Done) / float64(state.Total)
+		done = float64(amount) / float64(total)
 	}
 
 	mygoui.Column(c).Key("progress").FillWidth().Gap(8).Padding(2, 0, 12, 0).Children(func() {
@@ -143,14 +150,11 @@ func (v *settingsView) importProgress(title, detail string, state app.ImportStat
 		if known {
 			bar.Range(0, 1, done)
 		} else {
-			light, still := v.colors.OnBright, c.Preferences().ReduceMotion
-			if state.Phase == app.ImportUndoing {
-				light = v.colors.Muted
-			}
+			still := c.Preferences().ReduceMotion
 			bar.Range(0, 1, -1).Draw(func(p *mygoui.Painter, r mygoui.Rect) { drawProgressGlide(p, r, light, still) })
 		}
 		bar.Children(func() {
-			if known && state.Done > 0 {
+			if known && amount > 0 {
 				mygoui.Box(c).Key("fill").Absolute().Left(0).Top(0).Height(progressHeight).MinWidth(progressHeight).WidthPercent(100 * filled).
 					Radius(progressHeight / 2).LinearGradient(mygoui.LinearGradient{Angle: 90, From: v.colors.On, To: v.colors.OnBright, Oklab: true})
 			}

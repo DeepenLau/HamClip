@@ -33,7 +33,9 @@ const (
 
 type updateHandle interface {
 	Version() string
-	Install(ctx context.Context) error
+	// Install calls progress with the bytes downloaded so far. They start
+	// over when a delta fails and the whole update is downloaded.
+	Install(ctx context.Context, progress func(loaded, size int64)) error
 }
 
 type mygoUpdateHandle struct {
@@ -42,8 +44,8 @@ type mygoUpdateHandle struct {
 
 func (h mygoUpdateHandle) Version() string { return h.u.Version }
 
-func (h mygoUpdateHandle) Install(ctx context.Context) error {
-	return h.u.Install(ctx, nil)
+func (h mygoUpdateHandle) Install(ctx context.Context, progress func(loaded, size int64)) error {
+	return h.u.Install(ctx, progress)
 }
 
 type updateDriver struct {
@@ -368,6 +370,7 @@ func (a *hamClipApp) installPendingUpdate() {
 	lang := a.currentLang()
 	a.updater.installFailed = false
 	a.settingsState.UpdateInstalling = true
+	a.settingsState.UpdateLoaded, a.settingsState.UpdateSize = 0, 0
 	a.settingsState.UpdateError = ""
 	a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsInstallingUpdate)
 	a.refreshTrayMenu()
@@ -379,10 +382,9 @@ func (a *hamClipApp) installPendingUpdate() {
 	}
 
 	go func() {
-		ctx, cancel := context.WithTimeout(bgCtx, 5*time.Minute)
-		err := pending.Install(ctx)
-		cancel()
-
+		// No limit on the whole: the updater itself gives up a download that
+		// gets nothing for a minute, and a slow one may take its time.
+		err := pending.Install(bgCtx, a.showUpdateProgress())
 		if err != nil {
 			a.runUpdaterUI(func() {
 				a.settingsState.UpdateInstalling = false
@@ -396,4 +398,22 @@ func (a *hamClipApp) installPendingUpdate() {
 		}
 		drv.relaunch()
 	}()
+}
+
+// showUpdateProgress returns what Install reports to. It passes on only whole
+// percents, so that the window is not drawn for changes nobody sees.
+func (a *hamClipApp) showUpdateProgress() func(loaded, size int64) {
+	shown := int64(-1)
+	return func(loaded, size int64) {
+		if size <= 0 || 100*loaded/size == shown {
+			return
+		}
+		shown = 100 * loaded / size
+		a.runUpdaterUI(func() {
+			a.settingsState.UpdateLoaded, a.settingsState.UpdateSize = loaded, size
+			if win := a.settingsWindow(); win != nil {
+				win.Invalidate()
+			}
+		})
+	}
 }

@@ -245,6 +245,8 @@ const (
 	KeySettingsUpdateFailed        Key = "settings.data.update_failed"
 	KeySettingsInstallUpdateBtn    Key = "settings.data.install_update_btn"
 	KeySettingsInstallingUpdate    Key = "settings.data.installing_update"
+	KeySettingsUpdateDownloaded    Key = "settings.data.update_downloaded"
+	KeySettingsUpdateFinishing     Key = "settings.data.update_finishing"
 	KeySettingsInstallFailed       Key = "settings.data.install_failed"
 	KeySettingsWelcomeGuide        Key = "settings.data.welcome_guide"
 	KeySettingsOpenWelcomeGuide    Key = "settings.data.open_welcome_guide"
@@ -679,6 +681,8 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsUpdateFailed:        "Update check failed: %v",
 		KeySettingsInstallUpdateBtn:    "Install & Relaunch",
 		KeySettingsInstallingUpdate:    "Installing update…",
+		KeySettingsUpdateDownloaded:    "%s of %s downloaded.",
+		KeySettingsUpdateFinishing:     "Checking and installing. HamClip restarts when it is done.",
 		KeySettingsInstallFailed:       "Update install failed: %v",
 		KeySettingsWelcomeGuide:        "Welcome Guide",
 		KeySettingsOpenWelcomeGuide:    "Open Guide",
@@ -1095,6 +1099,8 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsUpdateFailed:        "检查更新失败：%v",
 		KeySettingsInstallUpdateBtn:    "安装并重启",
 		KeySettingsInstallingUpdate:    "正在下载并安装更新…",
+		KeySettingsUpdateDownloaded:    "已下载 %s，共 %s。",
+		KeySettingsUpdateFinishing:     "正在验证并安装，完成后会自动重启。",
 		KeySettingsInstallFailed:       "安装更新失败：%v",
 		KeySettingsWelcomeGuide:        "欢迎引导",
 		KeySettingsOpenWelcomeGuide:    "打开引导",

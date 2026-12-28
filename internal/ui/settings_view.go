@@ -59,11 +59,14 @@ type settingsViewState struct {
 	// KeyFocused is the setting that holds the keyboard focus.
 	KeyFocused settingID
 
-	UpdateChecking         bool
-	UpdateInstalling       bool
-	UpdateAvailableVersion string
-	UpdateStatus           string
-	UpdateError            string
+	UpdateChecking   bool
+	UpdateInstalling bool
+	// UpdateLoaded of UpdateSize bytes are downloaded. The size is 0 until
+	// the download starts.
+	UpdateLoaded, UpdateSize int64
+	UpdateAvailableVersion   string
+	UpdateStatus             string
+	UpdateError              string
 }
 
 // record moves the recorder to slot, slotNone to stop. onRecording hears of
@@ -346,6 +349,10 @@ func (v *settingsView) page() {
 							}
 							if row.ID == settingImport {
 								v.importRows()
+								continue
+							}
+							if row.ID == settingVersion && v.st.UpdateInstalling {
+								v.installingRow(row)
 								continue
 							}
 							v.row(row)
@@ -792,12 +799,40 @@ func (v *settingsView) clearHistoryControl(_ settingsRow, _ string) {
 	}
 }
 
+// installingRow is the version's row, unfolded to show how far the update is.
+func (v *settingsView) installingRow(row settingsRow) {
+	c, st := v.c, v.st
+	title := i18n.T(v.lang, i18n.KeySettingsInstallingUpdate)
+	loaded, size, detail := st.UpdateLoaded, st.UpdateSize, title
+	switch {
+	case size > 0 && loaded >= size:
+		// Checking and unpacking has no measure.
+		loaded, size, detail = 0, 0, i18n.T(v.lang, i18n.KeySettingsUpdateFinishing)
+	case size > 0:
+		detail = i18n.Tf(v.lang, i18n.KeySettingsUpdateDownloaded, formatByteSize(loaded), formatByteSize(size))
+	}
+
+	unfolded := mygoui.Column(c).Key("setting-"+string(row.ID)+"-installing").FillWidth().Shrink(0).Padding(0, 14).Radius(12)
+	if row.holds(st.Focus) {
+		unfolded.Background(v.colors.Well)
+	}
+	unfolded.Children(func() {
+		mygoui.Row(c).FillWidth().MinHeight(settingsRowHeight).Gap(14).Justify(mygoui.SpaceBetween).AlignItems(mygoui.Center).Children(func() {
+			name := settingsRowTitle(row, v.lang, v.hooks.GOOS)
+			mygoui.Text(c, name).Shrink(0).FontSize(14).FixedLineHeight(20).TextColor(v.colors.Ink).SingleLine()
+			row.Control(v, row, name)
+		})
+		v.progress(title, detail, loaded, size, v.colors.OnBright)
+	})
+	v.track(unfolded, row.ID)
+}
+
 func (v *settingsView) versionControl(_ settingsRow, _ string) {
 	c, st := v.c, v.st
 	text, color := st.UpdateStatus, v.colors.Muted
 	switch {
 	case st.UpdateInstalling:
-		text = i18n.T(v.lang, i18n.KeySettingsInstallingUpdate)
+		text = "" // installingRow says it under the row
 	case st.UpdateChecking:
 		text = i18n.T(v.lang, i18n.KeySettingsCheckingUpdates)
 	case st.UpdateError != "":

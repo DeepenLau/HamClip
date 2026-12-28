@@ -688,6 +688,48 @@ func TestVersionRowSaysWhatTheUpdaterDoes(t *testing.T) {
 	}
 }
 
+// With HAMCLIP_IMPORT_SHOTS set to a folder, the pictures are saved there.
+func TestVersionRowShowsTheDownload(t *testing.T) {
+	for _, lang := range []app.LocaleChoice{app.LocaleEn, app.LocaleZhHans} {
+		w := openImportSettings(t, lang) // the import row makes the page longest
+		w.hooks.Version = "10.20.30"
+		st := &w.app.settingsState
+		st.UpdateAvailableVersion, st.UpdateInstalling, st.Focus = "10.20.31", true, settingVersion
+		title := i18n.T(i18n.Lang(lang), i18n.KeySettingsInstallingUpdate)
+		show := func(name string, loaded, size int64, value string) mygoui.AccessInfo {
+			t.Helper()
+			st.UpdateLoaded, st.UpdateSize = loaded, size
+			w.Frame()
+			w.Advance(time.Second)
+			bar, ok := w.AccessByRole(mygoui.RoleProgress, title)
+			if !ok || bar.Value != value {
+				t.Fatalf("%s %s: bar = %+v, want %q", lang, name, bar, value)
+			}
+			if text, ok := w.Find(value); !ok || text.Y+text.H > settingsWindowHeight-settingsPageInset {
+				t.Errorf("%s %s: text at %+v is out of sight", lang, name, text)
+			}
+			saveImportShot(t, w.Tester, "update-"+string(lang)+"-"+name)
+			return bar
+		}
+		downloaded := i18n.Tf(i18n.Lang(lang), i18n.KeySettingsUpdateDownloaded, "8 MB", "20 MB")
+		finishing := i18n.T(i18n.Lang(lang), i18n.KeySettingsUpdateFinishing)
+
+		if bar := show("starting", 0, 0, title); bar.Now >= bar.Min {
+			t.Errorf("%s: a percentage before the download", lang)
+		}
+		show("running", 8<<20, 20<<20, downloaded)
+		w.wantText("40%", "10.20.30")
+		if bar := show("finishing", 20<<20, 20<<20, finishing); bar.Now >= bar.Min || w.HasText("100%") {
+			t.Errorf("%s: the bar stands full while it still installs", lang)
+		}
+		st.UpdateInstalling = false
+		w.Frame()
+		if _, ok := w.AccessByRole(mygoui.RoleProgress, ""); ok {
+			t.Errorf("%s: the bar stays", lang)
+		}
+	}
+}
+
 func TestReopenedSettingsStartFresh(t *testing.T) {
 	w := openSettingsWindow(t, nil)
 	w.click("Data & Updates", "Clear…")

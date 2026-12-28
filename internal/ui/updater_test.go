@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DeepenLau/HamClip/internal/app"
@@ -16,14 +17,14 @@ import (
 
 type fakeUpdateHandle struct {
 	version string
-	install func(ctx context.Context) error
+	install func(ctx context.Context, progress func(loaded, size int64)) error
 }
 
 func (f fakeUpdateHandle) Version() string { return f.version }
 
-func (f fakeUpdateHandle) Install(ctx context.Context) error {
+func (f fakeUpdateHandle) Install(ctx context.Context, progress func(loaded, size int64)) error {
 	if f.install != nil {
-		return f.install(ctx)
+		return f.install(ctx, progress)
 	}
 	return nil
 }
@@ -427,7 +428,7 @@ func TestTrayUpdateItemStatesRetryAndSurvivesMenuRebuilds(t *testing.T) {
 
 	h.app.updater.pending = fakeUpdateHandle{
 		version: "1.9.0",
-		install: func(ctx context.Context) error {
+		install: func(context.Context, func(loaded, size int64)) error {
 			installStart <- struct{}{}
 			return <-installRelease
 		},
@@ -519,7 +520,7 @@ func TestStoreManagedOptionHidesAllUpdateBehavior(t *testing.T) {
 	installCalled := false
 	h.app.updater.pending = fakeUpdateHandle{
 		version: "9.9.9",
-		install: func(ctx context.Context) error {
+		install: func(context.Context, func(loaded, size int64)) error {
 			installCalled = true
 			return nil
 		},
@@ -603,4 +604,81 @@ func TestAutoUpdateTickChecksEveryTwelveHoursAndRetriesFailures(t *testing.T) {
 	h.app.checkForUpdates()
 	h.waitUI(func() bool { return !h.app.settingsState.UpdateChecking })
 	tick("1 hour after a manual check", time.Now().Add(time.Hour), nil, 7)
+}
+
+func TestInstallShowsEachPercentAndStartsOver(t *testing.T) {
+	h := newUpdaterHarness(t, app.LocaleEn)
+	st := &h.app.settingsState
+	step, stepped := make(chan func(progress func(loaded, size int64)) error), make(chan struct{})
+	h.app.updater.pending = fakeUpdateHandle{version: "2.0.0", install: func(_ context.Context, progress func(loaded, size int64)) error {
+		for next := range step {
+			if err := next(progress); err != nil {
+				return err
+			}
+			stepped <- struct{}{}
+		}
+		return nil
+	}}
+	updates := 0
+	runOnUI := h.app.updater.runOnUI
+	h.app.updater.runOnUI = func(fn func()) { runOnUI(func() { updates++; fn() }) }
+	want := func(loaded, size int64) {
+		t.Helper()
+		h.uiMu.Lock()
+		defer h.uiMu.Unlock()
+		if st.UpdateLoaded != loaded || st.UpdateSize != size {
+			t.Fatalf("progress = %d of %d, want %d of %d", st.UpdateLoaded, st.UpdateSize, loaded, size)
+		}
+	}
+	load := func(from, to, size int64) {
+		step <- func(progress func(loaded, size int64)) error {
+			for n := from; n <= to; n++ {
+				progress(n, size)
+			}
+			return nil
+		}
+		<-stepped
+	}
+
+	h.app.installPendingUpdate()
+	want(0, 0)
+	load(1, 5000, 10000)
+	want(5000, 10000)
+	if updates != 51 {
+		t.Errorf("%d updates of the window for 0%% to 50%%, want 51", updates)
+	}
+	load(1, 300, 30000) // the whole update, after its delta failed
+	want(300, 30000)
+	step <- func(func(loaded, size int64)) error { return errors.New("offline") }
+	h.waitUI(func() bool { return !st.UpdateInstalling })
+
+	h.app.installPendingUpdate() // a retry starts empty
+	want(0, 0)
+	step <- func(func(loaded, size int64)) error { return errors.New("offline") }
+	h.waitUI(func() bool { return !st.UpdateInstalling })
+}
+
+func TestInstallLetsASlowDownloadFinish(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newUpdaterHarness(t, app.LocaleEn)
+		relaunched := false
+		h.app.updater.driver.relaunch = func() { relaunched = true }
+		h.app.updater.pending = fakeUpdateHandle{version: "2.0.0", install: func(ctx context.Context, progress func(loaded, size int64)) error {
+			for i := range int64(100) {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(50 * time.Second):
+					progress(i+1, 100)
+				}
+			}
+			return nil
+		}}
+		h.app.installPendingUpdate()
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		if !relaunched {
+			t.Errorf("the download was cut off: %q", h.app.settingsState.UpdateError)
+		}
+	})
 }
