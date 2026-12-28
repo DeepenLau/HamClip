@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -423,6 +424,15 @@ func TestImportFailures(t *testing.T) {
 		t.Fatalf("wrong folder: %+v", st)
 	}
 	f.Dismiss()
+	full := f.source()
+	full.Open = func(context.Context, string, string) (clipimport.Library, error) {
+		return nil, &os.PathError{Op: "write", Path: "copy", Err: syscall.ENOSPC}
+	}
+	f.Scan(full, "right")
+	if st := f.rest(); !errors.Is(st.Err, ErrImportNoSpace) {
+		t.Fatalf("disk full while copying: %+v", st)
+	}
+	f.nothingLeft()
 
 	f.lib.add("1", "", daysAgo(1), textClip("a"))
 	f.scan()

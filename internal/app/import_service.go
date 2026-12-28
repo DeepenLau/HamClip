@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/DeepenLau/HamClip/internal/domain"
@@ -185,6 +186,9 @@ func (s *ImportService) start(phase ImportPhase, source string, work func(ctx co
 		defer s.work.Done()
 		defer cancel()
 		next := work(ctx)
+		if errors.Is(next.Err, syscall.ENOSPC) {
+			next.Err = fmt.Errorf("%w: %w", ErrImportNoSpace, next.Err)
+		}
 		if next.Err != nil {
 			log.Printf("hamclip: import: %v", next.Err)
 		}

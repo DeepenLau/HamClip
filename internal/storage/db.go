@@ -146,6 +146,10 @@ var schemaMigrations = []migration{
 	{
 		version: 5,
 		stmts: []string{
+			// Deleting a clip looks for it in every table that refers to it.
+			// Without these, deleting many takes time in the square of them.
+			`CREATE INDEX idx_blob_refs_item ON blob_refs(item_id)`,
+			`CREATE INDEX idx_pinboard_items_item ON pinboard_items(item_id)`,
 			`CREATE TABLE import_batches (
 				id TEXT PRIMARY KEY,
 				source TEXT NOT NULL,
