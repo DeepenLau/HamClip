@@ -65,8 +65,11 @@ type settingsViewState struct {
 	// the download starts.
 	UpdateLoaded, UpdateSize int64
 	UpdateAvailableVersion   string
-	UpdateStatus             string
-	UpdateError              string
+	// UpdateNotes is what the update says is new, shown while UpdateNotesOpen.
+	UpdateNotes     string
+	UpdateNotesOpen bool
+	UpdateStatus    string
+	UpdateError     string
 }
 
 // record moves the recorder to slot, slotNone to stop. onRecording hears of
@@ -87,6 +90,7 @@ func (st *settingsViewState) reset(onRecording func(active bool)) {
 	st.Clear = clearIdle
 	st.AddingApp = false
 	st.UndoAsking = false
+	st.UpdateNotesOpen = false
 }
 
 type settingsViewHooks struct {
@@ -187,6 +191,7 @@ func renderSettingsView(c *mygoui.Context, hooks settingsViewHooks) {
 		v.sidebar()
 		v.page()
 	})
+	v.updateDialog()
 }
 
 func (v *settingsView) watchPress(ev mygoui.InputEvent) {
@@ -851,8 +856,9 @@ func (v *settingsView) versionControl(_ settingsRow, _ string) {
 			status.Tooltip(v.hooks.Version + text)
 		}
 		if st.UpdateAvailableVersion != "" {
-			if v.button("install", i18n.T(v.lang, i18n.KeySettingsInstallUpdateBtn), buttonPrimary, busy).Clicked() {
-				v.hooks.OnInstallUpdate()
+			if v.button("install", i18n.T(v.lang, i18n.KeySettingsViewUpdateBtn), buttonPrimary, busy).Clicked() {
+				st.UpdateNotesOpen = true
+				c.AnimationFrame()
 			}
 		}
 		if v.updates() && v.button("check", i18n.T(v.lang, i18n.KeySettingsCheckUpdatesBtn), buttonPlain, busy).Clicked() {

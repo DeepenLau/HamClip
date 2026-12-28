@@ -413,7 +413,7 @@ macOS 的权限检查（`internal/platform/paste_access_darwin.go`）：
 ### 5.8 从外部来源导入（`app.ImportService`）
 
 - 来源实现 `pkg/clipimport` 的接口，通过 `hamclip.Options.ImportSources` 传入。没有来源时，界面不显示导入。
-- `Locate` 只能检查文件是否存在，不能读取。用户在系统面板中选择文件夹后才有读取权限。
+- `Locate` 只能检查文件是否存在，不能读取。用户在系统面板中确认文件夹后才有读取权限。直发版记住确认过的默认文件夹（`import_allowed_dir`），之后直接读取；读不了或上次导入失败时重新打开面板。沙盒版退出后权限失效，每次都打开面板。没有确认过就不试读，因为 macOS 会为每次被拒的读取通知用户。
 - 导入内容包装成一次剪贴板读取，走与采集相同的分类和隐私规则，因此两边都有的内容能识别为同一条。导入不访问网络。
 - 相同内容按时间线合并：最近复制时间取较新的，首次复制时间取较早的。来自收藏夹的条目只补上归属，不进入历史。锁定收藏夹中的条目不参与合并。
 - 每批最多 64 条或约 16 MB，一批一个事务。取消或失败时撤销整次导入；中途退出时由下次启动撤销。撤销没有成功时，下次扫描或启动会先重试，成功之前不会开始新的导入。为导入而改成永久的保留时长会一并恢复。
@@ -444,7 +444,7 @@ macOS 的权限检查（`internal/platform/paste_access_darwin.go`）：
 
 - **macOS**：`CGO_ENABLED=0` 分别编译 `arm64` 与 `amd64` 二进制并通过 `lipo` 合并为 Universal Binary，打包 `.app`（`LSUIElement: true`，Bundle ID `com.deepen.hamclip`），由 `scripts/build-shortcuts-macos.sh` 加入快捷指令动态库与元数据（需要完整 Xcode），使用 Developer ID Application 证书加 `--options runtime --timestamp` 签名，打包 DMG 后执行 `xcrun notarytool submit --wait` 公证并 `stapler staple`。
 - **Windows**：`GOOS=windows GOARCH=amd64`（及 `arm64`）零 CGO 编译并打包安装程序，签名后发布。
-- **自动更新**：官网与 GitHub Releases 直发版使用 MyGo 内置 `updater` Ed25519 签名更新机制。应用启动 15 秒后后台静默检查一次，此后每小时看一次，距上次成功检查满 12 小时（含睡眠时间）就再检查，失败则 1 小时后重试；发现新版本后在托盘菜单首位显示“有新版本 X，安装并重启”并发送一次系统通知（每个版本仅提醒一次，点击打开设置的数据与更新页，手动检查不发通知，网络或 404 失败静默处理且保留已发现的待安装更新）。安装时设置页显示下载进度；不限总时长，由 MyGo 更新器在连续 60 秒收不到数据时判定失败。正式签名构建默认嵌入 `https://github.com/DeepenLau/HamClip/releases/latest/download/update-darwin-{arch}.json` 与 `.../update-windows-{arch}.json`，未提供更新公钥时脚本直接报错（需显式传 `--disable-updates` / `-DisableUpdates` 才可关闭）；`--app-store` 构建永不嵌入更新源。
+- **自动更新**：官网与 GitHub Releases 直发版使用 MyGo 内置 `updater` Ed25519 签名更新机制。应用启动 15 秒后后台静默检查一次，此后每小时看一次，距上次成功检查满 12 小时（含睡眠时间）就再检查，失败则 1 小时后重试；发现新版本后在托盘菜单首位显示“有新版本 X…”并发送一次系统通知（每个版本仅提醒一次，点击打开设置并弹出更新内容，手动检查不发通知，网络或 404 失败静默处理且保留已发现的待安装更新）。安装前先弹窗显示更新内容，由用户确认；内容取自更新清单的 `notes`，用 `<!-- en -->`、`<!-- zh-Hans -->` 分语言，`<!-- end -->` 之后的不显示，只按纯文本渲染。安装时设置页显示下载进度；不限总时长，由 MyGo 更新器在连续 60 秒收不到数据时判定失败。正式签名构建默认嵌入 `https://github.com/DeepenLau/HamClip/releases/latest/download/update-darwin-{arch}.json` 与 `.../update-windows-{arch}.json`，未提供更新公钥时脚本直接报错（需显式传 `--disable-updates` / `-DisableUpdates` 才可关闭）；`--app-store` 构建永不嵌入更新源。
 - **每次 GitHub Release 需上传的文件**：
   - macOS：`HamClip-<version>-darwin-universal.dmg`、`HamClip-<version>-darwin-universal.tar.gz`、`update-darwin-arm64.json`、`update-darwin-amd64.json`、`SHA256SUMS.txt`。
   - Windows：`HamClip-<version>-windows-amd64.tar.gz`、`HamClip-<version>-windows-arm64.tar.gz`、`update-windows-amd64.json`、`update-windows-arm64.json`、对应的 `.zip` 与安装包（`.exe` / `.msi`），以及校验文件。

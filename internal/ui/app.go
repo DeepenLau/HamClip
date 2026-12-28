@@ -947,9 +947,42 @@ func (a *hamClipApp) openSettings() {
 	mygo.App.Focus()
 }
 
-// chooseImport asks for the folder of a source, which is also what lets the
-// app read it. It waits for the user.
-func (a *hamClipApp) chooseImport(source app.Located) {
+// chooseImport reads a source. Unless the user has allowed that before, ask
+// opens a panel for its folder, which is what lets the app read it.
+func (a *hamClipApp) chooseImport(source app.Located, ask func(app.Located) string) {
+	if a.importAllowed(source) {
+		a.imports.Scan(source.Source, source.Dir)
+		return
+	}
+	dir := ask(source)
+	if dir == "" {
+		return
+	}
+	// The sandbox forgets the permission when the app quits.
+	if !a.storeManaged && dir == source.Dir {
+		if _, err := a.settings.Update(func(s *app.Settings) { s.ImportAllowedDir = dir }); err != nil {
+			log.Printf("hamclip: remember the import folder: %v", err)
+		}
+	}
+	a.imports.Scan(source.Source, dir)
+}
+
+// importAllowed only tries to read what the user has allowed before, as macOS
+// tells the user of every attempt it refuses.
+func (a *hamClipApp) importAllowed(source app.Located) bool {
+	if a.storeManaged || a.settings.Get().ImportAllowedDir != source.Dir {
+		return false
+	}
+	// After a failure the user may want another folder.
+	if state := a.imports.State(); state.Phase == app.ImportFailed && state.Source == source.ID {
+		return false
+	}
+	_, err := os.ReadDir(source.Dir)
+	return err == nil
+}
+
+// askImportFolder waits for the user, and returns "" if they cancel.
+func (a *hamClipApp) askImportFolder(source app.Located) string {
 	lang := a.currentLang()
 	name := source.Name(string(lang))
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
@@ -961,9 +994,10 @@ func (a *hamClipApp) chooseImport(source app.Located) {
 	if err != nil {
 		log.Printf("hamclip: choose import folder: %v", err)
 	}
-	if len(paths) == 1 {
-		a.imports.Scan(source.Source, paths[0])
+	if len(paths) != 1 {
+		return ""
 	}
+	return paths[0]
 }
 
 // importStored shows what an import has added or taken back.
@@ -1051,7 +1085,7 @@ func (a *hamClipApp) settingsView(c *mygoui.Context) {
 		},
 		Import: importHooks{
 			State: a.imports.State(), Sources: a.importSources, Allowed: a.canRecord(),
-			OnChoose:  func(source app.Located) { go a.chooseImport(source) },
+			OnChoose:  func(source app.Located) { go a.chooseImport(source, a.askImportFolder) },
 			OnImport:  func(keepAll bool) { a.imports.Import(keepAll) },
 			OnCancel:  a.imports.Cancel,
 			OnUndo:    func() { a.imports.Undo() },

@@ -17,10 +17,13 @@ import (
 
 type fakeUpdateHandle struct {
 	version string
+	notes   string
 	install func(ctx context.Context, progress func(loaded, size int64)) error
 }
 
 func (f fakeUpdateHandle) Version() string { return f.version }
+
+func (f fakeUpdateHandle) Notes() string { return f.notes }
 
 func (f fakeUpdateHandle) Install(ctx context.Context, progress func(loaded, size int64)) error {
 	if f.install != nil {
@@ -106,7 +109,7 @@ func TestAutoUpdateNotifiesOncePerVersionAndSurvivesRestart(t *testing.T) {
 
 	var (
 		mu             sync.Mutex
-		nextUpdate     updateHandle = fakeUpdateHandle{version: "1.3.0"}
+		nextUpdate     updateHandle = fakeUpdateHandle{version: "1.3.0", notes: "- Faster"}
 		settingsOpened int
 		notifyCalls    int
 	)
@@ -146,7 +149,7 @@ func TestAutoUpdateNotifiesOncePerVersionAndSurvivesRestart(t *testing.T) {
 	if note.title != "HamClip 有新版本 1.3.0" {
 		t.Fatalf("notification title = %q, want HamClip 有新版本 1.3.0", note.title)
 	}
-	if note.body != "点击打开设置并安装更新。" {
+	if note.body != "点击查看更新内容并安装。" {
 		t.Fatalf("notification body = %q", note.body)
 	}
 
@@ -155,6 +158,9 @@ func TestAutoUpdateNotifiesOncePerVersionAndSurvivesRestart(t *testing.T) {
 	})
 
 	note.onClick()
+	if st := h.app.settingsState; !st.UpdateNotesOpen || st.UpdateNotes != "- Faster" {
+		t.Fatalf("the notification opened notes %v with %q", st.UpdateNotesOpen, st.UpdateNotes)
+	}
 	if settingsOpened != 1 {
 		t.Fatalf("settingsOpened = %d, want 1", settingsOpened)
 	}
@@ -266,7 +272,7 @@ func TestAutoUpdateNotificationDeniedOrUnsupportedStillShowsTrayAndDoesNotRecord
 			t.Fatalf("failed notification must not record version, got %q", got)
 		}
 		items := h.trayItems()
-		if len(items) < 2 || items[0].Label != "New Version 2.0.0, Install & Relaunch" || items[1].Type != mygo.MenuItemSeparator {
+		if len(items) < 2 || items[0].Label != "New Version 2.0.0…" || items[1].Type != mygo.MenuItemSeparator {
 			t.Fatalf("tray items = %+v, want update item + separator", items)
 		}
 	})
@@ -297,7 +303,7 @@ func TestAutoUpdateNotificationDeniedOrUnsupportedStillShowsTrayAndDoesNotRecord
 			t.Fatalf("unsupported notifications must not record version, got %q", got)
 		}
 		items := h.trayItems()
-		if len(items) < 2 || items[0].Label != "New Version 2.0.0, Install & Relaunch" {
+		if len(items) < 2 || items[0].Label != "New Version 2.0.0…" {
 			t.Fatalf("tray first item = %+v", items[0])
 		}
 	})
@@ -331,7 +337,7 @@ func TestManualCheckDoesNotNotify(t *testing.T) {
 		t.Fatalf("manual check must not record notified version, got %q", got)
 	}
 	items := h.trayItems()
-	if items[0].Label != "New Version 1.5.0, Install & Relaunch" {
+	if items[0].Label != "New Version 1.5.0…" {
 		t.Fatalf("manual check should still populate tray item, got %q", items[0].Label)
 	}
 }
@@ -394,7 +400,7 @@ func TestFailedChecksStayQuietAndPreservePendingUpdate(t *testing.T) {
 	if h.app.settingsState.UpdateError != "" {
 		t.Fatalf("auto-check failure must not show error, got %q", h.app.settingsState.UpdateError)
 	}
-	if got := h.trayItems()[0].Label; got != "有新版本 1.6.0，安装并重启" {
+	if got := h.trayItems()[0].Label; got != "有新版本 1.6.0…" {
 		t.Fatalf("tray item after auto-check failure = %q", got)
 	}
 
@@ -407,7 +413,7 @@ func TestFailedChecksStayQuietAndPreservePendingUpdate(t *testing.T) {
 	if h.app.updater.installFailed {
 		t.Fatal("check failure must not mark installFailed")
 	}
-	if got := h.trayItems()[0].Label; got != "有新版本 1.6.0，安装并重启" {
+	if got := h.trayItems()[0].Label; got != "有新版本 1.6.0…" {
 		t.Fatalf("tray item after manual check failure = %q", got)
 	}
 
@@ -443,7 +449,7 @@ func TestTrayUpdateItemStatesRetryAndSurvivesMenuRebuilds(t *testing.T) {
 	if len(items) < 3 {
 		t.Fatalf("unexpected tray item count: %d", len(items))
 	}
-	if items[0].ID != trayUpdateMenuItemID || items[0].Label != "有新版本 1.9.0，安装并重启" || items[0].Disabled {
+	if items[0].ID != trayUpdateMenuItemID || items[0].Label != "有新版本 1.9.0…" || items[0].Disabled {
 		t.Fatalf("available tray item = %+v", items[0])
 	}
 	if items[1].Type != mygo.MenuItemSeparator {
@@ -458,19 +464,27 @@ func TestTrayUpdateItemStatesRetryAndSurvivesMenuRebuilds(t *testing.T) {
 	h.app.state.Paused = true
 	h.app.queue.clips.Open()
 	items = h.trayItems()
-	if items[0].Label != "New Version 1.9.0, Install & Relaunch" || items[1].Type != mygo.MenuItemSeparator {
+	if items[0].Label != "New Version 1.9.0…" || items[1].Type != mygo.MenuItemSeparator {
 		t.Fatalf("after language/pause/queue/settings rebuild: item0=%q item1=%v", items[0].Label, items[1].Type)
 	}
 	if items[4].Label != i18n.T(i18n.LangEn, i18n.KeyMenuResumeCapture) {
 		t.Fatalf("expected paused item preserved after update item, got %q", items[4].Label)
 	}
 
-	// 3. Click starts install: item becomes disabled with installing text.
+	// 3. Click shows what is new. Installing disables the item.
+	h.app.updater.openSettings = func() {}
 	items[0].Click(items[0], nil)
+	if !h.app.settingsState.UpdateNotesOpen || h.app.settingsState.UpdateInstalling {
+		t.Fatalf("clicking the tray item: %+v, want only the notes", h.app.settingsState)
+	}
+	h.app.installPendingUpdate()
+	if h.app.settingsState.UpdateNotesOpen {
+		t.Fatal("the notes stay open while installing")
+	}
 	select {
 	case <-installStart:
 	case <-time.After(2 * time.Second):
-		t.Fatal("clicking tray update item did not start install")
+		t.Fatal("install did not start")
 	}
 	installingItems := h.trayItems()
 	if !installingItems[0].Disabled || installingItems[0].Label != "Installing Update…" {
@@ -681,4 +695,14 @@ func TestInstallLetsASlowDownloadFinish(t *testing.T) {
 			t.Errorf("the download was cut off: %q", h.app.settingsState.UpdateError)
 		}
 	})
+}
+
+func TestAnOldNotificationOnlyOpensTheSettings(t *testing.T) {
+	h := newUpdaterHarness(t, app.LocaleEn)
+	opened := false
+	h.app.updater.openSettings = func() { opened = true }
+	h.app.showUpdate()
+	if !opened || h.app.settingsState.UpdateNotesOpen {
+		t.Errorf("opened %v, notes %v, want the settings without notes", opened, h.app.settingsState.UpdateNotesOpen)
+	}
 }

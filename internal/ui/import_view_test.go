@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image/png"
@@ -60,7 +61,7 @@ func (w *settingsWindow) wantCalls(want ...string) {
 func TestImportRowFollowsTheImport(t *testing.T) {
 	w := openImportSettings(t, app.LocaleEn)
 	w.wantText("Import from Other App")
-	w.click("Choose Folder…")
+	w.click("Import…")
 	w.wantCalls("choose /data")
 
 	w.importState(app.ImportState{Phase: app.ImportScanning})
@@ -184,7 +185,7 @@ func TestImportRowShowsOnlyWithASource(t *testing.T) {
 	w := openImportSettings(t, app.LocaleEn)
 	w.hooks.Import.Allowed = false
 	w.Frame()
-	w.click("Choose Folder…")
+	w.click("Import…")
 	w.wantCalls()
 	w.hooks.Import.Sources = nil
 	w.Frame()
@@ -265,4 +266,107 @@ func saveImportShot(t *testing.T, tester *mygoui.Tester, name string) {
 	if err := png.Encode(f, tester.Image()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestImportAsksForTheFolderOnlyUntilItIsAllowed(t *testing.T) {
+	dir, dataDir, elsewhere := filepath.Join(t.TempDir(), "source"), t.TempDir(), t.TempDir()
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.Open(t.Context(), dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+
+	opened := make(chan string, 1)
+	var openErr error
+	source := testImportSource()
+	source.Dir = dir
+	source.Open = func(_ context.Context, dir, _ string) (clipimport.Library, error) {
+		opened <- dir
+		if openErr != nil {
+			return nil, openErr
+		}
+		return emptyLibrary{}, nil
+	}
+
+	var a *hamClipApp
+	launch := func(sandboxed bool) {
+		t.Helper()
+		settings, err := app.NewSettingsStore(dataDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a = &hamClipApp{settings: settings, storeManaged: sandboxed}
+		a.imports = app.NewImportService(app.ImportServiceConfig{Store: store, Settings: settings, DataDir: dataDir, OnState: func() {}, OnStored: func() {}})
+		t.Cleanup(a.imports.Close)
+	}
+	// choose clicks the button and picks a folder if asked, "" to cancel.
+	choose := func(name, pick string, wantAsked bool, wantRead string) {
+		t.Helper()
+		asked, read := false, ""
+		a.chooseImport(source, func(app.Located) string { asked = true; return pick })
+		if wantRead != "" {
+			select {
+			case read = <-opened:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		for a.imports.State().Phase.Busy() {
+			time.Sleep(time.Millisecond)
+		}
+		if asked != wantAsked || read != wantRead {
+			t.Errorf("%s: asked %v and read %q, want %v and %q", name, asked, read, wantAsked, wantRead)
+		}
+	}
+
+	launch(true)
+	choose("sandbox", dir, true, dir)
+	launch(true)
+	choose("sandbox after a restart", dir, true, dir)
+
+	launch(false)
+	choose("canceled", "", true, "")
+	choose("another folder", elsewhere, true, elsewhere)
+	choose("first time", dir, true, dir)
+	choose("second time", "", false, dir)
+	launch(false)
+	openErr = clipimport.ErrWrongFolder
+	choose("after a restart", "", false, dir)
+	choose("after a failure", elsewhere, true, elsewhere)
+
+	openErr = nil
+	launch(false)
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	choose("permission taken back", "", true, "")
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	source.Dir = elsewhere
+	choose("the data has moved", elsewhere, true, elsewhere)
+}
+
+type emptyLibrary struct{}
+
+func (emptyLibrary) Boards() []clipimport.Board  { return nil }
+func (emptyLibrary) Entries() []clipimport.Entry { return nil }
+func (emptyLibrary) Close() error                { return nil }
+func (emptyLibrary) Load(context.Context, string) (clipimport.Clip, error) {
+	return clipimport.Clip{}, errors.New("empty")
+}
+
+func TestImportCaptionTellsOfThePermission(t *testing.T) {
+	w := openImportSettings(t, app.LocaleEn)
+	w.app.settingsState.Focus = settingImport
+	w.Frame()
+	w.wantText("Brings in collections and history. macOS asks you to confirm: just click Allow Reading.")
+	saveImportShot(t, w.Tester, "caption")
+	if _, err := w.app.settings.Update(func(s *app.Settings) { s.ImportAllowedDir = "/data" }); err != nil {
+		t.Fatal(err)
+	}
+	w.Frame()
+	w.wantText("Brings in collections and history with their original times. Undo it at any time until the next import.")
 }

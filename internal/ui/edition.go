@@ -33,6 +33,8 @@ const (
 
 type updateHandle interface {
 	Version() string
+	// Notes is what is new, for updateNotes.
+	Notes() string
 	// Install calls progress with the bytes downloaded so far. They start
 	// over when a delta fails and the whole update is downloaded.
 	Install(ctx context.Context, progress func(loaded, size int64)) error
@@ -43,6 +45,8 @@ type mygoUpdateHandle struct {
 }
 
 func (h mygoUpdateHandle) Version() string { return h.u.Version }
+
+func (h mygoUpdateHandle) Notes() string { return h.u.Notes }
 
 func (h mygoUpdateHandle) Install(ctx context.Context, progress func(loaded, size int64)) error {
 	return h.u.Install(ctx, progress)
@@ -126,8 +130,19 @@ func (a *hamClipApp) registerUpdateNotificationHandler() {
 		if id != updateNotificationID || a.updater.activeNotificationID == id {
 			return
 		}
-		a.openUpdateSettings()
+		a.showUpdate()
 	})
+}
+
+// showUpdate opens the settings with what is new, where the user can install
+// it. Without an update they only open.
+func (a *hamClipApp) showUpdate() {
+	if a.storeManaged {
+		return
+	}
+	a.openUpdateSettings()
+	a.settingsState.UpdateNotesOpen = a.updater.pending != nil && !a.settingsState.UpdateInstalling
+	a.invalidateAllWindows()
 }
 
 func (a *hamClipApp) openUpdateSettings() {
@@ -178,7 +193,7 @@ func (a *hamClipApp) trayUpdateMenuItem(lang i18n.Lang) *mygo.MenuItem {
 			ID:    trayUpdateMenuItemID,
 			Label: i18n.Tf(lang, i18n.KeyTrayUpdateAvailable, version),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
-				a.installPendingUpdate()
+				a.showUpdate()
 			},
 		}
 	}
@@ -294,6 +309,7 @@ func (a *hamClipApp) startUpdateCheck(mode updateCheckMode) {
 			a.updater.pending = update
 			a.updater.installFailed = false
 			a.settingsState.UpdateAvailableVersion = version
+			a.settingsState.UpdateNotes = update.Notes()
 			a.settingsState.UpdateError = ""
 			a.settingsState.UpdateStatus = i18n.Tf(curLang, i18n.KeySettingsUpdateAvailable, version)
 			a.refreshTrayMenu()
@@ -335,7 +351,7 @@ func (a *hamClipApp) maybeNotifyAvailableUpdate(version string) {
 
 	go func() {
 		err := drv.showNotification(bgCtx, updateNotificationID, title, body, func() {
-			a.openUpdateSettings()
+			a.showUpdate()
 		})
 		a.runUpdaterUI(func() {
 			if a.updater.notifyingVersion == version {
@@ -370,6 +386,7 @@ func (a *hamClipApp) installPendingUpdate() {
 	lang := a.currentLang()
 	a.updater.installFailed = false
 	a.settingsState.UpdateInstalling = true
+	a.settingsState.UpdateNotesOpen = false
 	a.settingsState.UpdateLoaded, a.settingsState.UpdateSize = 0, 0
 	a.settingsState.UpdateError = ""
 	a.settingsState.UpdateStatus = i18n.T(lang, i18n.KeySettingsInstallingUpdate)

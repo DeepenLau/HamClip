@@ -207,7 +207,7 @@ func TestSettingsAllFiveTabsAndPersistence(t *testing.T) {
 	for i := range was.NumField() {
 		if !reflect.DeepEqual(was.Field(i).Interface(), is.Field(i).Interface()) {
 			changed++
-		} else if name := was.Type().Field(i).Name; name != "PanelHeight" && name != "OnboardingCompleted" && name != "Locale" && name != "LastNotifiedUpdateVersion" {
+		} else if name := was.Type().Field(i).Name; name != "PanelHeight" && name != "OnboardingCompleted" && name != "Locale" && name != "LastNotifiedUpdateVersion" && name != "ImportAllowedDir" {
 			t.Errorf("%s was not exercised", name)
 		}
 	}
@@ -677,14 +677,31 @@ func TestVersionRowSaysWhatTheUpdaterDoes(t *testing.T) {
 	st.UpdateChecking, st.UpdateError = false, "Update check failed: offline"
 	w.Frame()
 	w.wantText("1.2.3 · Update check failed: offline")
-	if w.HasText("Install & Relaunch") {
+	if w.HasText("View Update…") {
 		t.Error("offers to install nothing")
 	}
 	st.UpdateError, st.UpdateStatus, st.UpdateAvailableVersion = "", "New version: 1.3.0", "1.3.0"
 	w.Frame()
-	w.click("Install & Relaunch")
-	if !slices.Equal(w.calls, []string{"install"}) {
-		t.Errorf("calls = %q", w.calls)
+	st.UpdateNotes = "<!-- en -->\n- Faster **search**\n<!-- zh-Hans -->\n- 搜索更快\n<!-- end -->\n- Open the dmg"
+	w.click("View Update…")
+	w.wantText("What's New in HamClip 1.3.0", "Faster search", "You have 1.2.3")
+	if w.HasText("搜索更快") || w.HasText("Open the dmg") {
+		t.Errorf("shows notes that are not for this user: %q", w.Texts())
+	}
+	w.click("Not Now")
+	if w.HasText("Faster search") || len(w.calls) != 0 {
+		t.Errorf("after Not Now: %q", w.calls)
+	}
+	w.click("View Update…", "Install & Relaunch")
+	if !slices.Equal(w.calls, []string{"install"}) || st.UpdateNotesOpen {
+		t.Errorf("calls = %q, notes open: %v", w.calls, st.UpdateNotesOpen)
+	}
+
+	// A check that no longer finds the update closes its notes.
+	st.UpdateNotesOpen, st.UpdateAvailableVersion = true, ""
+	w.Frame()
+	if w.HasText("Install & Relaunch") {
+		t.Error("offers an update that is gone")
 	}
 }
 
@@ -726,6 +743,58 @@ func TestVersionRowShowsTheDownload(t *testing.T) {
 		w.Frame()
 		if _, ok := w.AccessByRole(mygoui.RoleProgress, ""); ok {
 			t.Errorf("%s: the bar stays", lang)
+		}
+	}
+}
+
+func TestUpdateNotes(t *testing.T) {
+	const both = "## v2\n<!-- en -->\n- One\n- `Two`\n\n<!-- zh-Hans -->\n- 一\n<!-- end -->\n- Install the dmg\n"
+	for _, tc := range []struct {
+		name, markdown string
+		lang           i18n.Lang
+		want           []string
+	}{
+		{"its language", both, i18n.LangZhHans, []string{"一"}},
+		{"English", both, i18n.LangEn, []string{"One", "Two"}},
+		{"English for want of its language", "<!-- en -->\r\n* One\r\n", i18n.LangZhHans, []string{"One"}},
+		{"no languages", "# v2\n\n- One\n- 一\n", i18n.LangEn, []string{"One", "一"}},
+		{"neither language", "- Install the dmg\n<!-- fr -->\n- Un\n", i18n.LangEn, nil},
+		{"nothing", "", i18n.LangEn, nil},
+	} {
+		if got := updateNotes(tc.markdown, tc.lang); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Long notes scroll, and the buttons stay in sight.
+func TestUpdateDialogFits(t *testing.T) {
+	for _, lang := range []app.LocaleChoice{app.LocaleEn, app.LocaleZhHans} {
+		for _, dark := range []bool{false, true} {
+			w := openSettingsWindow(t, func(s *app.Settings) {
+				s.Locale = lang
+				if dark {
+					s.Appearance = app.AppearanceDark
+				}
+			})
+			st := &w.app.settingsState
+			st.Section, st.UpdateAvailableVersion, st.UpdateNotesOpen = settingsSectionIndex("data", nil), "10.20.30", true
+			for name, notes := range map[string]string{
+				"none": "",
+				"some": "<!-- en -->\n- Importing takes one click: HamClip finds the data, and you only confirm it\n- See how far an update has been downloaded\n- Slow connections no longer cut an update off\n<!-- zh-Hans -->\n- 导入更简单：HamClip 自动找到数据，你只需确认一次\n- 下载更新时可以看到进度\n- 网速较慢时，更新不会再中途失败\n<!-- end -->",
+				"long": strings.Repeat("- A point that is long enough to need a second line in a dialog of this width, as some points do\n", 30),
+			} {
+				st.UpdateNotes = notes
+				w.Frame()
+				w.Advance(time.Second)
+				for _, key := range []i18n.Key{i18n.KeySettingsInstallUpdateBtn, i18n.KeySettingsUpdateNotesLater} {
+					button, ok := w.Access(i18n.T(i18n.Lang(lang), key))
+					if b := button.Bounds; !ok || b.Y+b.H > settingsWindowHeight-20 || b.X < 20 || b.X+b.W > settingsWindowWidth-20 {
+						t.Errorf("%s %s: %s at %+v", lang, name, key, b)
+					}
+				}
+				saveImportShot(t, w.Tester, fmt.Sprintf("notes-%s-%s-dark-%v", lang, name, dark))
+			}
 		}
 	}
 }

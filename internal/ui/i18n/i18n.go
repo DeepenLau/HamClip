@@ -243,7 +243,12 @@ const (
 	KeySettingsUpToDate            Key = "settings.data.up_to_date"
 	KeySettingsUpdateAvailable     Key = "settings.data.update_available"
 	KeySettingsUpdateFailed        Key = "settings.data.update_failed"
+	KeySettingsViewUpdateBtn       Key = "settings.data.view_update_btn"
 	KeySettingsInstallUpdateBtn    Key = "settings.data.install_update_btn"
+	KeySettingsUpdateNotesTitle    Key = "settings.data.update_notes.title"
+	KeySettingsUpdateNotesNone     Key = "settings.data.update_notes.none"
+	KeySettingsUpdateNotesNow      Key = "settings.data.update_notes.now"
+	KeySettingsUpdateNotesLater    Key = "settings.data.update_notes.later"
 	KeySettingsInstallingUpdate    Key = "settings.data.installing_update"
 	KeySettingsUpdateDownloaded    Key = "settings.data.update_downloaded"
 	KeySettingsUpdateFinishing     Key = "settings.data.update_finishing"
@@ -282,6 +287,7 @@ const (
 	KeySettingsImportPanelMessage  Key = "settings.data.import.panel.message"
 	KeySettingsImportPanelButton   Key = "settings.data.import.panel.button"
 	KeySettingsCapImport           Key = "settings.cap.import"
+	KeySettingsCapImportAsks       Key = "settings.cap.import.asks"
 	KeyOnboardingImportTitle       Key = "onboarding.import.title"
 	KeyOnboardingImportBody        Key = "onboarding.import.body"
 	KeyOnboardingImportButton      Key = "onboarding.import.button"
@@ -579,12 +585,12 @@ var catalog = map[Lang]map[Key]string{
 		KeyTrayOpenAtLogin:         "Open at Login",
 		KeyTrayTooltip:             "HamClip",
 		KeyTrayTooltipPaused:       "HamClip (Paused)",
-		KeyTrayUpdateAvailable:     "New Version %s, Install & Relaunch",
+		KeyTrayUpdateAvailable:     "New Version %s…",
 		KeyTrayUpdateInstalling:    "Installing Update…",
 		KeyTrayUpdateInstallFailed: "Update %s Failed, Click to Retry",
 
 		KeyNotifyUpdateAvailableTitle: "HamClip %s Is Available",
-		KeyNotifyUpdateAvailableBody:  "Click to open Settings and install the update.",
+		KeyNotifyUpdateAvailableBody:  "Click to see what's new and install it.",
 
 		KeySettingsTitle:               "HamClip Settings",
 		KeySettingsTabGeneral:          "General",
@@ -679,7 +685,12 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsUpToDate:            "You have the latest version.",
 		KeySettingsUpdateAvailable:     "New version: %s",
 		KeySettingsUpdateFailed:        "Update check failed: %v",
+		KeySettingsViewUpdateBtn:       "View Update…",
 		KeySettingsInstallUpdateBtn:    "Install & Relaunch",
+		KeySettingsUpdateNotesTitle:    "What's New in HamClip %s",
+		KeySettingsUpdateNotesNone:     "There are no notes for this version.",
+		KeySettingsUpdateNotesNow:      "You have %s",
+		KeySettingsUpdateNotesLater:    "Not Now",
 		KeySettingsInstallingUpdate:    "Installing update…",
 		KeySettingsUpdateDownloaded:    "%s of %s downloaded.",
 		KeySettingsUpdateFinishing:     "Checking and installing. HamClip restarts when it is done.",
@@ -687,7 +698,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsWelcomeGuide:        "Welcome Guide",
 		KeySettingsOpenWelcomeGuide:    "Open Guide",
 		KeySettingsImport:              "Import from %s",
-		KeySettingsImportChoose:        "Choose Folder…",
+		KeySettingsImportChoose:        "Import…",
 		KeySettingsImportChooseAgain:   "Choose Again…",
 		KeySettingsImportStart:         "Import",
 		KeySettingsImportAll:           "Import All",
@@ -715,9 +726,10 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsImportNoSpace:       "There is not enough disk space. Nothing was imported.",
 		KeySettingsImportFailed:        "The import failed and was undone. Try again.",
 		KeySettingsImportNotUndone:     "The import could not be undone, so its clips are still in HamClip. Try again later.",
-		KeySettingsImportPanelMessage:  "The right folder is already selected. Click Allow Reading. HamClip only reads it and changes nothing in %s.",
+		KeySettingsImportPanelMessage:  "Just click Allow Reading. Everything is already selected. HamClip only reads the data and changes nothing in %s.",
 		KeySettingsImportPanelButton:   "Allow Reading",
 		KeySettingsCapImport:           "Brings in collections and history with their original times. Undo it at any time until the next import.",
+		KeySettingsCapImportAsks:       "Brings in collections and history. macOS asks you to confirm: just click Allow Reading.",
 		KeyOnboardingImportTitle:       "Bring Your %s History",
 		KeyOnboardingImportBody:        "%s is on this Mac. HamClip can import its collections and history with their original times. It only reads the data, and you can undo the import.",
 		KeyOnboardingImportButton:      "Go to Import",
@@ -997,12 +1009,12 @@ var catalog = map[Lang]map[Key]string{
 		KeyTrayOpenAtLogin:         "开机启动",
 		KeyTrayTooltip:             "HamClip",
 		KeyTrayTooltipPaused:       "HamClip（已暂停）",
-		KeyTrayUpdateAvailable:     "有新版本 %s，安装并重启",
+		KeyTrayUpdateAvailable:     "有新版本 %s…",
 		KeyTrayUpdateInstalling:    "正在安装更新…",
 		KeyTrayUpdateInstallFailed: "更新 %s 安装失败，点击重试",
 
 		KeyNotifyUpdateAvailableTitle: "HamClip 有新版本 %s",
-		KeyNotifyUpdateAvailableBody:  "点击打开设置并安装更新。",
+		KeyNotifyUpdateAvailableBody:  "点击查看更新内容并安装。",
 
 		KeySettingsTitle:               "HamClip 设置",
 		KeySettingsTabGeneral:          "通用",
@@ -1097,7 +1109,12 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsUpToDate:            "当前已是最新版本。",
 		KeySettingsUpdateAvailable:     "发现新版本：%s",
 		KeySettingsUpdateFailed:        "检查更新失败：%v",
+		KeySettingsViewUpdateBtn:       "查看更新…",
 		KeySettingsInstallUpdateBtn:    "安装并重启",
+		KeySettingsUpdateNotesTitle:    "HamClip %s 更新内容",
+		KeySettingsUpdateNotesNone:     "这个版本没有附带更新说明。",
+		KeySettingsUpdateNotesNow:      "当前版本 %s",
+		KeySettingsUpdateNotesLater:    "以后再说",
 		KeySettingsInstallingUpdate:    "正在下载并安装更新…",
 		KeySettingsUpdateDownloaded:    "已下载 %s，共 %s。",
 		KeySettingsUpdateFinishing:     "正在验证并安装，完成后会自动重启。",
@@ -1105,7 +1122,7 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsWelcomeGuide:        "欢迎引导",
 		KeySettingsOpenWelcomeGuide:    "打开引导",
 		KeySettingsImport:              "从 %s 导入",
-		KeySettingsImportChoose:        "选择文件夹…",
+		KeySettingsImportChoose:        "导入…",
 		KeySettingsImportChooseAgain:   "重新选择…",
 		KeySettingsImportStart:         "导入",
 		KeySettingsImportAll:           "全部导入",
@@ -1133,9 +1150,10 @@ var catalog = map[Lang]map[Key]string{
 		KeySettingsImportNoSpace:       "磁盘空间不足，没有导入任何内容。",
 		KeySettingsImportFailed:        "导入失败，已撤销。请重试。",
 		KeySettingsImportNotUndone:     "没能撤销导入，导入的内容还在 HamClip 中。请稍后重试。",
-		KeySettingsImportPanelMessage:  "已经选好文件夹，直接点「允许读取」。HamClip 只读取，不会改动 %s 的数据。",
+		KeySettingsImportPanelMessage:  "直接点「允许读取」就行，不用改选别的。HamClip 只读取，不会改动 %s 的数据。",
 		KeySettingsImportPanelButton:   "允许读取",
 		KeySettingsCapImport:           "导入收藏夹和历史，保留原来的时间。下次导入前可以随时撤销。",
+		KeySettingsCapImportAsks:       "导入收藏夹和历史。macOS 会请你确认，点「允许读取」就行。",
 		KeyOnboardingImportTitle:       "把 %s 的历史带过来",
 		KeyOnboardingImportBody:        "这台电脑上有 %s 的数据。HamClip 可以导入其中的收藏夹和历史，并保留原来的时间。导入只读取数据，之后也可以撤销。",
 		KeyOnboardingImportButton:      "前往导入",

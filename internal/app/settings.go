@@ -194,6 +194,10 @@ type Settings struct {
 
 	AutoCheckUpdates          bool   `json:"auto_check_updates"`
 	LastNotifiedUpdateVersion string `json:"last_notified_update_version,omitempty"`
+
+	// ImportAllowedDir is the folder of an import source that the user let
+	// HamClip read, which macOS remembers too.
+	ImportAllowedDir string `json:"import_allowed_dir,omitempty"`
 }
 
 func DefaultSettings() Settings {
