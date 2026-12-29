@@ -430,6 +430,7 @@ const (
 	KeyOnboardingMacAccessGuideBtn   Key = "onboarding.mac.access.guide_btn"
 	KeyOnboardingMacAccessSteps      Key = "onboarding.mac.access.steps"
 	KeyOnboardingMacAccessFallback   Key = "onboarding.mac.access.fallback"
+	KeyOnboardingMacAccessStale      Key = "onboarding.mac.access.stale"
 	KeyOnboardingMacClipboardTitle   Key = "onboarding.mac.clipboard.title"
 	KeyOnboardingMacClipboardBody    Key = "onboarding.mac.clipboard.body"
 	KeyOnboardingMacClipboardNote    Key = "onboarding.mac.clipboard.note"
@@ -855,8 +856,9 @@ var catalog = map[Lang]map[Key]string{
 		KeyOnboardingMacAccessGranted:    "Direct Paste Is Allowed",
 		KeyOnboardingMacAccessNotGranted: "Direct Paste Is Not Allowed Yet",
 		KeyOnboardingMacAccessGuideBtn:   "Set Up Direct Paste",
-		KeyOnboardingMacAccessSteps:      "In the list, click +, add HamClip and choose Override System Protections, or only the apps to paste into.",
+		KeyOnboardingMacAccessSteps:      "In the list, click +, add HamClip and choose Override System Protections, or only the apps to paste into. If HamClip is already listed, remove it first.",
 		KeyOnboardingMacAccessFallback:   "You can skip this step—HamClip will copy selected clips to your clipboard instead.",
+		KeyOnboardingMacAccessStale:      "HamClip is on in the list but cannot paste? Remove it with − and add it again.",
 		KeyOnboardingMacClipboardTitle:   "Background Clipboard Access (macOS 15.4+)",
 		KeyOnboardingMacClipboardBody:    "macOS may ask whether HamClip can read the clipboard in the background. If you don't allow it, new copies may not be saved automatically. You can change this in System Settings.",
 		KeyOnboardingMacClipboardNote:    "All data stays 100% local on your Mac. Password managers and screen recordings are protected by default.",
@@ -1281,8 +1283,9 @@ var catalog = map[Lang]map[Key]string{
 		KeyOnboardingMacAccessGranted:    "已允许直接粘贴",
 		KeyOnboardingMacAccessNotGranted: "尚未允许直接粘贴",
 		KeyOnboardingMacAccessGuideBtn:   "设置直接粘贴",
-		KeyOnboardingMacAccessSteps:      "在列表里点 +，添加 HamClip，再选择允许控制所有 App（Override System Protections），或只选要粘贴到的 App。",
+		KeyOnboardingMacAccessSteps:      "在列表里点 +，添加 HamClip，再选择允许控制所有 App（Override System Protections），或只选要粘贴到的 App。如果列表里已有 HamClip，请先移除。",
 		KeyOnboardingMacAccessFallback:   "你也可以先跳过此步——未授权时会自动降级为复制到剪贴板。",
+		KeyOnboardingMacAccessStale:      "列表里的 HamClip 已打开，却不能粘贴？请点 − 移除，再重新添加。",
 		KeyOnboardingMacClipboardTitle:   "后台剪贴板访问（macOS 15.4+）",
 		KeyOnboardingMacClipboardBody:    "系统可能会询问是否允许 HamClip 在后台读取剪贴板。如果不允许，新复制的内容可能无法自动保存。你可以随时在系统设置中更改。",
 		KeyOnboardingMacClipboardNote:    "全部数据 100% 存储在本地，默认保护密码管理器内容且录屏不可见。",

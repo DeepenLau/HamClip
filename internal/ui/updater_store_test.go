@@ -32,3 +32,20 @@ func TestTrayMenuHidesUpdateItemWhenStoreManaged(t *testing.T) {
 		t.Fatalf("first tray item = %+v, want Show HamClip", items)
 	}
 }
+
+func TestTrayQuitFollowsTheAppLanguage(t *testing.T) {
+	store, err := app.NewSettingsStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &hamClipApp{storeManaged: true, settings: store}
+	for locale, want := range map[app.LocaleChoice]string{app.LocaleEn: "Quit HamClip", app.LocaleZhHans: "退出 HamClip"} {
+		if _, err := store.Update(func(s *app.Settings) { s.Locale = locale }); err != nil {
+			t.Fatal(err)
+		}
+		items := a.buildTrayMenu(store.Get()).Items()
+		if got := items[len(items)-1].Label; got != want {
+			t.Errorf("%s: the last item is %q, want %q", locale, got, want)
+		}
+	}
+}

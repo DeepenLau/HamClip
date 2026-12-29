@@ -249,6 +249,9 @@ func renderOnboardingMacAccessStep(c *mygoui.Context, lang i18n.Lang, hooks onbo
 			mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingMacAccessSteps)).FontSize(13).LineHeight(1.45).TextColor(theme.Text)
 			return // no room for more in the smallest window
 		}
+		if !hooks.HasAccessibility {
+			mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingMacAccessStale)).FontSize(13).LineHeight(1.45).TextColor(theme.Text)
+		}
 		mygoui.Text(c, i18n.T(lang, i18n.KeyOnboardingMacAccessFallback)).FontSize(12).TextColor(theme.TextMuted)
 	})
 }

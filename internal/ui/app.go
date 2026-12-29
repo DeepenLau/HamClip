@@ -714,7 +714,7 @@ func (a *hamClipApp) buildTrayMenu(settings app.Settings) *mygo.Menu {
 			},
 		},
 		mygo.Separator(),
-		&mygo.MenuItem{Role: mygo.RoleQuit},
+		&mygo.MenuItem{Role: mygo.RoleQuit, Label: i18n.T(lang, i18n.KeyMenuQuit)},
 	)
 	return mygo.NewMenu(items)
 }
@@ -1487,6 +1487,9 @@ func (a *hamClipApp) requestAccessibility() {
 	}
 	go func() {
 		if !a.system.HasAccessibility() && !a.system.RequestAccessibility() {
+			// The switch may already be on, but for an app signed differently,
+			// such as the other edition. The guide says what to do then.
+			a.onMain(a.bgCtx, func() { a.openOnboarding(onboardingStepMacAccess) })
 			if err := permissionflow.OpenSettings(permissionflow.Accessibility); err != nil {
 				log.Printf("hamclip: open the settings for pasting: %v", err)
 			}
