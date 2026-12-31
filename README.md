@@ -46,6 +46,8 @@ A local-first, open-source clipboard manager built in pure Go.
 
 ## Editions
 
+> **New Year sale, Jan 1–7, 2027:** HamClip Plus is half price on [hamclip.deepen.dev](https://hamclip.deepen.dev/en/), $4.95 instead of $9.9, with code `NEWYEAR2027`. Ends January 8 at 00:00 UTC.
+
 | Edition | Price | Signing & Updates | Details |
 | :--- | :--- | :--- | :--- |
 | **Build from Source**<br><sub>This repository</sub> | **Free** | Self-built, no built-in updater | Full unrestricted app under GPLv3, zero network license checks |

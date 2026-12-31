@@ -23,6 +23,7 @@ import {
 } from './math.js';
 import { FLOATS_PER_CARD, createRenderer } from './renderer.js';
 import { SCREENS } from './screens.js';
+import { checkoutUrl, onSale } from './sale.js';
 import { initTheme, isDark } from './theme.js';
 
 export const CARD_COUNT = 96;
@@ -373,10 +374,10 @@ if (SITE_CONFIG.macDownloadUrl) {
 }
 if (SITE_CONFIG.creemCheckoutUrl) {
   document.querySelectorAll('[data-creem-buy]').forEach(el => {
-    el.setAttribute('href', SITE_CONFIG.creemCheckoutUrl);
+    el.setAttribute('href', checkoutUrl);
     el.setAttribute('target', '_blank');
     el.setAttribute('rel', 'noopener');
-    el.textContent = UI_TEXT.buyNow;
+    el.textContent = onSale ? UI_TEXT.buyNowSale : UI_TEXT.buyNow;
   });
 }
 

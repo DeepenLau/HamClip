@@ -117,7 +117,7 @@ kbd{font:600 18px/1 -apple-system,"Segoe UI",sans-serif;letter-spacing:.05em;whi
 }
 .plan-price{display:flex;align-items:baseline;gap:8px;margin-top:2px}
 .plan-price strong{font-size:clamp(26px,2.4vw,34px);font-weight:900;line-height:1.1;color:var(--fg)}
-.plan-price span{font-size:14px;font-weight:600;color:var(--mut)}
+.plan-price>span{font-size:14px;font-weight:600;color:var(--mut)}
 .plan-list{
   margin:2px 0 0;padding:0;list-style:none;
   display:flex;flex-direction:column;gap:4px;
@@ -131,6 +131,14 @@ kbd{font:600 18px/1 -apple-system,"Segoe UI",sans-serif;letter-spacing:.05em;whi
 #pricing .row{margin-top:18px}
 #pricing .dl-meta{margin-top:14px}
 #pricing .dl-meta a,#get .dl-meta a{text-decoration:underline;text-underline-offset:4px}
+
+/* Limited-time sale: see js/sale.js. */
+.sale,.sale-tag{display:none}
+.on-sale .reg{display:none}
+.on-sale .sale{display:inline}
+.on-sale .sale-tag{display:inline-flex;align-items:center;min-height:34px;margin-bottom:16px;padding:0 14px;border-radius:17px;background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:700;text-decoration:none}
+.sale s{opacity:.6}
+.plan-price s{font-size:18px;font-weight:600}
 
 .dl-meta{margin-top:22px;font-size:15px;color:var(--mut);max-width:34em;line-height:1.65}
 
@@ -361,7 +369,7 @@ footer a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:5
   .plan{padding:12px 14px;border-radius:14px;gap:5px}
   .plan-name{font-size:15.5px}
   .plan-price strong{font-size:24px}
-  .plan-price span{font-size:13px}
+  .plan-price>span{font-size:13px}
   .plan-list{font-size:13.5px;line-height:1.4;gap:2px}
   #pricing .row{margin-top:12px}
   #pricing .btn{min-height:44px;padding:0 18px;font-size:15px}

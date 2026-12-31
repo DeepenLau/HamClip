@@ -35,6 +35,7 @@ js/config.js       Central pricing, support email, download and Creem checkout U
 js/hamster.js      the app icon's hamster as flat layers; the card backs use it too
 js/convoy.js       the flight between screens: the hamster leads, the cards follow
 js/hamster-motion.js  its movement: springs for the eyes, head, cheeks and ears
+js/sale.js         switches the limited-time sale on and off by date (dates in config.js)
 js/content.js      bilingual shortcuts, filters, layout demo copy and UI labels
 js/cards.js        the clipboard cards: bilingual content, 2D drawing, and the texture atlas
 js/math.js         quaternion and camera helpers

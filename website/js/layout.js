@@ -147,7 +147,7 @@ export function measureObstacles() {
 
   pins.forEach(pin => {
     pin.querySelectorAll('.copy').forEach(copy => {
-      const parts = [...copy.querySelectorAll('h1,h2,.p,.dl-meta,.btn,.k,.key,.kl,.facts p,.plan,pre,footer a,footer span')];
+      const parts = [...copy.querySelectorAll('h1,h2,.p,.dl-meta,.sale-tag,.btn,.k,.key,.kl,.facts p,.plan,pre,footer a,footer span')];
       add(obstacles, parts, 14, true);
       parts.forEach(part => add(textBoxes, [part], 10, false));
     });
